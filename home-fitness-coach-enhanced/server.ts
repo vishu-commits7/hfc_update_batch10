@@ -225,6 +225,37 @@ h2{color:#c8ff3d;font-size:17px;margin:26px 0 8px}p,li{color:#a1a1aa}
 </main></body></html>`);
 });
 
+// Dedicated Account & Data Deletion page for Google Play Store Data Safety requirement
+app.get("/delete-account", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=3600").type("html").send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete Account · Apex Pulse</title>
+<meta name="theme-color" content="#0a0a0c">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0c;color:#e4e4e7;font:15px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px 20px}
+main{max-width:720px;margin:0 auto}h1{color:#fff;font-size:28px;margin:0 0 6px}
+h2{color:#c8ff3d;font-size:17px;margin:26px 0 8px}p,li{color:#a1a1aa}
+.meta{font-size:13px;color:#71717a;margin-bottom:24px}a{color:#7aa2ff}
+</style></head><body><main>
+<h1>Delete Your Account — Apex Pulse</h1>
+<p class="meta">App: Apex Pulse (com.homefitnesscoach.app) · Developer: Vishnu Ranjan</p>
+<p>You can permanently delete your Apex Pulse account and associated cloud data at any time.</p>
+<h2>How to Delete Your Account</h2>
+<ol>
+  <li>Open the <strong>Apex Pulse</strong> app on your Android device and sign in.</li>
+  <li>Tap your <strong>Profile</strong> tab in the bottom bar, then tap the <strong>Settings</strong> (gear) icon.</li>
+  <li>Scroll down and tap <strong>Delete Account</strong>, then confirm the deletion prompt.</li>
+</ol>
+<p>If you no longer have access to the app, you may also request account deletion by emailing the developer support address listed on the Apex Pulse Google Play Store page from your registered email address.</p>
+<h2>Data Deleted vs. Kept</h2>
+<ul>
+  <li><strong>Deleted immediately:</strong> Your Firebase Authentication account, email address, display name, profile bio, avatar, workout cloud backups, community posts/reels, and chat messages.</li>
+  <li><strong>Local device data:</strong> Uninstalling the app removes all local workout logs and preferences stored on your device.</li>
+  <li><strong>Retention period:</strong> Backups and server logs, if any, are purged within 30 days. No personal fitness data is retained after deletion unless required by law.</li>
+</ul>
+</main></body></html>`);
+});
+
 // Health Check Endpoint
 app.get("/api/health", (_req, res) => {
   return res.json({
