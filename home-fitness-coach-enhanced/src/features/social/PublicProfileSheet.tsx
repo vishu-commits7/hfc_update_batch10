@@ -3,7 +3,7 @@ import ProgressSummary from "../progress/ProgressSummary";
 import { ProfileReelsGrid } from "../reels/ReelExtras";
 import { useEffect, useRef, useState } from "react";
 import { updateProfile } from "firebase/auth";
-import { ArrowLeft, Camera, Check, Loader2, Lock, Globe, LogOut, Flag, Ban, MessageCircle, Swords, UserPlus, UserCheck, Clock, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, Loader2, Lock, Globe, LogOut, Flag, Ban, MessageCircle, Swords, UserPlus, UserCheck, Clock, X, Pencil } from "lucide-react";
 import OverlayPortal from "../../shared/ui/OverlayPortal";
 import Avatar from "../../shared/ui/Avatar";
 import { auth } from "../../core/firebase";
@@ -41,8 +41,11 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   const [busy, setBusy] = useState(false);
 
   const [editing, setEditing] = useState(false);
+  const [focusField, setFocusField] = useState<"name" | "bio">("name");
   const [nameDraft, setNameDraft] = useState("");
   const [bioDraft, setBioDraft] = useState("");
+  const bioRef = useRef<HTMLTextAreaElement | null>(null);
+  const nameRef = useRef<HTMLInputElement | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -112,10 +115,15 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
     }
   };
 
-  const startEdit = () => {
-    setNameDraft(me.name);
-    setBioDraft(me.bio);
+  const startEdit = (target: "name" | "bio" = "name") => {
+    setNameDraft(me.name || "");
+    setBioDraft(me.bio || "");
+    setFocusField(target);
     setEditing(true);
+    setTimeout(() => {
+      if (target === "bio") bioRef.current?.focus();
+      else nameRef.current?.focus();
+    }, 50);
   };
 
   const saveEdit = () =>
@@ -182,22 +190,32 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   <div className="mt-4 w-full max-w-xs space-y-2 text-left">
                     <label className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Name</label>
                     <input
+                      ref={nameRef}
+                      type="text"
                       value={nameDraft}
                       onChange={e => setNameDraft(e.target.value)}
+                      placeholder="Your display name"
                       maxLength={30}
-                      className="w-full rounded-xl border border-line bg-carbon px-3 py-2.5 text-base text-ink outline-none focus:border-volt"
+                      autoFocus={focusField === "name"}
+                      className="w-full select-text rounded-xl border border-line bg-carbon px-3 py-2.5 text-base text-ink outline-none focus:border-volt"
                     />
-                    <label className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Bio</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Bio</label>
+                      <span className="text-[10px] tabular-nums text-ink-3">{bioDraft.length}/140</span>
+                    </div>
                     <textarea
+                      ref={bioRef}
                       value={bioDraft}
                       onChange={e => setBioDraft(e.target.value)}
+                      placeholder="Write a short bio..."
                       maxLength={140}
                       rows={3}
-                      className="w-full resize-none rounded-xl border border-line bg-carbon px-3 py-2.5 text-base text-ink outline-none focus:border-volt"
+                      autoFocus={focusField === "bio"}
+                      className="w-full select-text resize-none rounded-xl border border-line bg-carbon px-3 py-2.5 text-base text-ink outline-none focus:border-volt"
                     />
                     <div className="flex gap-2 pt-1">
-                      <button onClick={() => setEditing(false)} className="flex-1 rounded-xl border border-line bg-graphite py-2.5 text-sm font-semibold text-ink-2">Cancel</button>
-                      <button onClick={saveEdit} disabled={busy} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt py-2.5 text-sm font-bold text-void">
+                      <button type="button" onClick={() => setEditing(false)} className="flex-1 rounded-xl border border-line bg-graphite py-2.5 text-sm font-semibold text-ink-2">Cancel</button>
+                      <button type="button" onClick={saveEdit} disabled={busy} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt py-2.5 text-sm font-bold text-void">
                         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
                       </button>
                     </div>
@@ -206,7 +224,20 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   <>
                     <h2 className="mt-4 text-xl font-bold">{shown.displayName}</h2>
                     <p className="text-sm text-ink-3">@{shown.handle}</p>
-                    {shown.bio ? <p className="mt-2 max-w-xs text-sm text-ink-2">{shown.bio}</p> : isMe ? <p className="mt-2 text-sm text-ink-3">Add a short bio</p> : null}
+                    {isMe ? (
+                      <button
+                        type="button"
+                        onClick={() => startEdit("bio")}
+                        className="mt-2 inline-flex max-w-xs items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm text-ink-2 hover:bg-graphite active:scale-95 transition-all cursor-pointer"
+                      >
+                        <span className={shown.bio ? "text-ink-2" : "text-ink-3"}>
+                          {shown.bio || "Add a short bio"}
+                        </span>
+                        <Pencil className="h-3 w-3 shrink-0 text-ink-3" />
+                      </button>
+                    ) : shown.bio ? (
+                      <p className="mt-2 max-w-xs text-sm text-ink-2">{shown.bio}</p>
+                    ) : null}
                   </>
                 )}
               </div>
@@ -298,7 +329,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
 
               {isMe && !editing && (
                 <div className="mx-auto mt-5 max-w-sm space-y-2">
-                  <button onClick={startEdit} className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
+                  <button type="button" onClick={() => startEdit("name")} className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
                     Edit name &amp; bio
                   </button>
                   <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-3">

@@ -43,9 +43,17 @@ export default function LofiMusicButton({
     lofiMusic.toggle();
   };
 
+  const handleCycleMode = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    tapFeedback();
+    const nextMode: LofiMode = currentMode === "soothing" ? "cinematic" : "soothing";
+    lofiMusic.setMode(nextMode);
+  };
+
   const isSmall = size === "sm";
 
   return (
+    <div className={`inline-flex items-center gap-1 ${className}`}>
     <motion.button
       type="button"
       onClick={handleToggle}
@@ -60,7 +68,7 @@ export default function LofiMusicButton({
         isPlaying
           ? "border-cyan-400/40 bg-cyan-950/40 text-cyan-300 shadow-sm backdrop-blur"
           : "border-white/10 bg-white/[0.04] text-slate-400 hover:text-white hover:bg-white/[0.08] backdrop-blur"
-      } ${isSmall ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-sm"} ${className}`}
+      } ${isSmall ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-sm"}`}
     >
       {isPlaying ? (
         <div className="flex items-end gap-0.5 h-3.5 w-3.5 px-0.5 justify-center">
@@ -101,5 +109,16 @@ export default function LofiMusicButton({
         </span>
       )}
     </motion.button>
+    {isPlaying && !isSmall && (
+      <button
+        type="button"
+        onClick={handleCycleMode}
+        title="Switch Lofi Mood (Chill / Energy)"
+        className="rounded-full border border-cyan-400/30 bg-cyan-950/50 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-cyan-300 hover:bg-cyan-900/50 transition-colors cursor-pointer"
+      >
+        {currentMode === "cinematic" ? "Energy" : "Chill"}
+      </button>
+    )}
+    </div>
   );
 }

@@ -6,7 +6,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 // Enable CORS for mobile apps (Capacitor/WebView) and web clients
 app.use((req, res, next) => {
@@ -192,9 +192,43 @@ app.get("/", (req, res, next) => {
   next();
 });
 
+// Privacy Policy page for Google Play Store listing & in-app links
+app.get("/privacy", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=3600").type("html").send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy Policy · Apex Pulse</title>
+<meta name="theme-color" content="#0a0a0c">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0c;color:#e4e4e7;font:15px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px 20px}
+main{max-width:720px;margin:0 auto}h1{color:#fff;font-size:28px;margin:0 0 6px}
+h2{color:#c8ff3d;font-size:17px;margin:26px 0 8px}p,li{color:#a1a1aa}
+.meta{font-size:13px;color:#71717a;margin-bottom:24px}a{color:#7aa2ff}
+</style></head><body><main>
+<h1>Privacy Policy — Apex Pulse</h1>
+<p class="meta">Package: com.homefitnesscoach.app · Effective Date: November 2026</p>
+<p>Apex Pulse ("we", "our", or "the app") respects your privacy. This policy explains what data we collect, how it is used, and how you can control or delete it.</p>
+<h2>1. Information We Collect</h2>
+<ul>
+  <li><strong>Account Information:</strong> Email address, display name, and profile photo when you sign in via Firebase Authentication.</li>
+  <li><strong>Fitness &amp; Body Metrics:</strong> Workout logs, streaks, goals, age, gender, height, weight, and optional Health Connect step/calorie data (read only with your explicit permission).</li>
+  <li><strong>Community &amp; Social Content:</strong> Public posts, reels, comments, likes, and 1v1 Arena duel stats you choose to share.</li>
+  <li><strong>Camera &amp; Microphone:</strong> Used locally on your device for AI form/rep counting and reel recording. Video frames for form tracking are processed on-device.</li>
+</ul>
+<h2>2. How Data Is Stored &amp; Used</h2>
+<p>Your account, workout sync, and community content are stored securely using Google Firebase (Authentication, Cloud Firestore, and Firebase Storage). Local preferences and offline logs remain on your device.</p>
+<h2>3. Data Sharing</h2>
+<p>We do not sell your personal data. Public profile details and community posts are visible to other users only when your profile is set to public.</p>
+<h2>4. Data Deletion &amp; Control</h2>
+<p>You can export your data, switch your profile to private, or permanently delete your account and associated data at any time from <strong>Settings &rarr; Delete Account</strong> inside the app.</p>
+<h2>5. Contact</h2>
+<p>For privacy questions or deletion requests, contact the developer through the Google Play Store support email listed on our app page.</p>
+</main></body></html>`);
+});
+
 // Health Check Endpoint
 app.get("/api/health", (_req, res) => {
   return res.json({
+    ok: true,
     status: "ok",
     timestamp: Date.now(),
     geminiConfigured: !!process.env.GEMINI_API_KEY,
@@ -208,18 +242,22 @@ app.use("/__/auth", async (req, res) => {
     const targetUrl = `https://fitness-app-1e5f0.firebaseapp.com/__/auth${req.url}`;
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(req.headers)) {
+      const lower = k.toLowerCase();
+      if (lower === "host" || lower === "content-length" || lower === "connection") continue;
       if (typeof v === "string") headers[k] = v;
     }
     headers["host"] = "fitness-app-1e5f0.firebaseapp.com";
 
+    const hasBody = !["GET", "HEAD"].includes(req.method) && req.body && Object.keys(req.body).length > 0;
     const fetchRes = await fetch(targetUrl, {
       method: req.method,
       headers,
-      body: ["GET", "HEAD"].includes(req.method) ? undefined : JSON.stringify(req.body),
+      body: hasBody ? JSON.stringify(req.body) : undefined,
     });
 
     res.status(fetchRes.status);
     fetchRes.headers.forEach((val, key) => {
+      if (key.toLowerCase() === "transfer-encoding") return;
       res.setHeader(key, val);
     });
     const buffer = await fetchRes.arrayBuffer();
@@ -279,11 +317,6 @@ app.post("/api/exercises/generate-image", async (req, res) => {
     fallback: true,
     message: "Procedural gym photo archetype assigned",
   });
-});
-
-// Health & ping endpoint for warm-up & monitoring
-app.get("/api/health", (_req, res) => {
-  return res.json({ ok: true, status: "healthy", timestamp: Date.now() });
 });
 
 // API endpoint to validate Gemini API key
@@ -475,6 +508,17 @@ interface QueueTicket {
 const activeRooms: Map<string, ServerDuelRoom> = new Map();
 const waitingQueue: Map<string, QueueTicket> = new Map();
 
+// Prune stale duel rooms (> 60m) and queue tickets (> 15m) so memory stays flat
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, ticket] of waitingQueue.entries()) {
+    if (now - ticket.createdAt > 15 * 60 * 1000) waitingQueue.delete(id);
+  }
+  for (const [id, room] of activeRooms.entries()) {
+    if (now - room.createdAt > 60 * 60 * 1000) activeRooms.delete(id);
+  }
+}, 5 * 60 * 1000).unref();
+
 // Join Matchmaking Queue
 app.post("/api/duel/queue/join", (req, res) => {
   const { user, exerciseName, format, targetValue } = req.body;
@@ -665,10 +709,18 @@ const startServer = async () => {
     app.use(vite.middlewares);
     console.log("Vite middleware mounted.");
   } else {
-    // Serve pre-built static files in production
+    // Serve pre-built static files in production with long-lived asset caching
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      "/assets",
+      express.static(path.join(distPath, "assets"), {
+        maxAge: "1y",
+        immutable: true,
+      }),
+    );
+    app.use(express.static(distPath, { maxAge: "5m" }));
     app.get("*", (_req, res) => {
+      res.set("Cache-Control", "no-cache");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

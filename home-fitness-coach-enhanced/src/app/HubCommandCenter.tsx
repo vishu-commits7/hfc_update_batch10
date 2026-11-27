@@ -59,7 +59,8 @@ export default function HubCommandCenter({
   return (
     <nav
       aria-label="Bottom Navigation Bar"
-      className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t border-zinc-800 bg-[#0A0A0C] pb-[env(safe-area-inset-bottom,0px)] ${className}`}
+      style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 10px)" }}
+      className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t border-zinc-800/80 bg-[#0A0A0C]/95 backdrop-blur-xl ${className}`}
     >
       <div className="relative flex h-16 w-full max-w-lg items-center justify-around px-2">
         {HUB_TABS.map((tab) => {

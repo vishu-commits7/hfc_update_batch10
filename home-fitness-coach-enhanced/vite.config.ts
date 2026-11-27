@@ -57,6 +57,18 @@ export default defineConfig(({command, mode}) => {
       // (three.js and Recharts) from printing a scary warning on every
       // build and training everyone to ignore build output.
       chunkSizeWarningLimit: 700,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            "vendor-react": ["react", "react-dom"],
+            "vendor-motion": ["motion"],
+            "vendor-firebase": ["firebase/app", "firebase/auth", "firebase/firestore", "firebase/storage"],
+            "vendor-recharts": ["recharts"],
+            "vendor-three": ["three"],
+            "vendor-lucide": ["lucide-react"],
+          },
+        },
+      },
     },
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',

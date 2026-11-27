@@ -11,29 +11,28 @@ import {
   Footprints,
   LayoutGrid,
   Play,
-  Bell,
   Share2,
   X,
   Plus,
-  RotateCcw,
+  Scan,
   Search,
   Sparkles,
   Target,
   Trophy,
-  UserRound,
   Zap,
+  CalendarDays,
 } from "lucide-react";
 
 import type { ProgressLog, UserProfile, Workout, WorkoutLog } from "../../types";
 import {
   CURATED_WORKOUTS,
-  FITNESS_LEVELS,
   PROGRAM_PLANS,
-  WORKOUT_GOALS,
 } from "../../constants";
 import { ACHIEVEMENTS, computeUnlockedAchievements } from "../progress/achievements";
 import { detectNewMilestone, type Milestone } from "../progress/milestones";
 import DailyReminderNudge from "./DailyReminderNudge";
+import DashboardInsights from "./DashboardInsights";
+import HydrationTrackerCard from "./HydrationTrackerCard";
 import { milestoneCard, streakCard, type FlexCardData } from "../progress/flexCard";
 import FlexCardSheet from "../progress/FlexCardSheet";
 import { computeAnalytics, WEEKLY_GOAL } from "../progress/analytics";
@@ -82,7 +81,9 @@ type NavTarget =
   | "exercise-library"
   | "progress-tracker"
   | "premium-hub"
-  | "beast-duels";
+  | "beast-duels"
+  | "workout-builder"
+  | "programs";
 
 interface DashboardProps {
   profile: UserProfile;
@@ -104,6 +105,7 @@ interface DashboardProps {
   onOpenStoryReel?: (index: number) => void;
   onOpenDuels?: () => void;
   onOpenFlexStudio?: (stats?: any) => void;
+  onOpenFormScanner?: () => void;
 }
 
 const CATEGORIES = [
@@ -139,29 +141,28 @@ function greeting(): string {
  */
 function DashboardInner({
   profile,
-  setProfile,
+  setProfile: _setProfile,
   savedWorkouts,
   logs,
   onSelectWorkout,
   onDeleteWorkout,
   onNavigate,
-  onResetAllData,
+  onResetAllData: _onResetAllData,
   isPremium = true,
   favorites = [],
-  onEditProfile,
+  onEditProfile: _onEditProfile,
   onOpenAnalytics,
   onOpenSettings,
   onOpenStoryReel,
   onOpenDuels: _onOpenDuels,
   onOpenFlexStudio: _onOpenFlexStudio,
+  onOpenFormScanner,
 }: DashboardProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [activeCoach, setActiveCoach] = useState<string | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
 
   const analytics = useMemo(
     () => computeAnalytics(logs, profile),
@@ -295,16 +296,6 @@ function DashboardInner({
 
   const goalHit = analytics.thisWeek.sessions >= WEEKLY_GOAL;
 
-  const handleResetClick = () => {
-    if (confirmingReset) {
-      onResetAllData();
-      setConfirmingReset(false);
-      setShowSettings(false);
-    } else {
-      setConfirmingReset(true);
-    }
-  };
-
   return (
     <motion.div
       variants={staggerParent}
@@ -389,6 +380,69 @@ function DashboardInner({
             </button>
           ))}
         </div>
+      </motion.div>
+
+      {/* ===================== QUICK STUDIO LAUNCHPAD & HYDRATION ===================== */}
+      <motion.div variants={staggerChild} className="space-y-3">
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            {
+              label: "Builder",
+              sub: "Custom",
+              icon: Dumbbell,
+              color: "text-[#E1FF00] bg-[#E1FF00]/10 border-[#E1FF00]/25",
+              onClick: () => onNavigate("workout-builder"),
+            },
+            {
+              label: "Form Cam",
+              sub: "AI Pose",
+              icon: Scan,
+              color: "text-cyan-400 bg-cyan-500/10 border-cyan-400/25",
+              onClick: () => (onOpenFormScanner ? onOpenFormScanner() : onNavigate("exercise-library")),
+            },
+            {
+              label: "Programs",
+              sub: "Plans",
+              icon: CalendarDays,
+              color: "text-emerald-400 bg-emerald-500/10 border-emerald-400/25",
+              onClick: () => onNavigate("programs"),
+            },
+            {
+              label: "Academy",
+              sub: "3D Moves",
+              icon: Compass,
+              color: "text-violet-400 bg-violet-500/10 border-violet-400/25",
+              onClick: () => onNavigate("exercise-library"),
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <motion.button
+                key={item.label}
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                transition={SPRING_SNAP}
+                onClick={() => {
+                  tapFeedback();
+                  item.onClick();
+                }}
+                className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-zinc-800/80 bg-[#12141C] px-2 py-3 text-center transition-colors hover:border-zinc-700 cursor-pointer"
+              >
+                <span className={`flex h-9 w-9 items-center justify-center rounded-xl border ${item.color}`}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="text-[11px] font-extrabold text-white leading-none">
+                  {item.label}
+                </span>
+                <span className="text-[10px] font-semibold text-zinc-400 leading-none">
+                  {item.sub}
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        <HydrationTrackerCard />
       </motion.div>
 
       {/* ============================ BENTO =========================== */}
@@ -630,10 +684,14 @@ function DashboardInner({
       </div>
 
       {/* ===================== BIOMETRIC RECOVERY & STRAIN ===================== */}
-      <motion.div variants={staggerChild} className="my-5">
+      <motion.div variants={staggerChild} className="my-5 space-y-4">
         <BiometricSummaryCard
           logs={logs}
           onOpenFull={() => setShowBiometricsDrawer(true)}
+        />
+        <DashboardInsights
+          logs={logs}
+          onGoToRecovery={() => setShowBiometricsDrawer(true)}
         />
       </motion.div>
 
@@ -708,7 +766,7 @@ function DashboardInner({
                 type="button"
                 onClick={() => {
                   tapFeedback();
-                  onNavigate("ai-generator");
+                  onNavigate("workout-builder");
                 }}
                 className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#1E1E24] px-3.5 py-2.5 text-xs font-bold text-zinc-300 hover:text-white transition-colors cursor-pointer"
               >
@@ -751,7 +809,7 @@ function DashboardInner({
                 ? `Tap below to generate an AI ${activeCategory} protocol, or scroll down for coach routines.`
                 : "Create custom workouts tailored to your goals and equipment."}
             </p>
-            <div className="mt-4 flex justify-center">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
               <MagneticButton
                 size="md"
                 variant="outline"
@@ -762,8 +820,19 @@ function DashboardInner({
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                {activeCategory !== "All" ? `Build ${activeCategory} Routine` : "Build workout"}
+                {activeCategory !== "All" ? `AI ${activeCategory} Routine` : "AI Generator"}
               </MagneticButton>
+              <button
+                type="button"
+                onClick={() => {
+                  tapFeedback();
+                  onNavigate("workout-builder");
+                }}
+                className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-[var(--graphite)] px-4 py-2 text-xs font-bold text-ink-2 hover:text-ink transition-colors cursor-pointer"
+              >
+                <Dumbbell className="h-3.5 w-3.5 text-[#E1FF00]" />
+                Build Custom
+              </button>
             </div>
           </motion.div>
         ) : (
@@ -1022,188 +1091,6 @@ function DashboardInner({
           </div>
         </GlassCard>
       </motion.div>
-
-      {/* ========================== SETTINGS ========================== */}
-      <Drawer
-        open={showSettings}
-        onClose={() => {
-          setShowSettings(false);
-          setConfirmingReset(false);
-        }}
-        title="Settings"
-        subtitle="Profile preferences and data"
-      >
-        <div className="space-y-6">
-          {/* First, deliberately. Notifications and backup are what people
-              open settings FOR; the profile controls below are things they
-              set once. Burying the entry point under three fieldsets is how
-              a settings screen ends up unused. */}
-          {onOpenSettings && (
-            <button
-              type="button"
-              id="btn-open-app-settings"
-              onClick={() => {
-                tapFeedback();
-                setShowSettings(false);
-                onOpenSettings();
-              }}
-              className="surface flex w-full items-center gap-3 rounded-lg2 p-4 text-left transition-colors hover:border-[color-mix(in_srgb,var(--emerald)_40%,var(--line))]"
-            >
-              <span
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-md2"
-                style={{
-                  background: "var(--emerald-wash)",
-                  color: "var(--emerald)",
-                }}
-              >
-                <Bell className="h-5 w-5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-ink">
-                  App settings
-                </span>
-                <span className="mt-0.5 block truncate text-xs text-ink-4">
-                  Reminders, haptics, sound and data backup
-                </span>
-              </span>
-              <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-4" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            id="btn-edit-my-info"
-            onClick={() => {
-              setShowSettings(false);
-              onEditProfile?.();
-            }}
-            className="surface flex w-full items-center gap-3 rounded-lg2 p-4 text-left transition-colors hover:border-[color-mix(in_srgb,var(--cyan)_40%,var(--line))]"
-          >
-            <span
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-md2"
-              style={{ background: "var(--cyan-wash)", color: "var(--cyan)" }}
-            >
-              <UserRound className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-ink">
-                Edit my info
-              </span>
-              <span className="mt-0.5 block truncate text-xs text-ink-4">
-                {profile.gender ||
-                profile.age ||
-                profile.heightCm ||
-                profile.weightKg
-                  ? [
-                      profile.gender
-                        ? profile.gender[0].toUpperCase() +
-                          profile.gender.slice(1)
-                        : "—",
-                      profile.age ? `${profile.age} yrs` : "—",
-                      profile.heightCm ? `${profile.heightCm} cm` : "—",
-                      profile.weightKg ? `${profile.weightKg} kg` : "—",
-                    ].join(" · ")
-                  : "Gender, age, height and weight — not set yet"}
-              </span>
-            </span>
-            <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-4" />
-          </button>
-
-          <fieldset className="space-y-2">
-            <legend className="eyebrow mb-2">Fitness level</legend>
-            <div className="grid grid-cols-3 gap-2">
-              {FITNESS_LEVELS.map((level) => {
-                const on = profile.fitnessLevel === level.value;
-                return (
-                  <motion.button
-                    key={level.value}
-                    type="button"
-                    transition={SPRING_SNAP}
-                    onClick={() =>
-                      setProfile((p) => ({
-                        ...p,
-                        fitnessLevel:
-                          level.value as UserProfile["fitnessLevel"],
-                      }))
-                    }
-                    className="relative rounded-md2 border px-2 py-2.5 text-center text-[11px] font-bold transition-colors"
-                    style={{
-                      borderColor: on
-                        ? "color-mix(in srgb, var(--cyan) 46%, transparent)"
-                        : "var(--line)",
-                      background: on ? "var(--cyan-wash)" : "var(--graphite)",
-                      color: on ? "var(--cyan)" : "var(--ink-2)",
-                    }}
-                  >
-                    {level.label}
-                  </motion.button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          <fieldset className="space-y-2">
-            <legend className="eyebrow mb-2">Primary goal</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {WORKOUT_GOALS.map((g) => {
-                const on = profile.goal === g.value;
-                return (
-                  <motion.button
-                    key={g.value}
-                    type="button"
-                    transition={SPRING_SNAP}
-                    onClick={() =>
-                      setProfile((p) => ({
-                        ...p,
-                        goal: g.value as UserProfile["goal"],
-                      }))
-                    }
-                    className="flex items-center gap-2 rounded-md2 border px-3 py-2.5 text-left text-[11px] font-bold transition-colors"
-                    style={{
-                      borderColor: on
-                        ? "color-mix(in srgb, var(--cyan) 46%, transparent)"
-                        : "var(--line)",
-                      background: on ? "var(--cyan-wash)" : "var(--graphite)",
-                      color: on ? "var(--cyan)" : "var(--ink-2)",
-                    }}
-                  >
-                    <span aria-hidden>{g.icon}</span>
-                    <span className="truncate">{g.label}</span>
-                  </motion.button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          <div className="space-y-2 border-t border-line pt-5">
-            <p className="eyebrow mb-2">Data</p>
-            <motion.button
-              type="button"
-              id="btn-reset-all-data"
-              onClick={handleResetClick}
-              onBlur={() => setConfirmingReset(false)}
-              className="flex w-full items-center justify-center gap-2 rounded-md2 border px-4 py-3 text-xs font-extrabold transition-colors"
-              style={
-                confirmingReset
-                  ? { background: "var(--crimson)", color: "var(--void)", borderColor: "transparent" }
-                  : {
-                      background: "var(--crimson-wash)",
-                      color: "var(--crimson)",
-                      borderColor:
-                        "color-mix(in srgb, var(--crimson) 28%, transparent)",
-                    }
-              }
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {confirmingReset ? "Tap again to confirm" : "Reset all data"}
-            </motion.button>
-            <p className="text-center text-[11px] leading-relaxed text-ink-4">
-              Wipes your profile, saved AI workouts and full training history.
-              This cannot be undone.
-            </p>
-          </div>
-        </div>
-      </Drawer>
 
       {/* Biometric Readiness Drawer */}
       <Drawer

@@ -92,6 +92,7 @@ const ReelsFeedView = lazy(() => import("../features/reels/ReelsFeedView"));
 const GymBeastMotivationReel = lazy(() => import("../features/reels/GymBeastMotivationReel"));
 const ViralFlexStudio = lazy(() => import("../features/reels/ViralFlexStudio"));
 const SmartFormScanner = lazy(() => import("../features/workout/SmartFormScanner"));
+const WorkoutBuilder = lazy(() => import("../features/workout/WorkoutBuilder"));
 import type { FlexStats } from "../features/reels/ViralFlexStudio";
 import { useAuthUser } from "../core/useAuth";
 import { PAYWALL_MIN_WORKOUTS, paywallUnlocked, useEntitlement } from "../features/billing/billing";
@@ -136,7 +137,8 @@ type View =
   | "profile-hub"
   | "auth"
   | "cloud-sync"
-  | "programs";
+  | "programs"
+  | "workout-builder";
 
 type NavTarget = Exclude<View, "active-workout">;
 
@@ -731,6 +733,7 @@ export default function App() {
       () => import("../features/workout/AiGenerator"),
       () => import("../features/progress/LevelUpOverlay"),
       () => import("../features/social/CommunityGallery"),
+      () => import("../features/workout/WorkoutBuilder"),
     ];
     let stop = false;
     let timer = 0;
@@ -1034,7 +1037,7 @@ export default function App() {
             {!inSession && !isDesktop && (
               <header
                 className="sticky top-0 z-40 border-b border-zinc-800/80 bg-[#0A0A0C]/95 px-4 py-2.5 backdrop-blur-md"
-                style={{ paddingTop: "max(var(--safe-t), env(safe-area-inset-top, 24px))" }}
+                style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
               >
                 <div className="flex items-center justify-between gap-3 min-h-[48px]">
                   <div
@@ -1135,8 +1138,8 @@ export default function App() {
                 inSession
                   ? undefined
                   : {
-                      // the bottom bar is on every screen, so every screen leaves room for it
-                      paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 84px)",
+                      // bottom nav bar (64px) + gesture nav bar clearance + extra breathing room
+                      paddingBottom: "calc(max(env(safe-area-inset-bottom, 0px), 16px) + 80px)",
                     }
               }
             >
@@ -1181,6 +1184,10 @@ export default function App() {
                       onOpenFlexStudio={(stats) => {
                         setFlexStudioStats(stats);
                         setFlexStudioOpen(true);
+                      }}
+                      onOpenFormScanner={() => {
+                        setScannerExercise(undefined);
+                        setScannerOpen(true);
                       }}
                     />
                   )}
@@ -1301,6 +1308,17 @@ export default function App() {
                       onBack={() => goBack("dashboard")}
                       onSignIn={() => nav("auth")}
                     />
+                  )}
+
+                  {currentView === "workout-builder" && (
+                    <Suspense fallback={<ScreenSkeleton />}>
+                      <WorkoutBuilder
+                        onBack={() => goBack("dashboard")}
+                        onSave={(workout) => {
+                          handleWorkoutGenerated(workout);
+                        }}
+                      />
+                    </Suspense>
                   )}
 
                   {currentView === "auth" && (
