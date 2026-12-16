@@ -6,7 +6,7 @@ import { TROPHY_CATALOG, rankFor, useProgress } from "./progress";
 const clock = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 
 /** Level, rank, trophies and arena history for any user (server-owned numbers). */
-export default function ProgressSummary({ uid }: { uid: string }) {
+export default function ProgressSummary({ uid, hideStats = false }: { uid: string; hideStats?: boolean }) {
   const p = useProgress(uid);
   const r = rankFor(p.xp);
   const [showAll, setShowAll] = useState(false);
@@ -28,7 +28,10 @@ export default function ProgressSummary({ uid }: { uid: string }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-widest text-ink-3">Level {r.level}</p>
-            <p className="text-lg font-black" style={{ color: r.rank.color }}>{r.rank.name}</p>
+            <p className="flex items-center gap-1.5 text-lg font-black text-ink">
+              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.rank.color }} />
+              {r.rank.name}
+            </p>
             <p className="text-xs text-ink-2">{p.xp.toLocaleString()} XP · {p.rating} RP{r.next ? ` · ${r.xpToNext.toLocaleString()} to ${r.next.name}` : " · max rank"}</p>
           </div>
         </div>
@@ -38,20 +41,22 @@ export default function ProgressSummary({ uid }: { uid: string }) {
       </div>
 
       {/* stat tiles */}
-      <div className="grid grid-cols-4 gap-2">
-        {[
-          { icon: Dumbbell, k: "Workouts", v: p.totalWorkouts },
-          { icon: Flame, k: "Streak", v: p.streakDays },
-          { icon: Swords, k: "Arena wins", v: p.arenaWins },
-          { icon: Zap, k: "Win rate", v: `${winRate}%` },
-        ].map(({ icon: I, k, v }) => (
-          <div key={k} className="rounded-xl border border-line bg-carbon px-1 py-3 text-center">
-            <I className="mx-auto h-4 w-4 text-ink-2" />
-            <p className="mt-1 text-lg font-black tabular-nums">{v}</p>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">{k}</p>
-          </div>
-        ))}
-      </div>
+      {!hideStats && (
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { icon: Dumbbell, k: "Workouts", v: p.totalWorkouts },
+            { icon: Flame, k: "Streak", v: p.streakDays },
+            { icon: Swords, k: "Arena wins", v: p.arenaWins },
+            { icon: Zap, k: "Win rate", v: `${winRate}%` },
+          ].map(({ icon: I, k, v }) => (
+            <div key={k} className="rounded-xl border border-line bg-carbon px-1 py-3 text-center">
+              <I className="mx-auto h-4 w-4 text-ink-2" />
+              <p className="mt-1 text-lg font-black tabular-nums">{v}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">{k}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* trophies */}
       <div className="rounded-2xl border border-line bg-carbon p-4">

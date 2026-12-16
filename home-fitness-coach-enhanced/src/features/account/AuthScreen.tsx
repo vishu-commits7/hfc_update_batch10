@@ -121,35 +121,35 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
   const isAlreadyExists = !!error && error === t("auth.err.exists");
 
   return (
-    <div className="max-w-md mx-auto animate-fade-in text-slate-100 pb-16 px-4">
+    <div className="mx-auto max-w-md px-4 pb-16 text-ink animate-fade-in">
       {/* Top Header */}
-      <div className="mb-2 flex justify-end"><LanguageSwitch /></div>
+      <div className="mb-3 flex justify-end"><LanguageSwitch /></div>
       <div className="mb-5 flex items-center justify-between">
-        {required ? <span className="h-10 w-10" /> : (
+        {required ? <span className="h-11 w-11" /> : (
         <button
           onClick={onBack}
-          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-slate-900/80 text-slate-300 shadow-md backdrop-blur-md transition-all hover:border-cyan-500/40 hover:text-white active:scale-95"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
           title={t("common.back")}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
         </button>
         )}
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/20 bg-cyan-950/40 px-3 py-1 text-[11px] font-bold tracking-wider uppercase text-cyan-400">
-          <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" /> {t("auth.cloudSync")}
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-carbon px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-volt">
+          <ShieldCheck className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> {t("auth.cloudSync")}
         </span>
       </div>
 
-      <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-black/95 p-6 sm:p-7 shadow-2xl backdrop-blur-2xl">
+      <div className="rounded-[28px] border border-line bg-carbon p-6 sm:p-7">
         {/* Brand Header */}
-        <div className="text-center mb-5">
-          <div className="relative mx-auto mb-3 h-14 w-14 overflow-hidden rounded-2xl border-2 border-cyan-500/40 shadow-[0_0_24px_rgba(6,182,212,0.3)]">
+        <div className="mb-6 text-center">
+          <div className="relative mx-auto mb-3.5 h-14 w-14 overflow-hidden rounded-2xl border border-line bg-graphite">
             <img src="/app-logo.jpg" alt="APEX PULSE" className="h-full w-full object-cover" />
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-white flex items-center justify-center gap-2">
-            APEX <span className="bg-gradient-to-r from-cyan-400 to-amber-400 bg-clip-text text-transparent">PULSE</span>
+          <h1 className="font-display flex items-center justify-center gap-1.5 text-2xl font-bold tracking-tight text-ink">
+            APEX <span className="text-volt">PULSE</span>
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1.5 text-xs text-ink-3">
             {mode === "login" && t("auth.sub.login")}
             {mode === "signup" && t("auth.sub.signup")}
             {mode === "reset" && t("auth.sub.reset")}
@@ -158,17 +158,17 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
 
         {/* 1-Tap Google Sign-In */}
         <div className="space-y-3">
-          <p className="text-center text-base font-black text-cyan-300">{t("auth.tagline")}</p>
+          <p className="text-center text-sm font-semibold text-ink-2">{t("auth.tagline")}</p>
           <button
             type="button"
             onClick={handleGoogleSignIn}
             disabled={googleBusy || busy || guestBusy}
-            className="flex min-h-[64px] w-full items-center justify-center gap-3 rounded-2xl border border-white/15 bg-white px-4 py-4 text-base font-black text-slate-900 shadow-lg transition-all hover:bg-slate-100 hover:shadow-cyan-500/20 active:scale-98 disabled:opacity-50 cursor-pointer"
+            className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-line-strong bg-graphite px-4 py-3.5 text-sm font-bold text-ink transition hover:border-volt/50 active:scale-[0.98] disabled:opacity-50"
           >
             {googleBusy ? (
-              <Loader2 className="h-6 w-6 animate-spin text-slate-900" />
+              <Loader2 className="h-5 w-5 animate-spin text-volt" strokeWidth={1.5} />
             ) : (
-              <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24">
+              <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -196,38 +196,38 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
             type="button"
             onClick={handleGuestSignIn}
             disabled={busy || googleBusy || guestBusy}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-cyan-500/30 bg-cyan-950/30 text-cyan-300 hover:bg-cyan-900/40 py-3 px-4 font-bold text-xs tracking-wide transition-all active:scale-98 disabled:opacity-50 cursor-pointer"
+            className="flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-line bg-graphite px-4 py-3 text-xs font-semibold text-ink transition hover:border-volt/50 active:scale-[0.98] disabled:opacity-50"
           >
             {guestBusy ? (
-              <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-volt" strokeWidth={1.5} />
             ) : (
-              <Zap className="h-4 w-4 text-cyan-400" />
+              <Zap className="h-4 w-4 text-volt" strokeWidth={1.5} />
             )}
             <span>{t("auth.guest")}</span>
           </button>
 
           </>)}
 
-          <div className="relative my-4 flex items-center justify-center">
-            <div className="w-full border-t border-white/10" />
-            <span className="absolute bg-slate-900 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="relative my-5 flex items-center justify-center">
+            <div className="w-full border-t border-line" />
+            <span className="absolute bg-carbon px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               {t("auth.or")}
             </span>
           </div>
         </div>
 
         {/* Sign In vs Create Account Tabs */}
-        <div className="mb-4 flex rounded-2xl bg-white/5 p-1 border border-white/10">
+        <div className="mb-4 flex rounded-2xl border border-line bg-graphite p-1">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setError(null);
             }}
-            className={`flex-1 rounded-xl py-2 text-xs font-black uppercase tracking-wider transition ${
+            className={`min-h-[40px] flex-1 rounded-xl py-2 text-xs font-bold uppercase tracking-wider transition ${
               mode === "login"
-                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md"
-                : "text-slate-400 hover:text-white"
+                ? "bg-volt text-void"
+                : "text-ink-2 hover:text-ink"
             }`}
           >
             {t("auth.signIn")}
@@ -238,10 +238,10 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
               setMode("signup");
               setError(null);
             }}
-            className={`flex-1 rounded-xl py-2 text-xs font-black uppercase tracking-wider transition ${
+            className={`min-h-[40px] flex-1 rounded-xl py-2 text-xs font-bold uppercase tracking-wider transition ${
               mode === "signup"
-                ? "bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md"
-                : "text-slate-400 hover:text-white"
+                ? "bg-volt text-void"
+                : "text-ink-2 hover:text-ink"
             }`}
           >
             {t("auth.create")}
@@ -249,9 +249,9 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
         </div>
 
         {error && (
-          <div className="mb-4 rounded-2xl border border-amber-500/30 bg-amber-950/40 p-3.5 text-xs text-amber-200">
+          <div className="mb-4 rounded-2xl border border-gold/30 bg-gold/10 p-3.5 text-xs text-ink">
             <div className="flex items-start gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-gold" strokeWidth={1.5} />
               <div className="flex-1">
                 <p className="font-semibold">{error}</p>
                 {isAlreadyExists && (
@@ -261,7 +261,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
                       setMode("login");
                       setError(null);
                     }}
-                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-cyan-400 px-3 py-1 text-[11px] font-black text-slate-950 hover:bg-cyan-300"
+                    className="mt-2 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-volt px-3 py-1 text-[11px] font-bold text-void"
                   >
                     {t("auth.switchToSignIn")}
                   </button>
@@ -270,9 +270,9 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
                   <button
                     type="button"
                     onClick={handleGuestSignIn}
-                    className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950"
+                    className="mt-2 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-gold px-2.5 py-1 text-[11px] font-bold text-void"
                   >
-                    <Zap className="h-3 w-3" /> {t("auth.guestInstead")}
+                    <Zap className="h-3 w-3" strokeWidth={1.5} /> {t("auth.guestInstead")}
                   </button>
                 )}
               </div>
@@ -281,42 +281,42 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
         )}
 
         {resetSent ? (
-          <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-950/40 p-6 text-center">
-            <CheckCircle2 className="h-8 w-8 text-emerald-400" />
-            <p className="text-sm font-bold text-emerald-200">
-              {tSplit("auth.resetSent", "email")[0]}<span className="text-white underline">{email}</span>{tSplit("auth.resetSent", "email")[1]}
+          <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-emerald/30 bg-emerald/10 p-6 text-center">
+            <CheckCircle2 className="h-8 w-8 text-emerald" strokeWidth={1.5} />
+            <p className="text-sm font-semibold text-ink">
+              {tSplit("auth.resetSent", "email")[0]}<span className="text-volt underline">{email}</span>{tSplit("auth.resetSent", "email")[1]}
             </p>
             <button
               onClick={() => {
                 setMode("login");
                 setResetSent(false);
               }}
-              className="mt-2 text-xs font-black uppercase tracking-wider text-emerald-400 hover:text-emerald-300 underline"
+              className="mt-2 min-h-[40px] text-xs font-bold uppercase tracking-wider text-emerald underline"
             >
               {t("auth.backToSignIn")}
             </button>
           </div>
         ) : (
-          <form onSubmit={submit} className="space-y-3.5">
+          <form onSubmit={submit} className="space-y-4">
             {mode === "signup" && (
-              <p className="text-xs leading-relaxed text-slate-400">
+              <p className="text-xs leading-relaxed text-ink-2">
                 {tSplit("auth.policyLine", "link")[0]}
-                <button type="button" onClick={() => setShowPolicy(true)} className="font-semibold text-cyan-400 underline underline-offset-2">{t("policy.title")}</button>
+                <button type="button" onClick={() => setShowPolicy(true)} className="font-semibold text-volt underline underline-offset-2">{t("policy.title")}</button>
                 {tSplit("auth.policyLine", "link")[1]}
               </p>
             )}
             {mode === "signup" && (
               <label className="block">
-                <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-3">
                   {t("auth.athleteName")}
                 </span>
-                <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-3 transition focus-within:border-cyan-400 focus-within:bg-black/60">
-                  <UserIcon className="h-4 w-4 shrink-0 text-slate-400" />
+                <div className="flex min-h-[48px] items-center gap-2.5 rounded-2xl border border-line bg-graphite px-3.5 transition focus-within:border-volt focus-within:bg-void">
+                  <UserIcon className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.5} />
                   <input
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder={t("auth.athletePlaceholder")}
-                    className="w-full text-sm text-white placeholder-slate-500 outline-none bg-transparent"
+                    className="w-full bg-transparent py-2.5 text-sm text-ink placeholder-ink-3 outline-none"
                     required
                   />
                 </div>
@@ -324,17 +324,17 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
             )}
 
             <label className="block">
-              <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
+              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-3">
                 {t("auth.email")}
               </span>
-              <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-3 transition focus-within:border-cyan-400 focus-within:bg-black/60">
-                <Mail className="h-4 w-4 shrink-0 text-slate-400" />
+              <div className="flex min-h-[48px] items-center gap-2.5 rounded-2xl border border-line bg-graphite px-3.5 transition focus-within:border-volt focus-within:bg-void">
+                <Mail className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.5} />
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="athlete@gmail.com"
-                  className="w-full text-sm text-white placeholder-slate-500 outline-none bg-transparent"
+                  className="w-full bg-transparent py-2.5 text-sm text-ink placeholder-ink-3 outline-none"
                   required
                 />
               </div>
@@ -342,26 +342,26 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
 
             {mode !== "reset" && (
               <label className="block">
-                <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-3">
                   {t("auth.password")}
                 </span>
-                <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-3 transition focus-within:border-cyan-400 focus-within:bg-black/60">
-                  <Lock className="h-4 w-4 shrink-0 text-slate-400" />
+                <div className="flex min-h-[48px] items-center gap-2.5 rounded-2xl border border-line bg-graphite pl-3.5 pr-1 transition focus-within:border-volt focus-within:bg-void">
+                  <Lock className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.5} />
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t("auth.passwordPlaceholder")}
-                    className="w-full text-sm text-white placeholder-slate-500 outline-none bg-transparent"
+                    className="w-full bg-transparent py-2.5 text-sm text-ink placeholder-ink-3 outline-none"
                     required
                     minLength={6}
                   />
                   <button aria-label={showPassword ? t("auth.hidePw") : t("auth.showPw")}
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-400 hover:text-slate-200"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center text-ink-3 hover:text-ink"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPassword ? <EyeOff className="h-4 w-4" strokeWidth={1.5} /> : <Eye className="h-4 w-4" strokeWidth={1.5} />}
                   </button>
                 </div>
               </label>
@@ -370,13 +370,13 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
             <button
               type="submit"
               disabled={busy || googleBusy || guestBusy}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/5 py-3 text-xs font-black uppercase tracking-wider text-white transition hover:bg-white/10 active:scale-98 disabled:opacity-60 cursor-pointer"
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-volt py-3 text-xs font-bold uppercase tracking-wider text-void transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
             >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />}
               {mode === "login" ? t("auth.signIn") : mode === "signup" ? t("auth.create") : t("auth.sendReset")}
             </button>
 
-            <div className="flex items-center justify-between pt-2 text-xs font-bold">
+            <div className="flex items-center justify-between pt-2 text-xs font-semibold">
               {mode === "login" && (
                 <>
                   <button
@@ -385,7 +385,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
                       setMode("reset");
                       setError(null);
                     }}
-                    className="text-slate-400 hover:text-white transition"
+                    className="min-h-[36px] text-ink-3 transition hover:text-ink"
                   >
                     {t("auth.forgot")}
                   </button>
@@ -395,7 +395,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
                       setMode("signup");
                       setError(null);
                     }}
-                    className="text-cyan-400 hover:text-cyan-300 transition"
+                    className="min-h-[36px] text-volt transition hover:brightness-110"
                   >
                     {t("auth.create")}
                   </button>
@@ -408,7 +408,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
                     setMode("login");
                     setError(null);
                   }}
-                  className="mx-auto text-cyan-400 hover:text-cyan-300 transition"
+                  className="mx-auto min-h-[36px] text-volt transition hover:brightness-110"
                 >
                   {t("auth.haveAccount")}
                 </button>
@@ -420,7 +420,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
                     setMode("login");
                     setError(null);
                   }}
-                  className="mx-auto text-cyan-400 hover:text-cyan-300 transition"
+                  className="mx-auto min-h-[36px] text-volt transition hover:brightness-110"
                 >
                   {t("auth.backToSignIn")}
                 </button>

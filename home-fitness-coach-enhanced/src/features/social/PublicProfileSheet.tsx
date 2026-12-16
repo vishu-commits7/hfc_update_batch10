@@ -22,9 +22,10 @@ interface Props {
   onClose: () => void;
   onMessage?: (uid: string) => void;
   onChallenge?: (uid: string) => void;
+  readOnly?: boolean;
 }
 
-export default function PublicProfileSheet({ uid, onClose, onMessage, onChallenge }: Props) {
+export default function PublicProfileSheet({ uid, onClose, onMessage, onChallenge, readOnly = false }: Props) {
   useBackClose(true, onClose);
   const me = useMyIdentity();
   const edges = useFollowEdges();
@@ -144,19 +145,25 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
       <div className="fixed inset-0 z-[300] flex flex-col bg-void text-ink animate-fade-in" onClick={e => e.stopPropagation()}>
         <div
           className="flex shrink-0 items-center justify-between border-b border-line bg-carbon px-3 pb-2"
-          style={{ paddingTop: "max(var(--safe-t), env(safe-area-inset-top, 24px))" }}
+          style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
         >
-          <button onClick={onClose} className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-ink-2 active:scale-95">
-            <ArrowLeft className="h-4 w-4" /> Back
+          <button onClick={onClose} aria-label="Back" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink-2 active:scale-95">
+            <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="text-sm font-bold">{isMe ? "My profile" : "Profile"}</h1>
-          <span className="w-16" />
+          <h1 className="text-sm font-bold">{readOnly ? "Public Preview" : isMe ? "My profile" : "Profile"}</h1>
+          <div className="flex min-w-[68px] justify-end">
+            {readOnly && (
+              <span className="rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-bold text-ink-2">
+                Read-only
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 pb-16 pt-6">
           {loading && !shown ? (
             <div className="flex flex-col items-center py-10" aria-hidden>
-              <span className="h-24 w-24 animate-pulse rounded-full bg-graphite" />
+              <span className="h-24 w-24 animate-pulse rounded-2xl bg-graphite" />
               <span className="mt-4 h-4 w-40 animate-pulse rounded bg-graphite" />
               <span className="mt-2 h-3 w-24 animate-pulse rounded bg-graphite" />
               <span className="mt-8 h-20 w-full max-w-sm animate-pulse rounded-2xl bg-graphite" />
@@ -170,8 +177,8 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
             <>
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
-                  <Avatar src={shown.avatarUrl} name={shown.displayName} size={104} ring />
-                  {isMe && (
+                  <Avatar src={shown.avatarUrl} name={shown.displayName} size={96} ring shape="squircle" />
+                  {isMe && !readOnly && (
                     <>
                       <button
                         onClick={() => fileRef.current?.click()}
@@ -181,7 +188,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                       >
                         {avatarBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
                       </button>
-                      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickAvatar} />
+                      <input key="public-avatar-file" ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickAvatar} />
                     </>
                   )}
                 </div>
@@ -224,7 +231,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   <>
                     <h2 className="mt-4 text-xl font-bold">{shown.displayName}</h2>
                     <p className="text-sm text-ink-3">@{shown.handle}</p>
-                    {isMe ? (
+                    {isMe && !readOnly ? (
                       <button
                         type="button"
                         onClick={() => startEdit("bio")}
@@ -256,7 +263,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                 ))}
               </div>
 
-              <ProgressSummary uid={shown.uid} />
+              <ProgressSummary uid={shown.uid} hideStats />
 
               <ProfileReelsGrid uid={shown.uid} onEmptyAction={{ label: "Back", run: onClose }} />
 
@@ -327,7 +334,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                 <p className="mx-auto mt-5 max-w-sm text-center text-xs text-ink-3">Sign in to follow athletes and send messages.</p>
               )}
 
-              {isMe && !editing && (
+              {isMe && !readOnly && !editing && (
                 <div className="mx-auto mt-5 max-w-sm space-y-2">
                   <button type="button" onClick={() => startEdit("name")} className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
                     Edit name &amp; bio

@@ -32,7 +32,7 @@ export function SectionHeader({
       className={`flex items-end justify-between gap-3 ${className}`}
     >
       <div className="min-w-0">
-        <h2 className="font-display truncate text-[15px] font-extrabold tracking-tight text-ink">
+        <h2 className="font-display truncate text-base font-bold tracking-tight text-ink">
           {title}
         </h2>
         {subtitle && (
@@ -44,7 +44,7 @@ export function SectionHeader({
         <motion.button
           type="button"
           onClick={onAction}
-          className="group inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-cyan-glow"
+          className="group inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-volt"
         >
           {actionLabel}
           <ChevronRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />

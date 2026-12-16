@@ -9,7 +9,16 @@ import { UserProfile, Workout, WorkoutLog, ProgressLog, ProgramPlan } from "../.
 import { PROGRAM_PLANS, CURATED_WORKOUTS } from "../../constants";
 import { ACHIEVEMENTS, computeUnlockedAchievements } from "../progress/achievements";
 import { AchievementBadgeIcon } from "../../shared/ui/AchievementBadgeIcon";
-import { calculateBMI, bmiCategory, calculateTDEE, ACTIVITY_LABELS, todayKey } from "../progress/wellness";
+import {
+  calculateBMI,
+  bmiCategory,
+  calculateTDEE,
+  ACTIVITY_LABELS,
+  DAILY_WATER_GLASS_GOAL,
+  WATER_CHANGED_EVENT,
+  getTodayWaterGlasses,
+  logWaterGlass,
+} from "../progress/wellness";
 import { tapFeedback } from "../../core/haptics";
 import progFoundation from "../../assets/coaches/coach-core-male.jpg";
 import progStrength from "../../assets/ui/gym-upper-body.jpg";
@@ -134,28 +143,24 @@ function ToolkitSection({ profile, setProfile }: { profile?: UserProfile; setPro
   const [heightCm, setHeightCm] = useState(p?.heightCm ?? 175);
   const [weightKg, setWeightKg] = useState(p?.weightKg ?? 70);
   const [age, setAge] = useState(p?.age ?? 25);
-  const [gender, setGender] = useState<"male" | "other">((p?.gender as string) === "female" ? "other" : (p?.gender ?? "male"));
+  const [gender, setGender] = useState<"male" | "female" | "other">(p?.gender ?? "male");
   const [activityLevel, setActivityLevel] = useState(p?.activityLevel ?? "moderate");
 
-  const [water, setWater] = useState(0);
-  const [waterGoal] = useState(8);
+  const [water, setWater] = useState<number>(() => getTodayWaterGlasses());
+  const waterGoal = DAILY_WATER_GLASS_GOAL;
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("kinetic_water_intake");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.date === todayKey()) setWater(parsed.glasses);
-        else setWater(0);
-      }
-    } catch {}
+    const onSync = () => setWater(getTodayWaterGlasses());
+    window.addEventListener(WATER_CHANGED_EVENT, onSync);
+    return () => window.removeEventListener(WATER_CHANGED_EVENT, onSync);
   }, []);
 
   const setWaterAndSave = (n: number) => {
     tapFeedback();
     const clamped = Math.max(0, Math.min(20, n));
-    setWater(clamped);
-    localStorage.setItem("kinetic_water_intake", JSON.stringify({ date: todayKey(), glasses: clamped }));
+    const current = getTodayWaterGlasses();
+    const next = logWaterGlass(clamped - current);
+    setWater(next);
   };
 
   const saveMetrics = () => {
@@ -198,26 +203,26 @@ function ToolkitSection({ profile, setProfile }: { profile?: UserProfile; setPro
       {/* Box Breathing */}
       <div className="rounded-3xl border border-line bg-carbon/80 p-5 text-ink shadow-xl backdrop-blur-xl">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/25">
-              <Wind className="h-4 w-4"/>
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-volt/25 bg-volt/10 text-volt">
+              <Wind className="h-4 w-4" strokeWidth={1.5} />
             </span>
             <div>
-              <h3 className="text-sm font-black text-ink">Box Breathing</h3>
-              <p className="text-[11px] text-ink-2">4-4-4-4 parasympathetic nerve recovery</p>
+              <h3 className="text-sm font-bold text-ink">Box Breathing</h3>
+              <p className="text-[11px] text-ink-3">4-4-4-4 nerve recovery</p>
             </div>
           </div>
-          {breathCycles > 0 && <span className="rounded-full bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-1 text-[11px] font-bold text-cyan-300">{breathCycles} cycles</span>}
+          {breathCycles > 0 && <span className="font-numeric rounded-full border border-volt/25 bg-volt/10 px-2.5 py-1 text-[11px] font-semibold text-volt tabular-nums">{breathCycles} cycles</span>}
         </div>
 
         <div className="mt-5 flex flex-col items-center justify-center gap-4 py-2">
           <div
-            className="flex h-28 w-28 items-center justify-center rounded-full border-2 border-cyan-400/50 bg-cyan-500/10 text-center transition-transform duration-[1000ms] ease-in-out shadow-[0_0_20px_rgba(6,182,212,0.15)]"
+            className="flex h-28 w-28 items-center justify-center rounded-full border border-volt/40 bg-volt/10 text-center transition-transform duration-[1000ms] ease-in-out"
             style={{ transform: `scale(${breathScale})` }}
           >
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wider text-cyan-300">{breathLabel[breathPhase]}</p>
-              {breathPhase !== "idle" && <p className="text-xl font-numeric font-black text-ink">{breathSecondsLeft}s</p>}
+              <p className="text-[11px] font-bold uppercase tracking-wider text-volt">{breathLabel[breathPhase]}</p>
+              {breathPhase !== "idle" && <p className="font-numeric text-xl font-bold text-ink tabular-nums">{breathSecondsLeft}s</p>}
             </div>
           </div>
           <button
@@ -226,10 +231,10 @@ function ToolkitSection({ profile, setProfile }: { profile?: UserProfile; setPro
               setBreathPhase(breathPhase === "idle" ? "in" : "idle");
               setBreathSecondsLeft(4);
             }}
-            className={`rounded-full px-6 py-2.5 text-xs font-black transition-all ${
+            className={`min-h-[44px] rounded-full px-6 py-2.5 text-xs font-bold transition active:scale-[0.98] ${
               breathPhase === "idle"
-                ? "bg-cyan-500 text-slate-950 hover:bg-cyan-400 shadow-md shadow-cyan-500/20"
-                : "bg-graphite text-white hover:bg-graphite"
+                ? "bg-volt text-void"
+                : "border border-line bg-graphite text-ink"
             }`}
           >
             {breathPhase === "idle" ? "Start Breathing" : "Stop"}
@@ -238,36 +243,36 @@ function ToolkitSection({ profile, setProfile }: { profile?: UserProfile; setPro
       </div>
 
       {/* Water Tracker */}
-      <div className="rounded-3xl border border-line bg-carbon/80 p-5 shadow-xl backdrop-blur-xl">
+      <div className="rounded-[24px] border border-line bg-carbon p-5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/25">
-              <Droplets className="h-4 w-4"/>
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-volt/25 bg-volt/10 text-volt">
+              <Droplets className="h-4 w-4" strokeWidth={1.5} />
             </span>
             <div>
-              <h3 className="text-sm font-black text-ink">Daily Hydration</h3>
-              <p className="text-[11px] text-ink-2">Target: {waterGoal} glasses (250ml each)</p>
+              <h3 className="text-sm font-bold text-ink">Daily Hydration</h3>
+              <p className="text-[11px] text-ink-3">Target: {waterGoal} glasses (250ml)</p>
             </div>
           </div>
-          <span className="text-xs font-numeric font-black text-blue-400">{water} / {waterGoal}</span>
+          <span className="font-numeric text-xs font-bold text-volt tabular-nums">{water} / {waterGoal}</span>
         </div>
 
         <div className="mt-4 flex items-center justify-center gap-6">
-          <button aria-label="Remove a glass of water" onClick={() => setWaterAndSave(water - 1)} className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-graphite text-ink-2 hover:text-ink transition active:scale-95">
-            <MinusCircle className="h-6 w-6"/>
+          <button aria-label="Remove a glass of water" onClick={() => setWaterAndSave(water - 1)} className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink transition active:scale-[0.98]">
+            <MinusCircle className="h-6 w-6" strokeWidth={1.5} />
           </button>
           <div className="text-center">
-            <p className="text-3xl font-numeric font-black text-ink">{water}<span className="text-base text-ink-3">/{waterGoal}</span></p>
-            <p className="text-[11px] font-bold text-ink-2">Glasses</p>
+            <p className="font-numeric text-3xl font-bold text-ink tabular-nums">{water}<span className="text-base text-ink-3">/{waterGoal}</span></p>
+            <p className="text-[11px] font-medium text-ink-3">Glasses</p>
           </div>
-          <button aria-label="Add a glass of water" onClick={() => setWaterAndSave(water + 1)} className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-blue-500 text-white hover:bg-blue-400 transition active:scale-95 shadow-md shadow-blue-500/25">
-            <PlusCircle className="h-6 w-6"/>
+          <button aria-label="Add a glass of water" onClick={() => setWaterAndSave(water + 1)} className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-volt text-void transition active:scale-[0.98]">
+            <PlusCircle className="h-6 w-6" strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="mt-4 flex gap-1.5">
           {Array.from({ length: waterGoal }).map((_, i) => (
-            <div key={i} className={`h-2 flex-1 rounded-full transition-all ${i < water ? "bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.5)]" : "bg-graphite"}`}/>
+            <div key={i} className={`h-2 flex-1 rounded-full transition-colors ${i < water ? "bg-volt" : "bg-void"}`}/>
           ))}
         </div>
       </div>
@@ -327,37 +332,31 @@ function ToolkitSection({ profile, setProfile }: { profile?: UserProfile; setPro
           {/* Gender Segmented Switcher */}
           <div className="rounded-2xl border border-line bg-void/70 p-3.5 space-y-2">
             <span className="text-[11px] font-black uppercase tracking-wider text-ink-2">Biological Profile</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  tapFeedback();
-                  setGender("male");
-                  setProfile?.(prev => ({ ...prev, gender: "male" }));
-                }}
-                className={`rounded-xl py-2 text-xs font-black transition ${
-                  gender === "male"
-                    ? "bg-cyan-500 text-slate-950 shadow-xs"
-                    : "bg-graphite text-ink-2 hover:text-white"
-                }`}
-              >
-                Male
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  tapFeedback();
-                  setGender("other");
-                  setProfile?.(prev => ({ ...prev, gender: "other" }));
-                }}
-                className={`rounded-xl py-2 text-xs font-black transition ${
-                  gender === "other"
-                    ? "bg-cyan-500 text-slate-950 shadow-xs"
-                    : "bg-graphite text-ink-2 hover:text-white"
-                }`}
-              >
-                Female / Other
-              </button>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["male", "Male"],
+                  ["female", "Female"],
+                  ["other", "Other"],
+                ] as const
+              ).map(([val, lbl]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    tapFeedback();
+                    setGender(val);
+                    setProfile?.(prev => ({ ...prev, gender: val }));
+                  }}
+                  className={`rounded-xl py-2 text-xs font-black transition ${
+                    gender === val
+                      ? "bg-volt text-void shadow-xs"
+                      : "bg-graphite text-ink-2 hover:text-ink"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -376,8 +375,8 @@ function ToolkitSection({ profile, setProfile }: { profile?: UserProfile; setPro
                   }}
                   className={`rounded-lg py-2 text-[11px] font-black transition ${
                     activityLevel === a.value
-                      ? "bg-cyan-500 text-slate-950"
-                      : "bg-graphite text-ink-2 hover:text-white"
+                      ? "bg-volt text-void"
+                      : "bg-graphite text-ink-2 hover:text-ink"
                   }`}
                 >
                   {a.label}
@@ -471,14 +470,14 @@ function ProgramsSection({ onStartWorkout }: { onStartWorkout?: (w: Workout) => 
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-0.5 text-[11px] font-black text-cyan-300">{prog.level}</span>
-                  <span className="text-[11px] font-bold text-ink-2">{prog.weeks.length} weeks</span>
+                  <span className="rounded-full border border-volt/25 bg-volt/10 px-2.5 py-0.5 text-[11px] font-semibold text-volt">{prog.level}</span>
+                  <span className="font-numeric text-[11px] font-semibold text-ink-2 tabular-nums">{prog.weeks.length} weeks</span>
                 </div>
-                <h3 className="mt-2 text-base font-black text-ink truncate">{prog.title}</h3>
-                <p className="mt-0.5 text-xs text-ink-2 line-clamp-2">{prog.tagline}</p>
-                <div className="mt-2.5 flex items-center gap-1 text-xs font-black text-cyan-400">
+                <h3 className="font-display mt-2 truncate text-base font-bold text-ink">{prog.title}</h3>
+                <p className="mt-0.5 line-clamp-2 text-xs text-ink-3">{prog.tagline}</p>
+                <div className="mt-2.5 flex items-center gap-1 text-xs font-semibold text-volt">
                   <span>View Plan</span>
-                  <ChevronRight className="h-3.5 w-3.5"/>
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </div>
               </div>
             </button>
@@ -487,16 +486,16 @@ function ProgramsSection({ onStartWorkout }: { onStartWorkout?: (w: Workout) => 
       )}
 
       {openProgram && (
-        <div className="rounded-3xl border border-line bg-carbon/80 p-5 shadow-xl backdrop-blur-xl">
-          <button onClick={() => { tapFeedback(); setOpenProgram(null); }} className="flex items-center gap-1 text-xs font-bold text-cyan-400 hover:text-cyan-300">
-            <ChevronLeft className="h-4 w-4"/> Back to All Programs
+        <div className="rounded-[24px] border border-line bg-carbon p-5">
+          <button onClick={() => { tapFeedback(); setOpenProgram(null); }} className="flex min-h-[36px] items-center gap-1 text-xs font-semibold text-volt">
+            <ChevronLeft className="h-4 w-4" strokeWidth={1.5} /> Back to All Programs
           </button>
-          <h3 className="mt-2 text-xl font-black text-ink">{openProgram.title}</h3>
+          <h3 className="font-display mt-2 text-xl font-bold text-ink">{openProgram.title}</h3>
           <p className="mt-0.5 text-xs text-ink-2">{openProgram.tagline}</p>
           <div className="mt-4 space-y-4">
             {openProgram.weeks.map(week => (
-              <div key={week.week} className="rounded-2xl border border-white/5 bg-void/60 p-3.5">
-                <p className="text-[11px] font-black uppercase tracking-wider text-cyan-400">Week {week.week} · {week.theme}</p>
+              <div key={week.week} className="rounded-2xl border border-line bg-void p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-volt">Week {week.week} · {week.theme}</p>
                 <div className="mt-2 grid grid-cols-1 gap-2">
                   {week.days.map(day => (
                     <div key={day.day} className="flex items-center justify-between rounded-xl border border-white/5 bg-graphite p-2.5">
@@ -669,40 +668,40 @@ function PremiumHubInner({
   return (
     <section className="space-y-5 animate-fade-in pb-10" id="premium-feature-hub">
       {/* Hero Banner */}
-      <div className="overflow-hidden rounded-3xl text-ink shadow-2xl bg-void relative border border-line">
+      <div className="overflow-hidden rounded-3xl text-ink shadow-sm bg-carbon relative border border-line">
         <div className="absolute inset-0 pointer-events-none">
           <img
             src={gymPremiumBeast}
             alt="Powerhouse Strength Athlete"
-            className="h-full w-full object-cover object-[78%_20%] opacity-55"
+            className="h-full w-full object-cover object-[78%_20%] opacity-65"
             draggable={false}
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/80 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#141416]/90 via-[#141416]/75 to-transparent" />
         </div>
 
         <div className="relative p-5 sm:p-6">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-cyan-300">
-              <Sparkles className="h-3 w-3" /> Coach Suite
+          <div data-overlay="true" className="flex items-center gap-2">
+            <span className="keep-white inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
+              <Sparkles className="h-3 w-3" strokeWidth={1.5} /> Coach Suite
             </span>
           </div>
 
-          <div className="mt-3 max-w-lg">
-            <h2 className="text-xl font-black tracking-tight text-ink sm:text-2xl">
+          <div data-overlay="true" className="mt-3 max-w-lg">
+            <h2 className="keep-white font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
               Coaching &amp; Performance Hub
             </h2>
-            <p className="mt-1 text-xs text-ink-2 leading-relaxed">
-              Unified command center: metabolic toolkit, structured programs, consistency tracking, and badges.
+            <p className="keep-white mt-1 text-xs leading-relaxed text-white/80">
+              Programs, metabolic tools, consistency tracking, and trophies.
             </p>
           </div>
 
           <div className="mt-4 grid grid-cols-4 gap-2">
-            <div className="rounded-xl border border-line bg-carbon/60 p-2.5 text-center">
-              <p className="text-sm font-numeric font-black text-cyan-400">{PROGRAM_PLANS.length}</p>
-              <p className="text-[11px] font-bold uppercase text-ink-2">Plans</p>
+            <div className="rounded-xl border border-line bg-carbon/95 p-2.5 text-center backdrop-blur-sm">
+              <p className="font-numeric text-sm font-bold text-volt tabular-nums">{PROGRAM_PLANS.length}</p>
+              <p className="text-[11px] font-semibold uppercase text-ink-3">Plans</p>
             </div>
-            <div className="rounded-xl border border-line bg-carbon/60 p-2.5 text-center">
-              <p className="text-sm font-numeric font-black text-emerald-400">3</p>
+            <div className="rounded-xl border border-line bg-carbon/80 p-2.5 text-center">
+              <p className="font-numeric text-sm font-bold text-emerald tabular-nums">3</p>
               <p className="text-[11px] font-bold uppercase text-ink-2">Tools</p>
             </div>
             <div className="rounded-xl border border-line bg-carbon/60 p-2.5 text-center">

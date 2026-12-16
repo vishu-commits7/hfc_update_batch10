@@ -5,7 +5,9 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
+import { useBackClose } from "../core/backStack";
 import { ChevronRight, Search, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { dialogVariants, scrimVariants } from "../design/motion";
@@ -56,6 +58,8 @@ export function CommandPalette({
   const [selectedCategory, setSelectedCategory] = useState("All");
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useBackClose(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -149,12 +153,12 @@ export function CommandPalette({
   // grouped visual order can never disagree.
   let lastGroup = "";
 
-  return (
+  const content = (
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-[110] flex items-start justify-center px-3"
-          style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 12px)" }}
+          className="fixed inset-0 z-[120] flex items-start justify-center px-3"
+          style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 16px)" }}
           onKeyDown={onKeyDown}
         >
           <motion.div
@@ -193,10 +197,10 @@ export function CommandPalette({
                 ref={inputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search workouts, exercises, coaches…"
+                placeholder="Search workouts, exercises…"
                 aria-label="Search workouts, exercises, coaches, reels"
                 enterKeyHint="search"
-                className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[14px] outline-none"
                 style={{ color: "var(--ink)" }}
               />
               {query ? (
@@ -309,6 +313,8 @@ export function CommandPalette({
       )}
     </AnimatePresence>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }
 
 /**

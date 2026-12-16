@@ -28,6 +28,8 @@
 -keep class com.homefitnesscoach.app.** { *; }
 -keep class com.getcapacitor.** { *; }
 -dontwarn com.getcapacitor.**
-# Health Connect and Play Billing call into these through their own APIs
+# Health Connect, Play Billing, and Credential Manager / Google ID
 -keep class androidx.health.connect.client.** { *; }
 -keep class com.android.billingclient.** { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }

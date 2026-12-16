@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Search, Plus, Minus, Trash2, GripVertical, Save, Dumbbell, Clock3, Repeat, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Clock3, Dumbbell, Minus, Plus, Repeat, Save, Search, Sparkles, Trash2 } from "lucide-react";
 import { Workout, Exercise } from "../../types";
 import { DEMO_EXERCISES, ExerciseDemo } from "../exercises/ExerciseLibrary";
 
@@ -52,11 +52,37 @@ function estimateMinutes(exercises: BuiltExercise[]): number {
   return Math.max(1, Math.round(totalSeconds / 60));
 }
 
-export default function WorkoutBuilder({ onBack, onSave }: { onBack: () => void; onSave: (workout: Workout) => void }) {
+export default function WorkoutBuilder({
+  onBack,
+  onSave,
+  initialWorkout,
+}: {
+  onBack: () => void;
+  onSave: (workout: Workout) => void;
+  initialWorkout?: Workout | null;
+}) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
-  const [title, setTitle] = useState("");
-  const [built, setBuilt] = useState<BuiltExercise[]>([]);
+  const [title, setTitle] = useState(() => initialWorkout?.workoutTitle ?? "");
+  const [built, setBuilt] = useState<BuiltExercise[]>(() => {
+    if (!initialWorkout?.exercises?.length) return [];
+    return initialWorkout.exercises.map((ex, idx) => {
+      const demo = DEMO_EXERCISES.find(
+        (d) => d.name.toLowerCase() === ex.name.toLowerCase(),
+      );
+      return {
+        demoId: demo?.id ?? `custom_${idx}_${ex.name.toLowerCase().replace(/[^a-z0-9]/g, "")}`,
+        name: ex.name,
+        description: ex.description,
+        targetMuscle: ex.targetMuscle,
+        timed: ex.durationSeconds > 0,
+        sets: Math.max(1, ex.sets || 3),
+        reps: Math.max(1, ex.reps || 12),
+        durationSeconds: Math.max(10, ex.durationSeconds || 30),
+        restSeconds: Math.max(0, ex.restSeconds ?? 30),
+      };
+    });
+  });
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -119,90 +145,124 @@ export default function WorkoutBuilder({ onBack, onSave }: { onBack: () => void;
     });
 
     const workout: Workout = {
-      id: `custom_build_${Date.now()}`,
+      id: initialWorkout?.id ?? `custom_build_${Date.now()}`,
       workoutTitle: title.trim(),
-      workoutDescription: `A custom workout you built — ${built.length} exercises across ${uniqueTargets.slice(0, 3).join(", ")}.`,
+      workoutDescription: `A custom workout you built — ${built.length} ${built.length === 1 ? "exercise" : "exercises"} across ${uniqueTargets.slice(0, 3).join(", ")}.`,
       totalDurationMinutes: estimatedMinutes,
       targetArea: (uniqueTargets[0] as string | undefined) || "Full Body",
       equipmentNeeded: Array.from(equipmentSet),
       exercises,
       coachingTips: [
-        "This session was built by you — adjust sets, reps or rest anytime by creating a new version.",
+        "This session was built by you — adjust sets, reps or rest anytime by editing it from Saved Workouts.",
         "Warm up for a couple of minutes before diving into the first exercise.",
       ],
-      isAiGenerated: false,
-      createdAt: new Date().toISOString(),
+      isAiGenerated: initialWorkout?.isAiGenerated ?? false,
+      createdAt: initialWorkout?.createdAt ?? new Date().toISOString(),
     };
 
     onSave(workout);
   };
 
   return (
-    <div className="max-w-3xl mx-auto animate-fade-in text-slate-800 pb-12">
-      <div className="mb-5 flex items-center gap-4">
-        <button onClick={onBack} className="group flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-xs transition-all hover:border-slate-300">
-          <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+    <div className="mx-auto max-w-3xl pb-28 text-ink animate-fade-in">
+      <header className="relative z-10 -mx-4 mb-5 flex items-center gap-3 border-b border-line bg-void px-4 py-2.5 sm:mx-0 sm:rounded-2xl sm:border">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back"
+          className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-carbon text-ink-2 transition hover:border-line-strong hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" strokeWidth={1.5} />
         </button>
-        <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-widest text-blue-600">Build your own</p>
-          <h1 className="truncate text-xl font-black tracking-tight text-slate-900">Workout Builder</h1>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-volt">{initialWorkout ? "Editing saved workout" : "Build your own"}</p>
+          <h1 className="truncate text-lg font-bold tracking-tight text-ink">{initialWorkout ? "Edit Workout" : "Workout Builder"}</h1>
         </div>
-      </div>
+        {built.length > 0 && (
+          <span className="font-numeric shrink-0 rounded-full border border-line bg-carbon px-2.5 py-1 text-[11px] font-semibold text-ink-2 tabular-nums">
+            {built.length} · ~{estimatedMinutes}m
+          </span>
+        )}
+      </header>
 
-      <div className="mb-5 rounded-[24px] border border-slate-100 bg-white p-5 shadow-xs">
-        <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Workout name</label>
+      <div className="mb-5 rounded-[24px] border border-line bg-carbon p-5">
+        <label className="text-[11px] font-bold uppercase tracking-wider text-ink-3">Workout name</label>
         <input
           type="text"
           value={title}
           onChange={e => setTitle(e.target.value)}
           placeholder="e.g. My Tuesday Leg Day"
-          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+          className="mt-1.5 w-full rounded-xl border border-line bg-graphite px-4 py-3 text-sm font-semibold text-ink placeholder-ink-3 focus:border-volt focus:outline-none"
         />
       </div>
 
       {/* Your built list */}
-      <div className="mb-6 rounded-[24px] border border-slate-100 bg-white p-5 shadow-xs">
+      <div className="mb-6 rounded-[24px] border border-line bg-carbon p-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-black uppercase tracking-wide text-slate-900">Your exercises ({built.length})</h3>
+          <h3 className="text-sm font-bold uppercase tracking-wide text-ink">Your exercises ({built.length})</h3>
           {built.length > 0 && (
-            <span className="flex items-center gap-1 text-xs font-bold text-slate-400"><Clock3 className="h-3.5 w-3.5" /> ~{estimatedMinutes} min</span>
+            <span className="font-numeric flex items-center gap-1 text-xs font-semibold text-ink-3 tabular-nums">
+              <Clock3 className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> ~{estimatedMinutes} min
+            </span>
           )}
         </div>
 
         {built.length === 0 ? (
-          <div className="mt-3 rounded-2xl border border-dashed border-slate-200 p-6 text-center">
-            <Dumbbell className="mx-auto h-6 w-6 text-slate-300" />
-            <p className="mt-2 text-xs text-slate-400">Add exercises from the library below to start building.</p>
+          <div className="mt-3 rounded-2xl border border-dashed border-line p-6 text-center">
+            <Dumbbell className="mx-auto h-6 w-6 text-ink-3" strokeWidth={1.5} />
+            <p className="mt-2 text-xs text-ink-3">Add exercises from the library below to start building.</p>
           </div>
         ) : (
           <div className="mt-3 space-y-3">
             {built.map((ex, idx) => (
-              <div key={ex.demoId} className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <div className="mt-0.5 flex flex-col text-slate-300">
-                      <button type="button" onClick={() => moveExercise(idx, -1)} disabled={idx === 0} className="disabled:opacity-30"><GripVertical className="h-3.5 w-3.5" /></button>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-black text-slate-900">{idx + 1}. {ex.name}</p>
-                      <p className="truncate text-[11px] text-slate-400">{ex.targetMuscle}</p>
-                    </div>
+              <div key={ex.demoId} className="scroll-mt-24 rounded-2xl border border-line bg-graphite p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-ink">{idx + 1}. {ex.name}</p>
+                    <p className="truncate text-[11px] text-ink-3">{ex.targetMuscle}</p>
                   </div>
-                  <button onClick={() => removeExercise(ex.demoId)} className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-500">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveExercise(idx, -1)}
+                      disabled={idx === 0}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-carbon text-ink-2 hover:text-ink disabled:opacity-30"
+                      aria-label={`Move ${ex.name} up`}
+                    >
+                      <ChevronUp className="h-4 w-4" strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveExercise(idx, 1)}
+                      disabled={idx === built.length - 1}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-carbon text-ink-2 hover:text-ink disabled:opacity-30"
+                      aria-label={`Move ${ex.name} down`}
+                    >
+                      <ChevronDown className="h-4 w-4" strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeExercise(ex.demoId)}
+                      aria-label={`Remove ${ex.name}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-carbon text-ink-3 hover:bg-ember/15 hover:text-ember"
+                    >
+                      <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => updateExercise(ex.demoId, { timed: false })}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-black uppercase tracking-wide ${!ex.timed ? "bg-slate-900 text-white" : "bg-white text-slate-500 border border-slate-200"}`}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide ${!ex.timed ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
                   >
                     <Repeat className="mr-1 inline h-3 w-3" /> Reps
                   </button>
                   <button
+                    type="button"
                     onClick={() => updateExercise(ex.demoId, { timed: true })}
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-black uppercase tracking-wide ${ex.timed ? "bg-slate-900 text-white" : "bg-white text-slate-500 border border-slate-200"}`}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide ${ex.timed ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
                   >
                     <Clock3 className="mr-1 inline h-3 w-3" /> Timed
                   </button>
@@ -210,40 +270,40 @@ export default function WorkoutBuilder({ onBack, onSave }: { onBack: () => void;
 
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <div>
-                    <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Sets</span>
-                    <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-1">
-                      <button onClick={() => updateExercise(ex.demoId, { sets: Math.max(1, ex.sets - 1) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Minus className="h-3 w-3" /></button>
-                      <span className="flex-1 text-center text-xs font-black text-slate-800">{ex.sets}</span>
-                      <button onClick={() => updateExercise(ex.demoId, { sets: Math.min(10, ex.sets + 1) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Plus className="h-3 w-3" /></button>
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-3">Sets</span>
+                    <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-line bg-carbon px-1.5 py-1">
+                      <button type="button" aria-label={`Decrease sets for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { sets: Math.max(1, ex.sets - 1) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Minus className="h-3 w-3" /></button>
+                      <span className="font-numeric flex-1 text-center text-xs font-bold text-ink tabular-nums">{ex.sets}</span>
+                      <button type="button" aria-label={`Increase sets for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { sets: Math.min(10, ex.sets + 1) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Plus className="h-3 w-3" /></button>
                     </div>
                   </div>
 
                   {ex.timed ? (
                     <div>
-                      <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Seconds</span>
-                      <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-1">
-                        <button onClick={() => updateExercise(ex.demoId, { durationSeconds: Math.max(10, ex.durationSeconds - 5) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Minus className="h-3 w-3" /></button>
-                        <span className="flex-1 text-center text-xs font-black text-slate-800">{ex.durationSeconds}</span>
-                        <button onClick={() => updateExercise(ex.demoId, { durationSeconds: Math.min(180, ex.durationSeconds + 5) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Plus className="h-3 w-3" /></button>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-3">Seconds</span>
+                      <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-line bg-carbon px-1.5 py-1">
+                        <button type="button" aria-label={`Decrease seconds for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { durationSeconds: Math.max(10, ex.durationSeconds - 5) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Minus className="h-3 w-3" /></button>
+                        <span className="font-numeric flex-1 text-center text-xs font-bold text-ink tabular-nums">{ex.durationSeconds}</span>
+                        <button type="button" aria-label={`Increase seconds for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { durationSeconds: Math.min(180, ex.durationSeconds + 5) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Plus className="h-3 w-3" /></button>
                       </div>
                     </div>
                   ) : (
                     <div>
-                      <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Reps</span>
-                      <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-1">
-                        <button onClick={() => updateExercise(ex.demoId, { reps: Math.max(1, ex.reps - 1) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Minus className="h-3 w-3" /></button>
-                        <span className="flex-1 text-center text-xs font-black text-slate-800">{ex.reps}</span>
-                        <button onClick={() => updateExercise(ex.demoId, { reps: Math.min(50, ex.reps + 1) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Plus className="h-3 w-3" /></button>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-3">Reps</span>
+                      <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-line bg-carbon px-1.5 py-1">
+                        <button type="button" aria-label={`Decrease reps for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { reps: Math.max(1, ex.reps - 1) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Minus className="h-3 w-3" /></button>
+                        <span className="font-numeric flex-1 text-center text-xs font-bold text-ink tabular-nums">{ex.reps}</span>
+                        <button type="button" aria-label={`Increase reps for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { reps: Math.min(50, ex.reps + 1) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Plus className="h-3 w-3" /></button>
                       </div>
                     </div>
                   )}
 
                   <div>
-                    <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Rest (s)</span>
-                    <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-1.5 py-1">
-                      <button onClick={() => updateExercise(ex.demoId, { restSeconds: Math.max(0, ex.restSeconds - 5) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Minus className="h-3 w-3" /></button>
-                      <span className="flex-1 text-center text-xs font-black text-slate-800">{ex.restSeconds}</span>
-                      <button onClick={() => updateExercise(ex.demoId, { restSeconds: Math.min(120, ex.restSeconds + 5) })} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><Plus className="h-3 w-3" /></button>
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-ink-3">Rest (s)</span>
+                    <div className="mt-1 flex items-center gap-1.5 rounded-xl border border-line bg-carbon px-1.5 py-1">
+                      <button type="button" aria-label={`Decrease rest for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { restSeconds: Math.max(0, ex.restSeconds - 5) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Minus className="h-3 w-3" /></button>
+                      <span className="font-numeric flex-1 text-center text-xs font-bold text-ink tabular-nums">{ex.restSeconds}</span>
+                      <button type="button" aria-label={`Increase rest for ${ex.name}`} onClick={() => updateExercise(ex.demoId, { restSeconds: Math.min(120, ex.restSeconds + 5) })} className="rounded-lg p-1 text-ink-3 hover:text-ink"><Plus className="h-3 w-3" /></button>
                     </div>
                   </div>
                 </div>
@@ -252,67 +312,81 @@ export default function WorkoutBuilder({ onBack, onSave }: { onBack: () => void;
           </div>
         )}
 
-        <button
-          onClick={handleSave}
-          disabled={!canSave}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-sm font-black text-white shadow-sm transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-        >
-          <Save className="h-4 w-4" /> Save workout
-        </button>
-        {!canSave && <p className="mt-2 text-center text-[11px] text-slate-400">Give it a name and add at least one exercise to save.</p>}
+        {!canSave && <p className="mt-3 text-center text-[11px] text-ink-3">Give it a name and add at least one exercise to save.</p>}
       </div>
 
       {/* Exercise library picker */}
-      <div className="rounded-[24px] border border-slate-100 bg-white p-5 shadow-xs">
-        <div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-blue-600" /><h3 className="text-sm font-black uppercase tracking-wide text-slate-900">Add from the library</h3></div>
+      <div className="rounded-[24px] border border-line bg-carbon p-5">
+        <div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-volt" /><h3 className="text-sm font-bold uppercase tracking-wide text-ink">Add from the library</h3></div>
 
         <div className="relative mt-3">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" strokeWidth={1.5} />
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Search exercises..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-hidden"
+            className="w-full rounded-xl border border-line bg-graphite py-2.5 pl-10 pr-3 text-sm text-ink placeholder-ink-3 focus:border-volt focus:outline-none"
           />
         </div>
 
-        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1">
           {categories.map(c => (
             <button
               key={c}
+              type="button"
               onClick={() => setCategory(c)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-black uppercase tracking-wide transition-all ${category === c ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-500 border border-slate-100"}`}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide transition-all ${category === c ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2 hover:text-ink"}`}
             >
               {c}
             </button>
           ))}
         </div>
 
-        <div className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
+        <div className="no-scrollbar mt-3 max-h-[380px] space-y-2 overflow-y-auto">
           {filteredLibrary.map(demo => {
             const added = built.some(b => b.demoId === demo.id);
             return (
               <button
                 key={demo.id}
+                type="button"
                 onClick={() => addExercise(demo)}
                 disabled={added}
-                className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all ${added ? "border-emerald-200 bg-emerald-50" : "border-slate-100 bg-white hover:border-blue-200 hover:bg-blue-50/40"}`}
+                className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all ${added ? "border-emerald/40 bg-emerald/10" : "border-line bg-graphite hover:border-line-strong"}`}
               >
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-black text-slate-900">{demo.name}</p>
-                  <p className="truncate text-[11px] text-slate-400">{demo.category} · {demo.focus}</p>
+                  <p className="truncate text-xs font-bold text-ink">{demo.name}</p>
+                  <p className="truncate text-[11px] text-ink-3">{demo.category} · {demo.focus}</p>
                 </div>
-                <span className={`shrink-0 rounded-full p-1.5 ${added ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-500"}`}>
-                  {added ? "✓" : <Plus className="h-3.5 w-3.5" />}
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${added ? "bg-emerald text-void" : "bg-carbon text-ink-2 border border-line"}`}>
+                  {added ? "✓" : <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />}
                 </span>
               </button>
             );
           })}
           {filteredLibrary.length === 0 && (
-            <p className="py-6 text-center text-xs text-slate-400">No exercises match your search.</p>
+            <p className="py-6 text-center text-xs text-ink-3">No exercises match your search.</p>
           )}
         </div>
+      </div>
+
+      {/* Persistent Save CTA docked cleanly above bottom navigation */}
+      <div
+        className="sticky z-20 mt-5 rounded-2xl border border-line bg-void p-2.5 shadow-lg"
+        style={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), 12px) + 74px)" }}
+      >
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={!canSave}
+          className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition-all active:scale-[0.98] ${
+            canSave
+              ? "bg-volt text-void shadow-sm"
+              : "cursor-not-allowed border border-line bg-graphite text-ink-3"
+          }`}
+        >
+          <Save className="h-4 w-4" strokeWidth={1.5} /> Save workout
+        </button>
       </div>
     </div>
   );

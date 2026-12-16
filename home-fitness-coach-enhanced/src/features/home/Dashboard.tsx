@@ -1,75 +1,57 @@
 import TodayCard from "./TodayCard";
 import React, { useEffect, useMemo, useState, useDeferredValue } from "react";
+import { createPortal } from "react-dom";
+import { useBackClose } from "../../core/backStack";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowUpRight,
-  Check,
-  Clock3,
+  BatteryCharging,
   Compass,
   Dumbbell,
-  Flame,
   Footprints,
   LayoutGrid,
-  Play,
-  Share2,
   X,
+  Play,
   Plus,
   Scan,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trophy,
   Zap,
   CalendarDays,
+  BarChart3,
 } from "lucide-react";
 
 import type { ProgressLog, UserProfile, Workout, WorkoutLog } from "../../types";
-import {
-  CURATED_WORKOUTS,
-  PROGRAM_PLANS,
-} from "../../constants";
+import { CURATED_WORKOUTS } from "../../constants";
 import { ACHIEVEMENTS, computeUnlockedAchievements } from "../progress/achievements";
 import { detectNewMilestone, type Milestone } from "../progress/milestones";
-import DailyReminderNudge from "./DailyReminderNudge";
 import DashboardInsights from "./DashboardInsights";
 import HydrationTrackerCard from "./HydrationTrackerCard";
 import { milestoneCard, streakCard, type FlexCardData } from "../progress/flexCard";
 import FlexCardSheet from "../progress/FlexCardSheet";
-import { computeAnalytics, WEEKLY_GOAL } from "../progress/analytics";
+import { computeAnalytics } from "../progress/analytics";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
-import {
-  Chip,
-  Drawer,
-  GlassCard,
-  MagneticButton,
-  ProgressRing,
-  SectionHeader,
-  StatTile,
-  StreakGraph,
-} from "../../shared/ui";
-import { accent } from "../../design/accents";
+import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
-import { duration, pluralize } from "../../design/format";
-import gymHeroImg from "../../assets/ui/gym-hero-dashboard.jpg";
-import gymPremiumBeastImg from "../../assets/ui/gym-premium-beast.jpg";
-import gymDailyMotivationImg from "../../assets/ui/gym-daily-motivation.jpg";
-import GymMotivationGallery from "../reels/GymMotivationGallery";
 import { MOTIVATION_STORIES } from "../reels/GymBeastMotivationReel";
-import BiometricRecoveryHub, { BiometricSummaryCard } from "../progress/BiometricRecoveryHub";
+import BiometricRecoveryHub, { computeBiometrics } from "../progress/BiometricRecoveryHub";
+import { clearWorkoutCheckpoint, readWorkoutCheckpoint, type WorkoutCheckpoint } from "../workout/sessionCheckpoint";
 
 /**
  * Coach roster, derived from the same photo/name pairing the routine
- * cards render. One source of truth, so tapping a coach always filters
- * to exactly the routines carrying that coach's banner.
+ * cards render so tapping a coach always filters consistently.
  */
-const CERTIFIED_COACHES: { name: string; photo: string }[] = (() => {
+const CERTIFIED_COACHES: { name: string }[] = (() => {
   const seen = new Set<string>();
-  const list: { name: string; photo: string }[] = [];
+  const list: { name: string }[] = [];
   for (const media of Object.values(CURATED_COACH_MEDIA)) {
     if (seen.has(media.coach)) continue;
     seen.add(media.coach);
-    list.push({ name: media.coach, photo: media.photo });
+    list.push({ name: media.coach });
   }
   return list;
 })();
@@ -90,7 +72,8 @@ interface DashboardProps {
   setProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
   savedWorkouts: Workout[];
   logs: WorkoutLog[];
-  onSelectWorkout: (workout: Workout) => void;
+  onSelectWorkout: (workout: Workout, checkpoint?: WorkoutCheckpoint | null) => void;
+  onEditWorkout?: (workout: Workout) => void;
   onDeleteWorkout: (id: string) => void;
   onNavigate: (view: NavTarget) => void;
   onResetAllData: () => void;
@@ -102,6 +85,7 @@ interface DashboardProps {
   onOpenAnalytics?: () => void;
   /** Opens the full app settings screen — notifications, haptics, backup. */
   onOpenSettings?: () => void;
+  onOpenAuth?: () => void;
   onOpenStoryReel?: (index: number) => void;
   onOpenDuels?: () => void;
   onOpenFlexStudio?: (stats?: any) => void;
@@ -111,10 +95,20 @@ interface DashboardProps {
 const CATEGORIES = [
   { label: "All", icon: LayoutGrid },
   { label: "Abs", icon: Target },
-  { label: "Arm", icon: Dumbbell },
+  { label: "Arms", icon: Dumbbell },
   { label: "Chest", icon: Zap },
-  { label: "Leg", icon: Footprints },
+  { label: "Legs", icon: Footprints },
 ] as const;
+
+function matchesCategory(w: Workout, label: string): boolean {
+  if (label === "All") return true;
+  const hay = `${w.targetArea} ${w.workoutTitle} ${w.workoutDescription}`.toLowerCase();
+  const key = label.toLowerCase();
+  if (key === "arms") return /\b(arm|arms|bicep|tricep|upper)\b/.test(hay);
+  if (key === "abs") return /\b(abs|core|abdomen)\b/.test(hay);
+  if (key === "legs") return /\b(leg|legs|lower|glute|squat)\b/.test(hay);
+  return hay.includes(key);
+}
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -139,20 +133,41 @@ function greeting(): string {
  * holds the top-left mass and the stat tiles always sit in one visual
  * row. Nothing is hidden at any breakpoint.
  */
+interface UserInstant {
+  id: string;
+  vibe: string;
+  quote: string;
+  photo?: string;
+  createdAt: string;
+}
+
+const USER_INSTANTS_KEY = "ap_user_instants_v1";
+
+function loadUserInstants(): UserInstant[] {
+  try {
+    const raw = localStorage.getItem(USER_INSTANTS_KEY);
+    return raw ? (JSON.parse(raw) as UserInstant[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function DashboardInner({
   profile,
   setProfile: _setProfile,
   savedWorkouts,
   logs,
   onSelectWorkout,
+  onEditWorkout,
   onDeleteWorkout,
   onNavigate,
   onResetAllData: _onResetAllData,
-  isPremium = true,
-  favorites = [],
+  isPremium: _isPremium = true,
+  favorites: _favorites = [],
   onEditProfile: _onEditProfile,
-  onOpenAnalytics,
+  onOpenAnalytics: _onOpenAnalytics,
   onOpenSettings,
+  onOpenAuth,
   onOpenStoryReel,
   onOpenDuels: _onOpenDuels,
   onOpenFlexStudio: _onOpenFlexStudio,
@@ -162,12 +177,68 @@ function DashboardInner({
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [activeCoach, setActiveCoach] = useState<string | null>(null);
+  const [coachFilterOpen, setCoachFilterOpen] = useState(false);
+  const [workoutLibTab, setWorkoutLibTab] = useState<"curated" | "custom">(() =>
+    savedWorkouts.length > 0 ? "custom" : "curated",
+  );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
+  const [userInstants, setUserInstants] = useState<UserInstant[]>(loadUserInstants);
+  const [instantComposerOpen, setInstantComposerOpen] = useState(false);
+  const [instantVibe, setInstantVibe] = useState("Sweat Check");
+  const [instantQuote, setInstantQuote] = useState("");
+  const [instantPhoto, setInstantPhoto] = useState<string | undefined>(undefined);
+  const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
+  const [resumeCp, setResumeCp] = useState<WorkoutCheckpoint | null>(() => readWorkoutCheckpoint());
+  const resumeWorkout = useMemo(
+    () =>
+      resumeCp
+        ? ([...savedWorkouts, ...CURATED_WORKOUTS].find((w) => w.id === resumeCp.workout.id) ??
+          resumeCp.workout)
+        : null,
+    [resumeCp, savedWorkouts],
+  );
+
+  useBackClose(instantComposerOpen, () => setInstantComposerOpen(false));
+  useBackClose(Boolean(viewingInstant), () => setViewingInstant(null));
+
+  useEffect(() => {
+    try { localStorage.setItem(USER_INSTANTS_KEY, JSON.stringify(userInstants)); } catch { /* ignore */ }
+  }, [userInstants]);
+
+  const handleInstantPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || file.size > 4 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setInstantPhoto(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handlePublishInstant = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = instantQuote.trim();
+    if (!clean && !instantPhoto) return;
+    celebrateFeedback();
+    const item: UserInstant = {
+      id: `inst_${Date.now()}`,
+      vibe: instantVibe,
+      quote: clean || "Locked in today.",
+      photo: instantPhoto,
+      createdAt: "Just now",
+    };
+    setUserInstants((prev) => [item, ...prev].slice(0, 12));
+    setInstantQuote("");
+    setInstantPhoto(undefined);
+    setInstantComposerOpen(false);
+  };
 
   const analytics = useMemo(
     () => computeAnalytics(logs, profile),
     [logs, profile],
   );
+
+  const biometrics = useMemo(() => computeBiometrics(logs), [logs]);
 
   /**
    * Real unlocked-badge count, computed from the same function the Hub
@@ -188,9 +259,9 @@ function DashboardInner({
       profile,
       logs,
       progressLogs,
-      favorites.length,
+      _favorites.length,
     ).size;
-  }, [profile, logs, favorites.length]);
+  }, [profile, logs, _favorites.length]);
 
   /* ---------------- milestones ---------------- */
 
@@ -211,17 +282,6 @@ function DashboardInner({
     }
   }, [analytics.currentStreak, unlockedCount]);
 
-  const shareStreak = () => {
-    tapFeedback();
-    setShareCard(
-      streakCard({
-        days: analytics.currentStreak,
-        best: analytics.bestStreak,
-        sessions: analytics.totalSessions,
-      }),
-    );
-  };
-
   const filteredCurated = useMemo(() => {
     const q = deferredSearchQuery.toLowerCase();
     return CURATED_WORKOUTS.filter((w) => {
@@ -232,14 +292,7 @@ function DashboardInner({
         w.targetArea.toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
-      if (activeCategory !== "All") {
-        const cat = activeCategory.toLowerCase();
-        const matchesCategory =
-          w.targetArea.toLowerCase().includes(cat) ||
-          w.workoutTitle.toLowerCase().includes(cat) ||
-          w.workoutDescription.toLowerCase().includes(cat);
-        if (!matchesCategory) return false;
-      }
+      if (!matchesCategory(w, activeCategory)) return false;
 
       if (activeCoach && CURATED_COACH_MEDIA[w.id]?.coach !== activeCoach) {
         return false;
@@ -276,64 +329,85 @@ function DashboardInner({
         w.targetArea.toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
-      if (activeCategory === "All") return true;
-
-      const cat = activeCategory.toLowerCase();
-      return (
-        w.targetArea.toLowerCase().includes(cat) ||
-        w.workoutTitle.toLowerCase().includes(cat) ||
-        w.workoutDescription.toLowerCase().includes(cat)
-      );
+      return matchesCategory(w, activeCategory);
     });
   }, [deferredSearchQuery, activeCategory, savedWorkouts]);
 
   /** The session the hero offers. Most recent AI routine, else the first
    *  curated one — never an empty CTA. */
   const featured: Workout | undefined = savedWorkouts[0] ?? CURATED_WORKOUTS[0];
-  const featuredMedia = featured
-    ? CURATED_COACH_MEDIA[featured.id]
-    : undefined;
-
-  const goalHit = analytics.thisWeek.sessions >= WEEKLY_GOAL;
 
   return (
     <motion.div
       variants={staggerParent}
       initial="initial"
       animate="animate"
-      className="space-y-7 pb-10"
+      className="space-y-6 pb-10"
       id="dashboard-view"
     >
       {/* ============================= HEADER ========================= */}
       <motion.header
         variants={staggerChild}
-        className="flex items-start justify-between gap-4"
+        className="flex items-end justify-between gap-4"
       >
         <div className="min-w-0">
           <p className="eyebrow">
             {new Date().toLocaleDateString(undefined, {
-              weekday: "long",
+              weekday: "short",
               day: "numeric",
-              month: "long",
+              month: "short",
             })}
           </p>
-          <h1 className="font-display mt-1.5 text-2xl font-extrabold leading-none tracking-tight text-ink sm:text-3xl">
+          <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">
             {greeting()}
           </h1>
-          <p className="mt-1.5 text-xs text-ink-3">
-            {analytics.currentStreak > 0 ? (
-              <>
-                <span className="font-bold text-emerald-glow">
-                  {analytics.currentStreak}-day streak
-                </span>{" "}
-                · keep it alive
-              </>
-            ) : (
-              "Log a session today to start a streak"
-            )}
-          </p>
         </div>
+        {analytics.currentStreak > 0 && (
+          <span className="font-numeric shrink-0 rounded-full border border-emerald/25 bg-emerald/10 px-3 py-1 text-xs font-semibold text-emerald tabular-nums">
+            {analytics.currentStreak}d streak
+          </span>
+        )}
       </motion.header>
+
+      {resumeCp && resumeWorkout && (
+        <motion.div
+          variants={staggerChild}
+          className="flex items-center justify-between gap-3 rounded-2xl border border-volt/35 bg-volt/10 px-4 py-3"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-volt">In-progress session</p>
+            <p className="truncate text-sm font-bold text-ink">{resumeCp.workout.workoutTitle}</p>
+            <p className="font-numeric text-xs text-ink-2 tabular-nums">
+              Exercise {resumeCp.currentExerciseIndex + 1} · Set {resumeCp.currentSet}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                onSelectWorkout(resumeWorkout, resumeCp);
+              }}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-volt px-3.5 text-xs font-bold text-void transition active:scale-[0.98]"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              Resume
+            </button>
+            <button
+              type="button"
+              aria-label="Discard paused session"
+              onClick={() => {
+                tapFeedback();
+                clearWorkoutCheckpoint();
+                setResumeCp(null);
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-carbon text-ink-2 transition hover:text-ink"
+            >
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        </motion.div>
+      )}
 
       <motion.div variants={staggerChild}>
         <TodayCard
@@ -342,374 +416,249 @@ function DashboardInner({
           onStartPlan={onSelectWorkout}
           onStartWorkout={() => { if (featured) onSelectWorkout(featured); else onNavigate("ai-generator"); }}
           onOpenArena={() => onNavigate("beast-duels")}
-          onSignIn={onOpenSettings}
+          onSignIn={onOpenAuth ?? onOpenSettings}
         />
       </motion.div>
 
-      {/* ====================== DAILY MOTIVATION HIGHLIGHTS ====================== */}
-      <motion.div variants={staggerChild} className="w-full">
-        <div className="flex items-center justify-between mb-2 px-0.5">
-          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-            Daily Focus
-          </span>
-          <span className="text-[11px] font-medium text-zinc-400">Coach Highlights</span>
-        </div>
-        <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
-          {MOTIVATION_STORIES.map((st, idx) => (
-            <button
-              key={st.id}
-              type="button"
-              onClick={() => {
-                tapFeedback();
-                onOpenStoryReel?.(idx);
-              }}
-              className="flex flex-col items-center gap-1.5 shrink-0 group active:scale-95 transition-transform cursor-pointer"
+      {/* ===================== 2-COL BENTO TELEMETRY GRID ===================== */}
+      <motion.div variants={staggerChild} className="grid grid-cols-2 items-stretch gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            tapFeedback();
+            setShowBiometricsDrawer(true);
+          }}
+          className="flex h-full w-full flex-col justify-between rounded-[24px] border border-line bg-carbon p-4 text-left transition hover:border-line-strong active:scale-[0.98]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+              Readiness
+            </span>
+            <BatteryCharging className="h-4 w-4 text-volt" strokeWidth={1.5} />
+          </div>
+          <div className="my-2.5">
+            <p
+              className={`font-numeric text-2xl font-bold leading-none tabular-nums ${
+                biometrics.recoveryScore >= 80
+                  ? "text-emerald"
+                  : biometrics.recoveryScore >= 60
+                  ? "text-gold"
+                  : "text-ember"
+              }`}
             >
-              <div className="relative h-14 w-14 rounded-full p-[2px] border border-white/15 group-hover:border-white/50 transition-colors shadow-sm">
-                <div className="h-full w-full rounded-full overflow-hidden bg-zinc-900">
-                  <img
-                    src={st.image}
-                    alt={st.title}
-                    className="h-full w-full rounded-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-              </div>
-              <span className="text-[11px] font-semibold text-zinc-300 group-hover:text-white max-w-[64px] truncate">
-                {st.title}
-              </span>
-            </button>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* ===================== QUICK STUDIO LAUNCHPAD & HYDRATION ===================== */}
-      <motion.div variants={staggerChild} className="space-y-3">
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            {
-              label: "Builder",
-              sub: "Custom",
-              icon: Dumbbell,
-              color: "text-[#E1FF00] bg-[#E1FF00]/10 border-[#E1FF00]/25",
-              onClick: () => onNavigate("workout-builder"),
-            },
-            {
-              label: "Form Cam",
-              sub: "AI Pose",
-              icon: Scan,
-              color: "text-cyan-400 bg-cyan-500/10 border-cyan-400/25",
-              onClick: () => (onOpenFormScanner ? onOpenFormScanner() : onNavigate("exercise-library")),
-            },
-            {
-              label: "Programs",
-              sub: "Plans",
-              icon: CalendarDays,
-              color: "text-emerald-400 bg-emerald-500/10 border-emerald-400/25",
-              onClick: () => onNavigate("programs"),
-            },
-            {
-              label: "Academy",
-              sub: "3D Moves",
-              icon: Compass,
-              color: "text-violet-400 bg-violet-500/10 border-violet-400/25",
-              onClick: () => onNavigate("exercise-library"),
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <motion.button
-                key={item.label}
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                transition={SPRING_SNAP}
-                onClick={() => {
-                  tapFeedback();
-                  item.onClick();
-                }}
-                className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-zinc-800/80 bg-[#12141C] px-2 py-3 text-center transition-colors hover:border-zinc-700 cursor-pointer"
-              >
-                <span className={`flex h-9 w-9 items-center justify-center rounded-xl border ${item.color}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="text-[11px] font-extrabold text-white leading-none">
-                  {item.label}
-                </span>
-                <span className="text-[10px] font-semibold text-zinc-400 leading-none">
-                  {item.sub}
-                </span>
-              </motion.button>
-            );
-          })}
-        </div>
+              {biometrics.recoveryScore}%
+            </p>
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-void">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  biometrics.recoveryScore >= 80
+                    ? "bg-emerald"
+                    : biometrics.recoveryScore >= 60
+                    ? "bg-gold"
+                    : "bg-ember"
+                }`}
+                style={{ width: `${biometrics.recoveryScore}%` }}
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between text-[11px]">
+            <span
+              className={`font-semibold ${
+                logs.length === 0
+                  ? "text-ink-2"
+                  : biometrics.recoveryScore >= 80
+                  ? "text-emerald"
+                  : biometrics.recoveryScore >= 60
+                  ? "text-gold"
+                  : "text-ember"
+              }`}
+            >
+              {logs.length === 0 ? "Baseline" : biometrics.recoveryScore >= 80 ? "Peak" : biometrics.recoveryScore >= 60 ? "Steady" : "Rest"}
+            </span>
+            <span className="font-semibold text-volt">Recap →</span>
+          </div>
+        </button>
 
         <HydrationTrackerCard />
       </motion.div>
 
-      {/* ============================ BENTO =========================== */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-        {/* ---- Hero: today's session ---- */}
-        <motion.div
-          variants={staggerChild}
-          className="col-span-2 sm:col-span-4 lg:col-span-4"
-        >
-          <div
-            className="relative h-full min-h-[220px] overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#141418] p-4 sm:p-5"
+      {/* ====================== INSTANTS (1 ROW ONLY) ====================== */}
+      <motion.div variants={staggerChild} className="w-full">
+        <div className="mb-2.5 flex items-center justify-between px-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
+            Instants
+          </span>
+        </div>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              tapFeedback();
+              setInstantComposerOpen(true);
+            }}
+            className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
           >
-            {/* Motivational background athlete photo with flat matte overlay */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-2xl"
-            >
-              <img
-                src={featuredMedia?.photo ?? gymHeroImg}
-                alt=""
-                className="h-full w-full object-cover object-[80%_20%] opacity-40 transition-transform duration-700"
-                draggable={false}
-              />
-              <div
-                className="absolute inset-0 bg-gradient-to-r from-[#141418] via-[#141418]/90 to-transparent"
-              />
+            <div className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-volt/60 bg-volt/10 text-volt transition-colors group-hover:bg-volt/15">
+              <Plus className="h-5 w-5" strokeWidth={1.5} />
             </div>
+            <span className="max-w-[60px] truncate text-[11px] font-semibold text-volt">
+              Add
+            </span>
+          </button>
 
-            <div className="relative z-10 flex h-full flex-col justify-between gap-5">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="eyebrow">
-                    {goalHit ? "Weekly goal cleared" : "Up next"}
-                  </p>
-                  <h2 className="font-display mt-2 text-xl font-extrabold leading-tight tracking-tight text-ink sm:text-2xl">
-                    {featured?.workoutTitle ?? "Build your first session"}
-                  </h2>
-                  {featured && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-3">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock3 className="h-3 w-3" />
-                        {featured.totalDurationMinutes} min
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Target className="h-3 w-3" />
-                        {featured.targetArea}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Dumbbell className="h-3 w-3" />
-                        {featured.exercises.length} moves
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <ProgressRing
-                  value={analytics.weeklyGoalProgress}
-                  size={80}
-                  tone={goalHit ? "emerald" : "cyan"}
-                  glow
-                  label={`${analytics.thisWeek.sessions} of ${WEEKLY_GOAL} weekly sessions complete`}
-                  className="hidden shrink-0 sm:inline-grid"
-                >
-                  <span className="font-numeric text-lg font-extrabold leading-none text-ink">
-                    {analytics.thisWeek.sessions}
-                  </span>
-                  <span className="text-[8px] font-bold tracking-[0.18em] text-ink-4">
-                    /{WEEKLY_GOAL}
-                  </span>
-                </ProgressRing>
-              </div>
-
-              {/* Week strip — the single most glanceable thing on the
-                  screen, so it sits directly above the primary action. */}
-              <StreakGraph
-                tone={goalHit ? "emerald" : "cyan"}
-                height={44}
-                caption="Sessions completed on each day of this week"
-                data={analytics.week.map((d) => ({
-                  label: d.initial,
-                  value: d.sessions,
-                  detail: d.long,
-                  current: d.isToday,
-                }))}
-              />
-
-              <div className="flex items-center gap-2.5">
-                <MagneticButton
-                  size="lg"
-                  variant="outline"
-                  tone={goalHit ? "emerald" : "cyan"}
-                  block
-                  magnet={6}
-                  id="btn-start-featured"
-                  onClick={() => {
-                    tapFeedback();
-                    if (featured) onSelectWorkout(featured);
-                    else onNavigate("ai-generator");
-                  }}
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  {featured ? "Start session" : "Create a workout"}
-                </MagneticButton>
-
-                <MagneticButton
-                  size="lg"
-                  icon
-                  variant="outline"
-                  tone="cyan"
-                  aria-label="Generate a workout with AI"
-                  onClick={() => {
-                    tapFeedback();
-                    onNavigate("ai-generator");
-                  }}
-                >
-                  <Sparkles className="h-4 w-4" />
-                </MagneticButton>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* ---- Reminder opt-in ---- */}
-        <motion.div
-          variants={staggerChild}
-          className="col-span-2 sm:col-span-2 lg:col-span-4"
-        >
-          <DailyReminderNudge logs={logs} />
-        </motion.div>
-
-        {/* ---- Streak / consistency ---- */}
-        <motion.div
-          variants={staggerChild}
-          className="col-span-2 sm:col-span-2 lg:col-span-2"
-        >
-          <div
-            className="flex h-full min-h-[220px] flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#141418] p-4"
-          >
-            <div className="relative z-10 flex items-start justify-between gap-3">
-              <div>
-                <p className="eyebrow">Consistency</p>
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="font-numeric text-[32px] font-bold tabular-nums text-white leading-none">
-                    {analytics.currentStreak > 0 ? analytics.currentStreak : "0"}
-                  </span>
-                  <span className="text-xs font-semibold text-zinc-400">
-                    {analytics.currentStreak > 0
-                      ? pluralize(analytics.currentStreak, "day", "days", false)
-                      : "days streak"}
-                  </span>
-                </div>
-              </div>
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-800/80 text-[#E1FF00]"
-              >
-                <Flame className="h-4 w-4" />
-              </span>
-            </div>
-
-            <dl className="mt-4 space-y-2">
-              <Row label="Best streak" value={pluralize(analytics.bestStreak, "day")} />
-              <Row
-                label="This week"
-                value={duration(analytics.thisWeek.minutes)}
-              />
-              <Row
-                label="Avg session"
-                value={`${analytics.avgSessionMinutes} min`}
-              />
-            </dl>
-
-            <div className="mt-4 flex items-center justify-between pt-2 border-t border-zinc-800/60">
-              {analytics.currentStreak > 0 ? (
-                <button
-                  type="button"
-                  onClick={shareStreak}
-                  aria-label={`Share your ${analytics.currentStreak}-day streak`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-[#1E1E24] px-3 py-1 text-[11px] font-bold text-zinc-300 hover:text-white cursor-pointer"
-                >
-                  <Share2 className="h-3 w-3" />
-                  Share streak
-                </button>
-              ) : (
-                <span className="text-[11px] text-zinc-400 font-medium italic">Day 1 starts today — log a session</span>
-              )}
-
+          <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
+            {userInstants.map((inst) => (
               <button
+                key={inst.id}
                 type="button"
-                onClick={() => onOpenAnalytics?.()}
-                className="group inline-flex items-center gap-1 text-[11px] font-bold text-[#E1FF00] hover:underline cursor-pointer"
+                onClick={() => {
+                  tapFeedback();
+                  setViewingInstant(inst);
+                }}
+                className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
               >
-                Breakdown
-                <ArrowUpRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
+                  <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
+                    {inst.photo ? (
+                      <img src={inst.photo} alt={inst.vibe} className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="px-1 text-center text-[10px] font-black uppercase leading-tight text-ink">
+                        {inst.vibe.split(" ")[0]}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span className="max-w-[60px] truncate text-[11px] font-medium text-ink">
+                  {inst.vibe.split(" ")[0]}
+                </span>
               </button>
-            </div>
+            ))}
+
+            {MOTIVATION_STORIES.map((st, idx) => {
+              const shortTitle = st.title.replace(/^The\s+/i, "").split(" ")[0] || st.title;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    tapFeedback();
+                    onOpenStoryReel?.(idx);
+                  }}
+                  className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
+                >
+                  <div className="relative h-14 w-14 rounded-full border border-line p-[2px] transition-colors group-hover:border-line-strong">
+                    <div className="h-full w-full overflow-hidden rounded-full bg-graphite">
+                      <img
+                        src={st.image}
+                        alt={st.title}
+                        className="h-full w-full rounded-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      />
+                    </div>
+                  </div>
+                  <span className="max-w-[60px] truncate text-[11px] font-medium text-ink-2 group-hover:text-ink">
+                    {shortTitle}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        </motion.div>
-
-        {/* ---- Stat tiles ---- */}
-        <StatTile
-          label="Workouts"
-          value={profile.totalWorkouts}
-          icon={Dumbbell}
-          tone="cyan"
-          className="col-span-1 lg:col-span-1"
-          hint={
-            analytics.thisWeek.sessions > 0
-              ? `+${analytics.thisWeek.sessions} wk`
-              : undefined
-          }
-        />
-        <StatTile
-          label="Minutes"
-          value={profile.totalMinutes}
-          unit="min"
-          icon={Clock3}
-          tone="cyan"
-          format="compact"
-          className="col-span-1 lg:col-span-1"
-        />
-        <StatTile
-          label="Calories"
-          value={profile.totalCaloriesBurned}
-          unit="kcal"
-          icon={Flame}
-          tone="ember"
-          format="compact"
-          className="col-span-1 lg:col-span-2"
-        />
-        <StatTile
-          label="Badges"
-          value={unlockedCount}
-          unit={`/ ${ACHIEVEMENTS.length}`}
-          icon={Trophy}
-          tone="gold"
-          className="col-span-1 lg:col-span-2"
-          onClick={() => onNavigate("premium-hub")}
-        />
-      </div>
-
-      {/* ===================== BIOMETRIC RECOVERY & STRAIN ===================== */}
-      <motion.div variants={staggerChild} className="my-5 space-y-4">
-        <BiometricSummaryCard
-          logs={logs}
-          onOpenFull={() => setShowBiometricsDrawer(true)}
-        />
-        <DashboardInsights
-          logs={logs}
-          onGoToRecovery={() => setShowBiometricsDrawer(true)}
-        />
+        </div>
       </motion.div>
 
-      {/* ============================ BROWSE ========================== */}
-      <motion.div variants={staggerChild} className="space-y-3.5">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search routines, focus areas…"
-            aria-label="Search workouts"
-            className="h-12 w-full rounded-full border border-line bg-[var(--graphite)] pl-11 pr-4 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-[color-mix(in_srgb,var(--cyan)_46%,transparent)]"
-          />
+      {/* ===================== QUICK STUDIO STRIP (1 WORD EACH) ===================== */}
+      <motion.div variants={staggerChild} className="grid grid-cols-4 gap-2.5">
+        {[
+          { label: "Builder", icon: Dumbbell, onClick: () => onNavigate("workout-builder") },
+          { label: "Form", icon: Scan, onClick: () => (onOpenFormScanner ? onOpenFormScanner() : onNavigate("exercise-library")) },
+          { label: "Programs", icon: CalendarDays, onClick: () => onNavigate("programs") },
+          { label: "Academy", icon: Compass, onClick: () => onNavigate("exercise-library") },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <motion.button
+              key={item.label}
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              transition={SPRING_SNAP}
+              onClick={() => {
+                tapFeedback();
+                item.onClick();
+              }}
+              className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-carbon px-2 py-2.5 text-center transition-colors hover:border-line-strong"
+            >
+              <Icon className="h-4 w-4 text-volt" strokeWidth={1.5} />
+              <span className="text-[11px] font-semibold leading-none text-ink">
+                {item.label}
+              </span>
+            </motion.button>
+          );
+        })}
+      </motion.div>
+
+      {/* ============================ WORKOUTS LIBRARY ========================== */}
+      <motion.section variants={staggerChild} className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex rounded-xl border border-line bg-carbon p-1">
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); setWorkoutLibTab("curated"); }}
+              className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                workoutLibTab === "curated" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
+              }`}
+            >
+              Recommended
+            </button>
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); setWorkoutLibTab("custom"); }}
+              className={`font-numeric min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold tabular-nums transition ${
+                workoutLibTab === "custom" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
+              }`}
+            >
+              Saved ({filteredSaved.length})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => { tapFeedback(); onNavigate("ai-generator"); }}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-line bg-carbon px-3 text-xs font-semibold text-volt transition hover:border-volt/40 active:scale-[0.98]"
+          >
+            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Create</span>
+          </button>
         </div>
 
-        <div className="rail -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" strokeWidth={1.5} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search workouts…"
+              aria-label="Search workouts"
+              className="h-11 w-full rounded-2xl border border-line bg-graphite pl-10 pr-4 text-sm text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-volt"
+            />
+          </div>
+          {workoutLibTab === "curated" && (
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); setCoachFilterOpen((o) => !o); }}
+              aria-expanded={coachFilterOpen || Boolean(activeCoach)}
+              className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl border px-3.5 text-xs font-semibold transition active:scale-[0.98] ${
+                activeCoach || coachFilterOpen
+                  ? "border-volt/40 bg-carbon text-volt"
+                  : "border-line bg-carbon text-ink-2 hover:text-ink"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>{activeCoach ? activeCoach.replace(/^Coach\s+/i, "") : "Coach"}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pr-6">
           {CATEGORIES.map(({ label, icon }) => (
             <Chip
               key={label}
@@ -724,415 +673,291 @@ function DashboardInner({
             />
           ))}
         </div>
-      </motion.div>
 
-      {/* ===================== ZERO LOGS ONBOARDING CARD ===================== */}
-      {logs.length === 0 && (
-        <motion.div
-          variants={staggerChild}
-          className="rounded-2xl border border-zinc-800 bg-[#141418] p-4 sm:p-5"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-[#E1FF00]">
-                <Dumbbell className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#E1FF00]">
-                  Get Started
-                </span>
-                <h3 className="text-base font-bold text-white mt-0.5">
-                  Complete your first workout
-                </h3>
-                <p className="mt-1 text-xs text-zinc-400 max-w-md leading-relaxed">
-                  Log your first session to unlock biometric tracking, streak milestones, and workout analytics.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  tapFeedback();
-                  if (featured) onSelectWorkout(featured);
-                }}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E1FF00]/50 bg-[#E1FF00]/10 px-4 py-2.5 text-xs font-bold text-[#E1FF00] transition-transform active:scale-95 cursor-pointer"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                Start Now
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  tapFeedback();
-                  onNavigate("workout-builder");
-                }}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#1E1E24] px-3.5 py-2.5 text-xs font-bold text-zinc-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#E1FF00]" />
-                Build Custom
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* ========================= RECOMMENDED WORKOUTS ======================== */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Recommended For You"
-          subtitle="Sessions tailored to your current goals"
-          actionLabel="Build New"
-          onAction={() => onNavigate("ai-generator")}
-        />
-
-        {filteredSaved.length === 0 ? (
-          <motion.div
-            variants={staggerChild}
-            className="rounded-xl2 border border-dashed border-line-strong px-5 py-9 text-center"
-          >
-            <span className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-white/[0.04] text-cyan-400">
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <h4 className="font-display mt-3.5 text-sm font-extrabold text-ink">
-              {searchQuery
-                ? "No matching routines found"
-                : activeCategory !== "All"
-                ? `No custom ${activeCategory} routines yet`
-                : "No custom routines yet"}
-            </h4>
-            <p className="mx-auto mt-1.5 max-w-[38ch] text-xs leading-relaxed text-ink-3">
-              {searchQuery
-                ? "Try a different search term or synthesize a new routine below."
-                : activeCategory !== "All"
-                ? `Tap below to generate an AI ${activeCategory} protocol, or scroll down for coach routines.`
-                : "Create custom workouts tailored to your goals and equipment."}
-            </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-              <MagneticButton
-                size="md"
-                variant="outline"
-                tone="cyan"
-                onClick={() => {
-                  tapFeedback();
-                  onNavigate("ai-generator");
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {activeCategory !== "All" ? `AI ${activeCategory} Routine` : "AI Generator"}
-              </MagneticButton>
-              <button
-                type="button"
-                onClick={() => {
-                  tapFeedback();
-                  onNavigate("workout-builder");
-                }}
-                className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-[var(--graphite)] px-4 py-2 text-xs font-bold text-ink-2 hover:text-ink transition-colors cursor-pointer"
-              >
-                <Dumbbell className="h-3.5 w-3.5 text-[#E1FF00]" />
-                Build Custom
-              </button>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            variants={staggerParent}
-            initial="initial"
-            animate="animate"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
-          >
-            {filteredSaved.map((w) => (
-              <WorkoutCard
-                key={w.id}
-                workout={w}
-                onSelect={onSelectWorkout}
-                onDelete={onDeleteWorkout}
-              />
-            ))}
-          </motion.div>
-        )}
-      </section>
-
-      {/* ===================== DAILY MOTIVATION SPOTLIGHT ===================== */}
-      <motion.div variants={staggerChild}>
-        <div className="relative overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#12141c] shadow-xl">
-          <div className="flex flex-col sm:flex-row items-stretch">
-            {/* Left text column */}
-            <div className="relative z-10 flex flex-1 flex-col justify-between p-6 sm:p-7 pb-6">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.14em] bg-white/[0.05] text-slate-300 border border-white/10">
-                  ATHLETE SPOTLIGHT
-                </span>
-                <h3 className="font-display mt-3 text-xl font-black tracking-tight text-white sm:text-2xl">
-                  Discipline Over Motivation
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400 max-w-[36ch] sm:text-sm">
-                  "The pain of discipline is temporary. The pride of achievement lasts forever."
-                </p>
-              </div>
-
-              <div className="mt-5 flex items-center gap-3 pt-1">
-                <MagneticButton
-                  size="md"
-                  variant="outline"
-                  tone="cyan"
-                  onClick={() => {
-                    tapFeedback();
-                    onNavigate("ai-generator");
-                  }}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Build a session
-                </MagneticButton>
+        {workoutLibTab === "curated" ? (
+          <>
+            {(coachFilterOpen || activeCoach) && (
+              <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pr-6">
                 <button
                   type="button"
-                  onClick={() => {
-                    tapFeedback();
-                    if (CURATED_WORKOUTS[0]) onSelectWorkout(CURATED_WORKOUTS[0]);
-                  }}
-                  className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-bold text-slate-300 hover:text-white transition-colors"
+                  onClick={() => { tapFeedback(); setActiveCoach(null); }}
+                  className={`min-h-[34px] shrink-0 rounded-full px-3 text-[11px] font-semibold transition ${
+                    !activeCoach ? "bg-graphite text-ink ring-1 ring-volt/40" : "border border-line bg-carbon text-ink-3 hover:text-ink"
+                  }`}
                 >
-                  Quick Start
+                  All Coaches
                 </button>
+                {CERTIFIED_COACHES.map((c) => {
+                  const isSelected = activeCoach === c.name;
+                  return (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => { tapFeedback(); setActiveCoach(isSelected ? null : c.name); }}
+                      className={`min-h-[34px] shrink-0 rounded-full px-3 text-[11px] font-semibold transition ${
+                        isSelected ? "bg-graphite text-ink ring-1 ring-volt/40" : "border border-line bg-carbon text-ink-3 hover:text-ink"
+                      }`}
+                    >
+                      {c.name.replace(/^Coach\s+/i, "")}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            )}
 
-            {/* Right photo banner: 100% visible, crisp AI gym graphic */}
-            <div className="relative h-56 sm:h-auto sm:w-[48%] shrink-0 overflow-hidden">
-              <img
-                src={gymDailyMotivationImg}
-                alt="Explosive Battle Ropes Training"
-                className="h-full w-full object-cover object-[50%_25%] transition-transform duration-700 hover:scale-105"
-                draggable={false}
-              />
-              {/* Directional gradient to seamlessly blend into card background */}
-              <div
-                className="absolute inset-0 hidden sm:block"
-                style={{
-                  background:
-                    "linear-gradient(to right, var(--graphite) 0%, color-mix(in srgb, var(--graphite) 50%, transparent) 25%, transparent 60%)",
-                }}
-              />
-              <div
-                className="absolute inset-0 sm:hidden"
-                style={{
-                  background:
-                    "linear-gradient(to bottom, transparent 60%, var(--graphite) 100%)",
-                }}
-              />
-              <span className="absolute bottom-3 right-3 rounded-full bg-slate-950/90 border border-white/10 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-cyan-300">
-                Battle Ropes Core &amp; Power
-              </span>
-            </div>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* ===================== SAVAGE VISUALS GALLERY ===================== */}
-      <motion.div variants={staggerChild} className="mt-2">
-        <GymMotivationGallery
-          onOpenStoryReel={(idx) => {
-            tapFeedback();
-            onOpenStoryReel?.(idx);
-          }}
-        />
-      </motion.div>
-
-      {/* ======================= CURATED ROUTINES ===================== */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Curated by coaches"
-          subtitle={
-            activeCoach
-              ? `Showing ${activeCoach}'s routines`
-              : "Tap a coach to filter"
-          }
-        />
-
-        <motion.div
-          variants={staggerChild}
-          className="rail -mx-1 flex gap-3.5 overflow-x-auto px-1 pb-1"
-        >
-          <CoachPip
-            label="Everyone"
-            active={!activeCoach}
-            onClick={() => setActiveCoach(null)}
-          />
-          {CERTIFIED_COACHES.map((c) => (
-            <CoachPip
-              key={c.name}
-              label={c.name.replace(/^Coach /, "")}
-              photo={c.photo}
-              active={activeCoach === c.name}
-              onClick={() =>
-                setActiveCoach(activeCoach === c.name ? null : c.name)
-              }
-            />
-          ))}
-        </motion.div>
-
-        {filteredCurated.length === 0 ? (
-          <motion.div
-            variants={staggerChild}
-            className="rounded-xl2 border border-dashed border-line-strong px-5 py-8 text-center"
-          >
-            <p className="text-xs text-ink-3">No routines match that filter.</p>
-            {activeCoach && (
+            {filteredCurated.length === 0 ? (
+              <div className="space-y-2 rounded-2xl border border-dashed border-line bg-carbon p-6 text-center text-xs text-ink-3">
+                <p>No routines match that combination.</p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {activeCoach && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveCoach(null)}
+                      className="rounded-full border border-line bg-graphite px-3 py-1 font-semibold text-volt"
+                    >
+                      Clear coach filter
+                    </button>
+                  )}
+                  {(activeCategory !== "All" || searchQuery) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory("All");
+                        setSearchQuery("");
+                      }}
+                      className="rounded-full border border-line bg-graphite px-3 py-1 font-semibold text-ink"
+                    >
+                      Show all muscles
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3">
+                {filteredCurated.map((w) => (
+                  <WorkoutCard key={w.id} workout={w} onSelect={onSelectWorkout} />
+                ))}
+              </div>
+            )}
+          </>
+        ) : filteredSaved.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line bg-carbon p-6 text-center">
+            <p className="text-xs font-medium text-ink-2">
+              {searchQuery ? "No matching custom workouts." : "No saved custom routines yet."}
+            </p>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setActiveCoach(null)}
-                className="mt-2 text-xs font-bold text-cyan-glow"
+                onClick={() => { tapFeedback(); onNavigate("ai-generator"); }}
+                className="min-h-[40px] rounded-xl bg-volt px-4 text-xs font-semibold text-void active:scale-[0.98]"
               >
-                Show all coaches
+                AI Routine
               </button>
-            )}
-          </motion.div>
-        ) : (
-          <motion.div
-            variants={staggerParent}
-            initial="initial"
-            animate="animate"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
-          >
-            {filteredCurated.map((w) => (
-              <WorkoutCard key={w.id} workout={w} onSelect={onSelectWorkout} />
-            ))}
-          </motion.div>
-        )}
-      </section>
-
-      {/* =========================== HUB CTA ========================== */}
-      <motion.div variants={staggerChild}>
-        <GlassCard
-          glow="gold"
-          variant="prism"
-          grain
-          radius="2xl"
-          interactive
-          className="cursor-pointer p-5 sm:p-6"
-          onClick={() => {
-            tapFeedback();
-            onNavigate("premium-hub");
-          }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onNavigate("premium-hub");
-            }
-          }}
-        >
-          {/* Motivational luxury gym powerhouse background */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-2xl"
-          >
-            <img
-              src={gymPremiumBeastImg}
-              alt=""
-              className="h-full w-full object-cover object-[80%_25%] opacity-75"
-              draggable={false}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(90deg, var(--carbon) 0%, var(--carbon) 38%, color-mix(in srgb, var(--carbon) 55%, transparent) 70%, transparent 100%)",
-              }}
-            />
-          </div>
-
-          {/* Gold ambient bloom — large, soft, top-right */}
-          <div
-            aria-hidden
-            className="ambient-orb pointer-events-none"
-            style={{
-              width: 200,
-              height: 200,
-              top: -60,
-              right: -40,
-              background: "radial-gradient(circle, var(--neon-gold-near) 0%, var(--neon-gold-far) 60%, transparent 100%)",
-              animationDelay: "-4s",
-            }}
-          />
-          <div className="relative z-10 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em]"
-                style={{
-                  background: "var(--gold-wash)",
-                  color: "var(--gold)",
-                }}
+              <button
+                type="button"
+                onClick={() => { tapFeedback(); onNavigate("workout-builder"); }}
+                className="min-h-[40px] rounded-xl border border-line bg-graphite px-4 text-xs font-semibold text-ink active:scale-[0.98]"
               >
-                <Compass className="h-3 w-3" />
-                {isPremium ? "Coaching hub" : "Premium"}
-              </span>
-              <h3 className="font-display mt-2.5 text-lg font-extrabold tracking-tight text-ink">
-                Programs, badges &amp; tools
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-ink-3">
-                Multi-week training plans, achievements, and wellness tools.
-              </p>
+                Builder
+              </button>
             </div>
-            <span
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full"
-              style={{ background: "var(--gold)", color: "var(--void)" }}
-            >
-              <ArrowUpRight className="h-5 w-5" />
-            </span>
           </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3">
+            {filteredSaved.map((w) => (
+              <WorkoutCard key={w.id} workout={w} onSelect={onSelectWorkout} onEdit={onEditWorkout} onDelete={onDeleteWorkout} />
+            ))}
+          </div>
+        )}
+      </motion.section>
 
-          <div className="relative z-10 mt-4 flex gap-5 border-t border-line pt-4 text-[11px]">
-            <HubStat value={PROGRAM_PLANS.length} label="programs" />
-            <HubStat value={ACHIEVEMENTS.length} label="badges" />
-            <HubStat value={favorites.length} label="saved" />
-          </div>
-        </GlassCard>
+      {/* ===================== QUIET FOOTER UTILITY ROW ===================== */}
+      <motion.div variants={staggerChild} className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => { tapFeedback(); onNavigate("premium-hub"); }}
+          className="flex min-h-[48px] items-center justify-between rounded-2xl border border-line bg-carbon px-4 py-3 text-left transition hover:border-line-strong active:scale-[0.98]"
+        >
+          <span className="flex items-center gap-2 text-xs font-semibold text-ink">
+            <Trophy className="h-4 w-4 text-volt" strokeWidth={1.5} />
+            Hub & Badges
+          </span>
+          <ArrowUpRight className="h-3.5 w-3.5 text-ink-3" strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { tapFeedback(); onNavigate("progress-tracker"); }}
+          className="flex min-h-[48px] items-center justify-between rounded-2xl border border-line bg-carbon px-4 py-3 text-left transition hover:border-line-strong active:scale-[0.98]"
+        >
+          <span className="flex items-center gap-2 text-xs font-semibold text-ink">
+            <BarChart3 className="h-4 w-4 text-volt" strokeWidth={1.5} />
+            Progress & PRs
+          </span>
+          <ArrowUpRight className="h-3.5 w-3.5 text-ink-3" strokeWidth={1.5} />
+        </button>
       </motion.div>
 
-      {/* Biometric Readiness Drawer */}
+      {/* Biometric Readiness & Weekly Recap Drawer */}
       <Drawer
         open={showBiometricsDrawer}
         onClose={() => setShowBiometricsDrawer(false)}
-        title="Biometric Readiness"
-        subtitle="Daily Recovery & Strain"
+        title="Readiness & Insights"
+        subtitle="Recovery, Strain & Weekly Recap"
       >
-        <BiometricRecoveryHub
-          logs={logs}
-          profile={profile}
-          onNavigateToWorkout={() => {
-            setShowBiometricsDrawer(false);
-            if (featured) onSelectWorkout(featured);
-            else onNavigate("ai-generator");
-          }}
-          onClose={() => setShowBiometricsDrawer(false)}
-        />
+        <div className="space-y-6">
+          <BiometricRecoveryHub
+            logs={logs}
+            profile={profile}
+            onNavigateToWorkout={() => {
+              setShowBiometricsDrawer(false);
+              if (featured) onSelectWorkout(featured);
+              else onNavigate("ai-generator");
+            }}
+          />
+          <DashboardInsights
+            logs={logs}
+            onGoToRecovery={() => {}}
+          />
+        </div>
       </Drawer>
 
-      {/* Milestone moment. A dismissible banner, not a blocking modal: it
-          arrives unprompted, and something that interrupts you in order to
-          congratulate you gets resented by the third time. The haptic
-          already fired when it was detected. */}
+      {/* Create Daily Motivation / Instant Modal */}
+      {instantComposerOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-overlay="true"
+            onClick={() => setInstantComposerOpen(false)}
+            className="fixed inset-0 z-[120] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          >
+            <form
+              onSubmit={handlePublishInstant}
+              onClick={(e) => e.stopPropagation()}
+              className="no-scrollbar max-h-[86dvh] w-full max-w-md space-y-3.5 overflow-y-auto rounded-t-[28px] rounded-b-none border border-b-0 border-line bg-carbon p-5 shadow-2xl sm:rounded-[28px] sm:border-b"
+              style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 24px)" }}
+            >
+              <div className="flex justify-center pb-0.5 sm:hidden">
+                <span className="h-1 w-10 rounded-full bg-[var(--line-strong)]" />
+              </div>
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-ink">Post Instant</h2>
+                <button
+                  type="button"
+                  aria-label="Close Post Instant"
+                  onClick={() => setInstantComposerOpen(false)}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              </div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
+                {["Sweat Check", "PR Alert", "5AM Grind", "Focus"].map((vibe) => (
+                  <button
+                    key={vibe}
+                    type="button"
+                    onClick={() => setInstantVibe(vibe)}
+                    className={`min-h-[36px] shrink-0 rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                      instantVibe === vibe ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"
+                    }`}
+                  >
+                    {vibe}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={3}
+                maxLength={140}
+                value={instantQuote}
+                onChange={(e) => setInstantQuote(e.target.value)}
+                placeholder="Share a quick check-in or PR..."
+                className="w-full resize-none rounded-2xl border border-line bg-graphite p-3 text-sm text-ink placeholder-ink-3 outline-none focus:border-volt"
+              />
+              <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-dashed border-line bg-graphite px-3 py-2.5 text-xs text-ink-2">
+                <span>{instantPhoto ? "Photo attached ✓" : "Attach photo (optional)"}</span>
+                <input key="instant-photo-file" type="file" accept="image/*" onChange={handleInstantPhotoPick} className="hidden" />
+                <span className="font-semibold text-volt">Browse</span>
+              </label>
+              <button
+                type="submit"
+                className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-volt text-sm font-bold text-void transition active:scale-[0.98]"
+              >
+                Publish Instant
+              </button>
+            </form>
+          </div>,
+          document.body,
+        )}
+
+      {/* User Instant Story Viewer */}
+      {viewingInstant &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-overlay="true"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-5 backdrop-blur-sm"
+            onClick={() => setViewingInstant(null)}
+          >
+            <div
+              className="relative w-full max-w-sm space-y-4 overflow-hidden rounded-[28px] border border-line bg-carbon p-6 text-center shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-volt/15 px-3 py-1 text-[11px] font-semibold uppercase text-volt">
+                  {viewingInstant.vibe}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close Instant"
+                  onClick={() => setViewingInstant(null)}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                </button>
+              </div>
+              {viewingInstant.photo && (
+                <img
+                  src={viewingInstant.photo}
+                  alt={viewingInstant.vibe}
+                  className="max-h-72 w-full rounded-2xl object-cover"
+                />
+              )}
+              <p className="text-lg font-bold leading-snug text-ink">
+                “{viewingInstant.quote}”
+              </p>
+              <div className="flex items-center justify-between pt-2 text-xs text-ink-3">
+                <span>{viewingInstant.createdAt}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserInstants((prev) => prev.filter((x) => x.id !== viewingInstant.id));
+                    setViewingInstant(null);
+                  }}
+                  className="font-semibold text-ember"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Dismissible Streak Milestone Banner */}
       <AnimatePresence>
         {milestone && (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="glass fixed inset-x-4 bottom-24 z-[80] mx-auto flex max-w-md items-center gap-3 rounded-xl2 p-4"
-            style={{ boxShadow: "0 0 48px -16px var(--gold)" }}
+            className="fixed inset-x-4 bottom-24 z-[80] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-line bg-carbon p-4 shadow-2xl"
             role="status"
           >
-            <span
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full"
-              style={{ background: "var(--gold-wash)", color: "var(--gold)" }}
-            >
-              <Trophy className="h-5 w-5" />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-volt/15 text-volt">
+              <Trophy className="h-5 w-5" strokeWidth={1.5} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-extrabold text-ink">
+              <p className="truncate text-sm font-bold text-ink">
                 {milestone.title}
               </p>
               <p className="truncate text-[11px] text-ink-3">{milestone.detail}</p>
@@ -1157,8 +982,7 @@ function DashboardInner({
                 );
                 setMilestone(null);
               }}
-              className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-extrabold"
-              style={{ background: "var(--gold)", color: "var(--void)" }}
+              className="min-h-[36px] shrink-0 rounded-full bg-volt px-3.5 py-1.5 text-[11px] font-bold text-void transition active:scale-[0.98]"
             >
               Share
             </button>
@@ -1166,9 +990,9 @@ function DashboardInner({
               type="button"
               onClick={() => setMilestone(null)}
               aria-label="Dismiss"
-              className="shrink-0 text-ink-4"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:text-ink"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </motion.div>
         )}
@@ -1186,133 +1010,6 @@ function DashboardInner({
         />
       )}
     </motion.div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-2">
-      <dt className="truncate text-[11px] text-ink-4">{label}</dt>
-      <dd className="font-numeric shrink-0 text-xs font-bold text-ink-2">
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-function HubStat({ value, label }: { value: number; label: string }) {
-  return (
-    <span>
-      <span className="font-numeric font-extrabold text-gold-glow">
-        {value}
-      </span>{" "}
-      <span className="text-ink-4">{label}</span>
-    </span>
-  );
-}
-
-/** Renders a coach photo with an initials-gradient fallback if the image fails to load.
- *  Prevents the "all white circles" bug when image assets are missing. */
-function CoachAvatar({ photo, name }: { photo: string; name: string }) {
-  const [imgError, setImgError] = React.useState(false);
-  // Generate a consistent hue from the name for the gradient
-  const hue = name.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360;
-  const initials = name
-    .replace(/^Coach\s+/i, "")
-    .split(/\s+/)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .slice(0, 2)
-    .join("");
-
-  if (imgError) {
-    return (
-      <span
-        className="flex h-full w-full items-center justify-center text-[11px] font-black text-white"
-        style={{
-          background: `linear-gradient(135deg, hsl(${hue},60%,28%) 0%, hsl(${(hue + 40) % 360},55%,40%) 100%)`,
-        }}
-      >
-        {initials}
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={photo}
-      alt=""
-      draggable={false}
-      className="h-full w-full object-cover"
-      onError={() => setImgError(true)}
-    />
-  );
-}
-
-
-function CoachPip({
-  label,
-  photo,
-  active,
-  onClick,
-}: {
-  label: string;
-  photo?: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  const a = accent("cyan");
-  return (
-    <motion.button
-      type="button"
-      onClick={() => {
-        tapFeedback();
-        onClick();
-      }}
-      whileHover={{ y: -2 }}
-      transition={SPRING_SNAP}
-      aria-pressed={active}
-      className="flex shrink-0 flex-col items-center gap-1.5"
-    >
-      <span
-        className="relative grid h-14 w-14 place-items-center overflow-hidden rounded-full"
-        style={{
-          boxShadow: active
-            ? `0 0 0 2px var(--carbon), 0 0 0 4px ${a.color}, 0 8px 22px -8px ${a.color}`
-            : "inset 0 0 0 1px var(--line)",
-          background: photo ? undefined : "var(--graphite)",
-        }}
-      >
-        {photo ? (
-          <CoachAvatar photo={photo} name={label} />
-        ) : (
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-3">
-            All
-          </span>
-        )}
-        <AnimatePresence>
-          {active && (
-            <motion.span
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0, opacity: 0 }}
-              transition={SPRING_SNAP}
-              className="absolute bottom-0 right-0 grid h-5 w-5 place-items-center rounded-full"
-              style={{ background: a.color, color: "var(--void)" }}
-            >
-              <Check className="h-3 w-3" strokeWidth={3.5} />
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </span>
-      <span
-        className="max-w-[60px] truncate text-[11px] font-bold"
-        style={{ color: active ? a.color : "var(--ink-4)" }}
-      >
-        {label}
-      </span>
-    </motion.button>
   );
 }
 

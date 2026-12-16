@@ -1,8 +1,9 @@
-import OneTimeHint from "../../shared/OneTimeHint";
 import { shareContent } from "../../core/nativeBridge";
 import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { useBackClose } from "../../core/backStack";
 import {
-  Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Calendar, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX,
+  Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical,
 } from "lucide-react";
 import { MOTIVATION_STORIES } from "./GymBeastMotivationReel";
 import ReelCreatorStudio from "./ReelCreatorStudio";
@@ -46,11 +47,26 @@ function useFeedSound(): [boolean, (on: boolean) => void] {
   return [on, setFeedSound];
 }
 
-function ReelVideo({ src, loader, thumb }: { src?: string; loader?: () => Promise<string>; thumb?: string }) {
-  const [sound, setSound] = useFeedSound();
-  const [flash, setFlash] = useState(0); // shows the speaker icon for a moment after a tap
+function ReelVideo({
+  src,
+  loader,
+  thumb,
+  onDoubleTapLike,
+}: {
+  src?: string;
+  loader?: () => Promise<string>;
+  thumb?: string;
+  onDoubleTapLike?: () => void;
+}) {
+  const [sound] = useFeedSound();
+  const [paused, setPaused] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [flash, setFlash] = useState<"play" | "pause" | null>(null);
+  const [heartBurst, setHeartBurst] = useState<{ id: number; x: number; y: number } | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const lastTapRef = useRef<number>(0);
+  const tapTimerRef = useRef<number | null>(null);
   const [active, setActive] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -70,8 +86,14 @@ function ReelVideo({ src, loader, thumb }: { src?: string; loader?: () => Promis
     // Only the reel you are looking at holds a decoder; others are unmounted.
     const io = new IntersectionObserver(
       ([e]) => {
-        if (e.intersectionRatio >= 0.5) setActive(true);
-        else if (e.intersectionRatio < 0.15) { setActive(false); setReady(false); }
+        if (e.intersectionRatio >= 0.5) {
+          setActive(true);
+        } else if (e.intersectionRatio < 0.15) {
+          setActive(false);
+          setReady(false);
+          setPaused(false);
+          setProgress(0);
+        }
       },
       { threshold: [0, 0.15, 0.5, 0.75] },
     );
@@ -81,15 +103,61 @@ function ReelVideo({ src, loader, thumb }: { src?: string; loader?: () => Promis
 
   const url = useMemo(() => (src ? encodeURI(src) : resolved || ""), [src, resolved]);
   useEffect(() => { if (videoRef.current) videoRef.current.muted = !sound; }, [sound, ready]);
-  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(0), 700); return () => clearTimeout(t); }, [flash]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 550); return () => clearTimeout(t); }, [flash]);
+  useEffect(() => { if (!heartBurst) return; const t = setTimeout(() => setHeartBurst(null), 650); return () => clearTimeout(t); }, [heartBurst]);
+  useEffect(() => () => { if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current); }, []);
+
+  const togglePlay = () => {
+    if (failed) return;
+    void tapFeedback();
+    const v = videoRef.current;
+    if (paused) {
+      if (v) {
+        v.muted = !sound;
+        void v.play().catch(() => {});
+      }
+      setPaused(false);
+      setFlash("play");
+    } else {
+      v?.pause();
+      setPaused(true);
+      setFlash("pause");
+    }
+  };
+
+  const handleSurfaceTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 240) {
+      lastTapRef.current = 0;
+      if (tapTimerRef.current) {
+        window.clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      setHeartBurst({
+        id: now,
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      });
+      void tapFeedback();
+      onDoubleTapLike?.();
+      return;
+    }
+    lastTapRef.current = now;
+    if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = window.setTimeout(() => {
+      tapTimerRef.current = null;
+      togglePlay();
+    }, 240);
+  };
 
   return (
     <div
       ref={hostRef}
       className="absolute inset-0 overflow-hidden bg-carbon"
-      onClick={() => { if (!ready) return; void tapFeedback(); setSound(!sound); setFlash(f => f + 1); }}
+      onClick={handleSurfaceTap}
       role="button"
-      aria-label={sound ? "Mute reels" : "Play reels with sound"}
+      aria-label={paused ? "Play reel" : "Pause reel"}
     >
       {/* the reel's own still, softened, while the video loads: the screen is never an empty box */}
       {thumb && !ready && <img src={thumb} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
@@ -101,13 +169,24 @@ function ReelVideo({ src, loader, thumb }: { src?: string; loader?: () => Promis
           poster={BLANK_POSTER}
           autoPlay
           loop
-          muted
+          muted={!sound}
           playsInline
           preload="auto"
           disablePictureInPicture
           disableRemotePlayback
-          onLoadedData={() => { setReady(true); videoRef.current?.play().catch(() => {}); }}
+          onLoadedData={() => {
+            setReady(true);
+            const v = videoRef.current;
+            if (v) {
+              v.muted = !sound;
+              if (!paused) void v.play().catch(() => {});
+            }
+          }}
           onPlaying={() => setReady(true)}
+          onTimeUpdate={() => {
+            const v = videoRef.current;
+            if (v && v.duration > 0) setProgress(Math.min(100, (v.currentTime / v.duration) * 100));
+          }}
           onError={() => setFailed(true)}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${ready ? "opacity-100" : "opacity-0"}`}
         />
@@ -117,16 +196,35 @@ function ReelVideo({ src, loader, thumb }: { src?: string; loader?: () => Promis
           <Loader2 className="h-7 w-7 animate-spin text-white/70" />
         </div>
       )}
-      {flash > 0 && (
-        <span key={flash} className="pointer-events-none absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white animate-fade-in">
-          {sound ? <Volume2 className="h-7 w-7" /> : <VolumeX className="h-7 w-7" />}
+      {paused && ready && !failed && (
+        <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
+          <Play className="ml-1 h-7 w-7 fill-current" />
         </span>
+      )}
+      {!paused && flash === "play" && (
+        <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white animate-fade-in">
+          <Pause className="h-7 w-7 fill-current" />
+        </span>
+      )}
+      {heartBurst && (
+        <span
+          key={heartBurst.id}
+          className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 text-rose-500 drop-shadow-[0_4px_18px_rgba(244,63,94,0.75)] animate-ping"
+          style={{ left: heartBurst.x, top: heartBurst.y }}
+        >
+          <Heart className="h-16 w-16 fill-current" />
+        </span>
+      )}
+      {ready && !failed && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/15">
+          <div className="h-full bg-volt transition-[width] duration-150" style={{ width: `${progress}%` }} />
+        </div>
       )}
       {failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
           <p className="text-sm font-semibold text-ink-2">Video couldn't load</p>
           <button
-            onClick={() => { setFailed(false); setReady(false); setAttempt(a => a + 1); }}
+            onClick={(e) => { e.stopPropagation(); setFailed(false); setReady(false); setAttempt(a => a + 1); }}
             className="flex items-center gap-1.5 rounded-full bg-graphite px-4 py-2 text-xs font-bold text-ink active:scale-95"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Retry
@@ -149,13 +247,25 @@ interface CardReel {
   remote?: SharedReel;
 }
 
+const APP_MUSIC_TRACKS = [
+  { id: "phonk", title: "Phonk Apex 808 - Heavy Drift", bpm: 140, tag: "Phonk" },
+  { id: "trap", title: "Iron Temple - Trap Beat", bpm: 132, tag: "Trap" },
+  { id: "synth", title: "Neon Sprint - Synthwave", bpm: 128, tag: "Synth" },
+  { id: "edm", title: "Beast Mode - Bass Drop", bpm: 145, tag: "EDM" },
+  { id: "lofi", title: "5AM Grind - Lo-Fi", bpm: 88, tag: "Chill" },
+  { id: "orig", title: "Original Audio", bpm: 0, tag: "Live Mic" },
+] as const;
+
 const ReelCard = memo(function ReelCard({
-  reel, creator, mine, onOpenComments, onOpenCreator, onOpenMyProfile, onChallenge, onOpenUser, onChallengeUser, onDeleted, onTag,
+  reel, creator, mine, activeTrack, hideTopActions = false, onOpenMusic, onOpenComments, onOpenCreator, onOpenMyProfile, onChallenge, onOpenUser, onChallengeUser, onDeleted, onTag,
 }: {
   onTag?: (tag: string) => void;
   reel: CardReel;
   creator?: Creator;
   mine?: boolean;
+  activeTrack?: string | null;
+  hideTopActions?: boolean;
+  onOpenMusic?: () => void;
   commentsVersion: number;
   onOpenComments: (id: string) => void;
   onOpenCreator: (c: Creator) => void;
@@ -173,10 +283,12 @@ const ReelCard = memo(function ReelCard({
   const followState = ownerUid ? edgesCard.outgoing.get(ownerUid) : undefined;
   const isMineRemote = !!ownerUid && ownerUid === me.uid;
   const loadMedia = useCallback(() => loadReelMedia(reel.remote!), [reel.remote]);
+  const [sound, setSound] = useFeedSound();
   const [liked, setLiked] = useState(() => isReelLiked(reel.id));
   const [likeCount, setLikeCount] = useState(() => (reel.remote ? reel.remote.likeCount : isReelLiked(reel.id) ? 1 : 0));
   const commentCount = reel.remote ? reel.remote.commentCount : 0;
   const [reportOpen, setReportOpen] = useState<ReportTarget | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [following, setFollowing] = useState(() => (creator ? getFollowingCreatorIds().has(creator.id) : false));
 
   // shared like total comes from the reel doc (server-maintained); my own like state is a tiny live listener
@@ -220,61 +332,74 @@ const ReelCard = memo(function ReelCard({
   };
 
   return (
-    <div id={`reel-${reel.id}`} className="relative aspect-[9/14] w-full overflow-hidden rounded-[28px] border border-line bg-carbon shadow-xl">
+    <div id={`reel-${reel.id}`} data-overlay="true" className="keep-dark relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-black">
       {reel.remote ? (
-        reel.type === "video" ? <ReelVideo loader={loadMedia} thumb={reel.remote.thumb} /> : <RemoteImage load={loadMedia} />
+        reel.type === "video" ? <ReelVideo loader={loadMedia} thumb={reel.remote.thumb} onDoubleTapLike={() => { if (!liked) void toggle(); }} /> : <RemoteImage load={loadMedia} />
       ) : reel.type === "video" ? (
-        <ReelVideo src={reel.mediaUrl} />
+        <ReelVideo src={reel.mediaUrl} onDoubleTapLike={() => { if (!liked) void toggle(); }} />
       ) : (
         <img src={reel.mediaUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       )}
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/45" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/50" />
 
-      <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between">
-        <span className="flex items-center gap-1.5">
-          <span className="rounded-lg border border-white/20 bg-black/60 px-2 py-0.5 text-[11px] font-bold uppercase text-white">{reel.badge || "ORIGINAL"}</span>
-          {reel.remote && !isMineRemote && me.uid && (
+      {!hideTopActions && (
+        <div
+          className="absolute inset-x-3.5 z-10 flex items-center justify-between"
+          style={{ top: "calc(max(env(safe-area-inset-top, 0px), 36px) + 52px)" }}
+        >
+          <span className="flex items-center gap-1.5">
+            {reel.remote && !isMineRemote && me.uid && (
+              <button
+                onClick={() => { void tapFeedback(); setReportOpen({ type: "reel", targetId: reel.id, ownerUid: reel.remote!.ownerUid, ownerName: ownerProfile?.displayName || reel.remote!.ownerName, audience: reel.remote!.audience }); }}
+                aria-label="Report or block"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white/80 backdrop-blur-sm active:scale-90"
+              ><Flag className="h-3.5 w-3.5" /></button>
+            )}
+          </span>
+          {(creator || (reel.remote && !isMineRemote)) && (
             <button
-              onClick={() => { void tapFeedback(); setReportOpen({ type: "reel", targetId: reel.id, ownerUid: reel.remote!.ownerUid, ownerName: ownerProfile?.displayName || reel.remote!.ownerName, audience: reel.remote!.audience }); }}
-              aria-label="Report or block"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white/80 active:scale-90"
-            ><Flag className="h-3.5 w-3.5" /></button>
+              onClick={() => { void tapFeedback(); if (reel.remote) onChallengeUser?.(reel.remote.ownerUid); else onChallenge(); }}
+              className="flex min-h-[32px] items-center gap-1 rounded-full border border-white/30 bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm active:scale-95"
+            >
+              <Swords className="h-3 w-3" />
+              <span>Challenge</span>
+            </button>
           )}
-        </span>
-        {(creator || (reel.remote && !isMineRemote)) && (
-          <button
-            onClick={() => { void tapFeedback(); if (reel.remote) onChallengeUser?.(reel.remote.ownerUid); else onChallenge(); }}
-            className="flex min-h-[32px] items-center gap-1 rounded-full border border-volt/60 bg-volt/10 px-2.5 py-1 text-[11px] font-bold text-volt active:scale-95"
-          >
-            <Swords className="h-3 w-3" />
-            <span>Challenge</span>
-          </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div className="absolute bottom-16 right-3 z-20 flex flex-col items-center gap-4">
+      <div className="absolute bottom-6 right-3 z-20 flex flex-col items-center gap-4">
         <button onClick={toggle} className="flex flex-col items-center gap-1 text-white active:scale-110" aria-label="Like">
-          <span className={`flex h-11 w-11 items-center justify-center rounded-full ${liked ? "bg-rose-500" : "bg-black/50"}`}>
+          <span className={`flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-sm ${liked ? "bg-rose-500" : "bg-black/45"}`}>
             <Heart className={`h-5 w-5 ${liked ? "fill-current" : ""}`} />
           </span>
-          <span className="text-[11px] font-bold tabular-nums">{likeCount}</span>
+          <span className="text-[11px] font-bold tabular-nums drop-shadow">{likeCount}</span>
         </button>
         <button onClick={() => { void tapFeedback(); onOpenComments(reel.id); }} className="flex flex-col items-center gap-1 text-white active:scale-95" aria-label="Comments">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/50"><MessageCircle className="h-5 w-5" /></span>
-          <span className="text-[11px] font-bold tabular-nums">{commentCount}</span>
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm"><MessageCircle className="h-5 w-5" /></span>
+          <span className="text-[11px] font-bold tabular-nums drop-shadow">{commentCount}</span>
         </button>
         <button
           onClick={() => { void tapFeedback(); void shareContent({ title: `${creator?.name || me.name} on Apex Pulse`, text: reel.caption }); }}
           className="flex flex-col items-center gap-1 text-white active:scale-95"
           aria-label="Share"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/50"><Share2 className="h-5 w-5" /></span>
-          <span className="text-[11px] font-bold">Share</span>
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm"><Share2 className="h-5 w-5" /></span>
+          <span className="text-[11px] font-bold drop-shadow">Share</span>
+        </button>
+        <button
+          onClick={() => { void tapFeedback(); setSound(!sound); }}
+          className="flex flex-col items-center gap-1 text-white active:scale-95"
+          aria-label={sound ? "Mute sound" : "Unmute sound"}
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm">
+            {sound ? <Volume2 className="h-4 w-4 text-white" /> : <VolumeX className="h-4 w-4 text-white/75" />}
+          </span>
         </button>
       </div>
 
-      <div className="absolute bottom-3 left-3 right-16 z-20 space-y-1.5 text-white">
+      <div className="absolute bottom-5 left-4 right-16 z-20 space-y-1.5 text-white">
         {creator ? (
           <div className="flex items-center gap-2">
             <button onClick={() => { void tapFeedback(); onOpenCreator(creator); }} className="flex items-center gap-2 text-left">
@@ -285,7 +410,7 @@ const ReelCard = memo(function ReelCard({
             <button
               type="button"
               onClick={() => { void tapFeedback(); setFollowing(toggleFollowCreator(creator.id)); }}
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold active:scale-95 ${following ? "border-white/25 bg-white/10 text-white/70" : "border-volt/60 bg-volt/15 text-volt"}`}
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold active:scale-95 ${following ? "border-white/25 bg-white/10 text-white/70" : "border-white/45 bg-white/15 text-white"}`}
             >
               {following ? "Following" : "+ Follow"}
             </button>
@@ -304,19 +429,34 @@ const ReelCard = memo(function ReelCard({
                   if (followState) void cancelFollow(me.uid!, reel.remote!.ownerUid);
                   else void requestFollow(me.uid!, reel.remote!.ownerUid);
                 }}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold active:scale-95 ${followState ? "border-white/25 bg-white/10 text-white/70" : "border-volt/60 bg-volt/15 text-volt"}`}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold active:scale-95 ${followState ? "border-white/25 bg-white/10 text-white/70" : "border-white/45 bg-white/15 text-white"}`}
               >
                 {followState === "accepted" ? "Following" : followState === "pending" ? "Requested" : "+ Follow"}
               </button>
             )}
             {isMineRemote && (
-              <button
-                type="button"
-                onClick={() => { if (window.confirm("Delete this reel?")) void deleteReel(reel.remote!).then(() => onDeleted?.()).catch(() => {}); }}
-                className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white/80 active:scale-95"
-              >
-                Delete
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Reel options"
+                  onClick={() => { void tapFeedback(); setMenuOpen((o) => !o); }}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white/85 active:scale-95"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </button>
+                {menuOpen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (window.confirm("Delete this reel?")) void deleteReel(reel.remote!).then(() => onDeleted?.()).catch(() => {});
+                    }}
+                    className="absolute bottom-9 left-0 z-30 whitespace-nowrap rounded-xl border border-white/20 bg-zinc-900/95 px-3 py-1.5 text-[11px] font-bold text-rose-400 shadow-lg active:scale-95"
+                  >
+                    Delete reel
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : mine ? (
@@ -328,20 +468,21 @@ const ReelCard = memo(function ReelCard({
 
         <Caption text={reel.caption} onTag={onTag} className="line-clamp-3 break-words pr-2 text-xs font-semibold leading-snug drop-shadow" />
 
-        {reel.remote && (
+        {reel.remote ? (
           <div className="flex items-center gap-1 text-[11px] font-medium text-white/60"><Eye className="h-2.5 w-2.5" />{reel.remote.views} views</div>
-        )}
-        {reel.publishedDate && (
-          <div className="flex items-center gap-2 text-[11px] font-medium text-white/60">
-            <span className="flex items-center gap-1"><Calendar className="h-2.5 w-2.5" />{reel.publishedDate}</span>
-            <span>•</span>
-            <span className="flex items-center gap-1"><Eye className="h-2.5 w-2.5" />{reel.views ?? "0"} views</span>
+        ) : reel.badge ? (
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/65">
+            <span className="uppercase tracking-wider">{reel.badge}</span>
           </div>
-        )}
-        <div className="flex items-center gap-1.5 pt-0.5 text-[11px] font-medium text-white/70">
-          <Music className="h-3 w-3" />
-          <span className="truncate">{reel.musicTrack || "Original audio"}</span>
-        </div>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => { void tapFeedback(); onOpenMusic?.(); }}
+          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-sm active:scale-95"
+        >
+          <Music className="h-3 w-3 shrink-0 text-[#7DE0BA]" />
+          <span className="truncate">{activeTrack || reel.musicTrack || "Original audio"}</span>
+        </button>
       </div>
       {reportOpen && <ReportSheet target={reportOpen} onClose={() => setReportOpen(null)} />}
     </div>
@@ -374,9 +515,102 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
   const [feedMode, setFeedMode] = useState<"latest" | "trending">("latest");
   const [trending, setTrending] = useState<SharedReel[] | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [storiesOpen, setStoriesOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
+
+  useBackClose(storiesOpen, () => setStoriesOpen(false));
+  useBackClose(musicOpen, () => {
+    stopBeatPreview();
+    setMusicOpen(false);
+  });
+  const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
+  const feedScrollRef = useRef<HTMLDivElement>(null);
 
   const blocked = useBlocked();
   const feedReels = useMemo(() => getAllFeedReels(), []);
+  const trendingFeedReels = useMemo(() => {
+    const sorted = [...feedReels].sort(
+      (a, b) => (b.likes + b.shares * 2) - (a.likes + a.shares * 2) || b.id.localeCompare(a.id),
+    );
+    // Ensure Trending opens with a visibly distinct order from For You
+    if (sorted.length > 1 && sorted[0].id === feedReels[0]?.id) {
+      return [...sorted.slice(1), sorted[0]];
+    }
+    return sorted;
+  }, [feedReels]);
+
+  const stopBeatPreview = useCallback(() => {
+    if (previewTimerRef.current) {
+      window.clearInterval(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    setPreviewingId(null);
+  }, []);
+
+  useEffect(() => () => stopBeatPreview(), [stopBeatPreview]);
+
+  const toggleBeatPreview = (trackId: string, bpm: number) => {
+    void tapFeedback();
+    if (previewingId === trackId) {
+      stopBeatPreview();
+      return;
+    }
+    stopBeatPreview();
+    if (bpm <= 0) {
+      setPreviewingId(trackId);
+      return;
+    }
+    setPreviewingId(trackId);
+    const profiles: Record<string, { bass: number[]; lead: number; wave: OscillatorType }> = {
+      phonk: { bass: [55, 55, 65.4, 49], lead: 220, wave: "sawtooth" },
+      iron: { bass: [65.4, 65.4, 73.4, 58.3], lead: 261.6, wave: "triangle" },
+      neon: { bass: [82.4, 98, 110, 73.4], lead: 329.6, wave: "sawtooth" },
+      beast: { bass: [73.4, 73.4, 87.3, 65.4], lead: 293.7, wave: "square" },
+    };
+    const prof = profiles[trackId] || profiles.phonk;
+    let step = 0;
+    const playStep = () => {
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const subOsc = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        const f = prof.bass[step % prof.bass.length];
+        subOsc.type = "triangle";
+        subOsc.frequency.setValueAtTime(f * 1.8, now);
+        subOsc.frequency.exponentialRampToValueAtTime(f, now + 0.08);
+        subGain.gain.setValueAtTime(0.18, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        subOsc.connect(subGain);
+        subGain.connect(ctx.destination);
+        subOsc.start(now);
+        subOsc.stop(now + 0.24);
+
+        const synth = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const sGain = ctx.createGain();
+        synth.type = prof.wave;
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(950, now);
+        synth.frequency.setValueAtTime(prof.lead * (step % 2 === 0 ? 1 : 1.189), now);
+        sGain.gain.setValueAtTime(0.045, now);
+        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        synth.connect(filter);
+        filter.connect(sGain);
+        sGain.connect(ctx.destination);
+        synth.start(now);
+        synth.stop(now + 0.2);
+
+        step += 1;
+        window.setTimeout(() => { void ctx.close().catch(() => {}); }, 280);
+      } catch { /* ignore audio errors */ }
+    };
+    playStep();
+    previewTimerRef.current = window.setInterval(playStep, Math.round((60 / bpm) * 500));
+  };
   const pendingRequests = useMemo(() => [...edges.incoming.values()].filter(s => s === "pending").length, [edges]);
 
   const followeeKey = [...edges.outgoing].filter(([, s]) => s === "accepted").map(([u]) => u).sort().join(",");
@@ -393,8 +627,11 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
   useEffect(() => {
     if (feedMode !== "trending" || !me.uid) return;
     setTrending(null);
-    return subscribeTrendingReels(setTrending, () => { setTrending([]); setNotice("Couldn't load trending reels. Check your connection."); });
-  }, [feedMode, me.uid, feedTry]);
+    return subscribeTrendingReels(setTrending, () => {
+      setTrending([]);
+      if (trendingFeedReels.length === 0) setNotice("Couldn't load trending reels. Check your connection.");
+    });
+  }, [feedMode, me.uid, feedTry, trendingFeedReels.length]);
 
   const openComments = useCallback((id: string) => setCommentsReelId(id), []);
   const openCreator = useCallback((c: Creator) => setCreatorProfile(c), []);
@@ -419,78 +656,129 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
   };
 
   return (
-    <div className="w-full space-y-4 pb-28 text-ink animate-fade-in">
-      <div className="flex items-center justify-between px-1 py-1">
-        <h1 className="text-lg font-bold tracking-tight">Reels</h1>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => { void tapFeedback(); openChatWith(null); }}
-            className="relative flex min-h-[40px] items-center gap-1.5 rounded-full border border-line bg-carbon px-3.5 text-xs font-bold active:scale-95"
-          >
-            <MessageCircle className="h-4 w-4" />
-            <span>Chat</span>
-            {pendingRequests > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white">{pendingRequests}</span>
-            )}
-          </button>
-          <button
-            onClick={() => { void tapFeedback(); setReelStudioOpen(true); }}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-volt px-3.5 text-xs font-bold text-void active:scale-95"
-          >
-            <Camera className="h-4 w-4" />
-            <span>Create</span>
-          </button>
-        </div>
-      </div>
-
-      <button
-        onClick={() => { void tapFeedback(); setSearchOpen(true); }}
-        className="flex w-full items-center gap-2.5 rounded-full border border-line bg-carbon px-4 py-3 text-left text-sm text-ink-3 active:scale-[0.99]"
-        aria-label="Search athletes and videos"
+    <div className="keep-dark relative h-[calc(100dvh-64px-max(env(safe-area-inset-bottom,0px),10px))] lg:h-[100dvh] w-full overflow-hidden bg-[#09090B] text-white">
+      {/* Minimal trending Shorts/Reels top bar */}
+      <div
+        data-overlay="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/70 via-black/25 to-transparent px-4 pb-4"
+        style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
       >
-        <Search className="h-4 w-4" />
-        Search athletes, @handles or videos
-      </button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-4">
+            {([["latest", "For You"], ["trending", "Trending"]] as const).map(([k, l]) => {
+              const active = feedMode === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    void tapFeedback();
+                    setNotice(null);
+                    setFeedMode(k);
+                    feedScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className={`relative whitespace-nowrap py-1 text-sm font-extrabold tracking-tight transition ${
+                    active ? "text-white drop-shadow" : "text-white/60 hover:text-white/85"
+                  }`}
+                >
+                  {l}
+                  {active && (
+                    <span className="absolute inset-x-1 -bottom-0.5 h-0.5 rounded-full bg-white" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
-      <div className="min-h-[96px] px-1">
-        <div className="no-scrollbar flex items-center gap-3 overflow-x-auto py-2">
-          {MOTIVATION_STORIES.map((story, idx) => (
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
             <button
-              key={story.id}
-              onClick={() => { void tapFeedback(); onOpenStoryReel(idx); }}
-              className="group flex shrink-0 flex-col items-center gap-1"
+              type="button"
+              onClick={() => { void tapFeedback(); setStoriesOpen(s => !s); }}
+              aria-label="Motivation stories"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90 ${
+                storiesOpen ? "bg-white text-[#141416]" : "bg-black/35 text-white hover:bg-black/50"
+              }`}
             >
-              <span className="block h-16 w-16 rounded-full bg-gradient-to-tr from-volt to-emerald-400 p-[2px]">
-                <span className="block h-full w-full overflow-hidden rounded-full border-2 border-void bg-void">
-                  <img src={story.image} alt={story.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                </span>
-              </span>
-              <span className="max-w-[64px] truncate text-center text-[11px] font-semibold text-ink-2">{story.title}</span>
+              <Film className="h-4 w-4" />
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => { void tapFeedback(); setSearchOpen(true); }}
+              aria-label="Search athletes and videos"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition hover:bg-black/50 active:scale-90"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { void tapFeedback(); openChatWith(null); }}
+              aria-label="Messages"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition hover:bg-black/50 active:scale-90"
+            >
+              <MessageCircle className="h-4 w-4" />
+              {pendingRequests > 0 && (
+                <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">{pendingRequests}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => { void tapFeedback(); setReelStudioOpen(true); }}
+              aria-label="Create reel"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md transition hover:bg-black/50 active:scale-90"
+            >
+              <Camera className="h-4 w-4" />
+            </button>
+          </div>
         </div>
+
+        {storiesOpen && (
+          <div className="pointer-events-auto mt-2.5 rounded-2xl border border-white/15 bg-black/75 p-2 backdrop-blur-md">
+            <div className="no-scrollbar flex items-center gap-3 overflow-x-auto pr-5 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
+              {MOTIVATION_STORIES.map((story, idx) => (
+                <button
+                  key={story.id}
+                  onClick={() => { void tapFeedback(); setStoriesOpen(false); onOpenStoryReel(idx); }}
+                  className="group flex shrink-0 flex-col items-center gap-1"
+                >
+                  <span className="block h-12 w-12 rounded-full bg-gradient-to-tr from-[#2D8A68] to-emerald-400 p-[2px]">
+                    <span className="block h-full w-full overflow-hidden rounded-full border-2 border-black bg-black">
+                      <img src={story.image} alt={story.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                    </span>
+                  </span>
+                  <span className="max-w-[78px] truncate text-center text-[10px] font-semibold text-white/90">
+                    {story.title.replace(/^The\s+/i, "")}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {notice && (
+          <button
+            onClick={() => { setNotice(null); setFeedTry(n => n + 1); }}
+            className="pointer-events-auto mt-14 w-full rounded-xl border border-white/15 bg-black/85 px-3 py-2 text-center text-xs text-white/90 shadow-lg backdrop-blur-md"
+          >
+            {notice} <span className="font-bold text-[#7DE0BA]">Tap to dismiss</span>
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5 px-1">
-        {([["latest", "Latest"], ["trending", "Trending"]] as const).map(([k, l]) => (
-          <button key={k} onClick={() => { void tapFeedback(); setFeedMode(k); }} className={`rounded-full py-2 text-xs font-bold transition ${feedMode === k ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}>{l}</button>
-        ))}
-      </div>
-
-      {feedMode === "trending" && <OneTimeHint id="trending" className="mx-1">Trending shows the reels getting the most likes right now.</OneTimeHint>}
-
-      {notice && (
-        <button onClick={() => { setNotice(null); setFeedTry(n => n + 1); }} className="w-full rounded-xl bg-graphite px-3 py-2 text-center text-xs text-ink-2">{notice} <span className="font-bold text-volt">Tap to retry</span></button>
-      )}
-
-      <div className="space-y-6 pt-1">
-        {feedMode === "trending" && trending === null && <div className="px-1"><SkeletonRows rows={4} /></div>}
-        {feedMode === "trending" && trending !== null && trending.length === 0 && <div className="px-1"><EmptyState icon={<Film className="h-6 w-6" />} title="Nothing is trending yet" body="Like and comment on reels to get it going." action={<EmptyAction label="See latest reels" onClick={() => setFeedMode("latest")} />} /></div>}
+      {/* Full-screen vertical snap-scroll feed */}
+      <div ref={feedScrollRef} className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-y-contain">
+        {feedMode === "trending" && trending === null && trendingFeedReels.length === 0 && (
+          <div className="flex h-full w-full snap-start items-center justify-center px-6">
+            <SkeletonRows rows={4} />
+          </div>
+        )}
         {(feedMode === "trending" ? trending ?? [] : remoteReels).filter(r => !blocked.has(r.ownerUid)).map(r => (
           <ReelCard
-            key={r.id}
+            key={`${feedMode}-${r.id}`}
             reel={{ id: r.id, type: r.type, mediaUrl: "", caption: r.caption, badge: r.badge, musicTrack: r.musicTrack, remote: r }}
             mine={r.ownerUid === me.uid}
+            activeTrack={selectedTrack}
+            hideTopActions={storiesOpen}
+            onOpenMusic={() => setMusicOpen(true)}
             commentsVersion={commentsVersion}
             onOpenComments={openComments}
             onOpenCreator={openCreator}
@@ -501,11 +789,14 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
             onTag={setTag}
           />
         ))}
-        {feedMode === "latest" && feedReels.map(r => (
+        {(feedMode === "trending" ? trendingFeedReels : feedReels).map(r => (
           <ReelCard
-            key={r.id}
+            key={`${feedMode}-${r.id}`}
             reel={r}
             creator={getCreatorById(r.creatorId)}
+            activeTrack={selectedTrack}
+            hideTopActions={storiesOpen}
+            onOpenMusic={() => setMusicOpen(true)}
             commentsVersion={commentsVersion}
             onOpenComments={openComments}
             onOpenCreator={openCreator}
@@ -513,7 +804,97 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
             onChallenge={goArena}
           />
         ))}
+        {feedMode === "trending" && trending !== null && trending.length === 0 && trendingFeedReels.length === 0 && (
+          <div className="flex h-full w-full snap-start items-center justify-center px-6">
+            <EmptyState
+              icon={<Film className="h-6 w-6" />}
+              title="Nothing is trending yet"
+              body="Like and comment on reels to get it going."
+              action={<EmptyAction label="See For You reels" onClick={() => setFeedMode("latest")} />}
+            />
+          </div>
+        )}
       </div>
+
+      {/* In-App Music Picker Sheet */}
+      {musicOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-overlay="true"
+            className="fixed inset-0 z-[120] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+            onClick={() => { stopBeatPreview(); setMusicOpen(false); }}
+          >
+            <div
+              className="w-full max-w-md overflow-hidden rounded-t-3xl rounded-b-none border border-b-0 border-line bg-carbon shadow-2xl sm:rounded-3xl sm:border-b"
+              style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 20px)" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex justify-center pt-3 sm:hidden">
+                <span className="h-1 w-10 rounded-full bg-[var(--line-strong)]" />
+              </div>
+              <div className="flex items-center justify-between border-b border-line bg-carbon px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <Music className="h-4 w-4 text-volt" />
+                  <h2 className="text-base font-extrabold text-ink">App Music &amp; Beats</h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close music picker"
+                  onClick={() => { stopBeatPreview(); setMusicOpen(false); }}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-graphite text-ink-2 hover:text-ink"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <ul className="no-scrollbar max-h-72 space-y-2 overflow-y-auto p-4 pb-5">
+                {APP_MUSIC_TRACKS.map((tr) => {
+                  const isSelected = selectedTrack === tr.title;
+                  const isPlaying = previewingId === tr.id;
+                  return (
+                    <li
+                      key={tr.id}
+                      className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 ${
+                        isSelected ? "border-volt bg-volt/10" : "border-line bg-graphite"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleBeatPreview(tr.id, tr.bpm)}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-carbon text-ink active:scale-95"
+                        aria-label={isPlaying ? "Stop preview" : "Preview beat"}
+                      >
+                        {isPlaying ? <Pause className="h-4 w-4 text-volt" /> : <Play className="ml-0.5 h-4 w-4" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold text-ink">{tr.title}</p>
+                        <p className="text-[10px] text-ink-3">
+                          {tr.tag}{tr.bpm > 0 ? ` · ${tr.bpm} BPM` : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Use ${tr.title}`}
+                        onClick={() => {
+                          void tapFeedback();
+                          stopBeatPreview();
+                          setSelectedTrack(tr.title);
+                          setMusicOpen(false);
+                        }}
+                        className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-extrabold active:scale-95 ${
+                          isSelected ? "bg-volt text-void" : "border border-line bg-carbon text-ink"
+                        }`}
+                      >
+                        {isSelected ? <><Check className="h-3 w-3" /> Selected</> : "Use"}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {tag && <TagFeed tag={tag} onClose={() => setTag(null)} />}
 

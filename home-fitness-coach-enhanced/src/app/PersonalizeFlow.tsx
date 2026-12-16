@@ -7,9 +7,13 @@ import {
 import { calculateBMI, bmiCategory, cmToFtIn, ftInToCm, kgToLb, lbToKg } from "../features/progress/wellness";
 import Dumbbell3D from "../features/exercises/Dumbbell3DLazy";
 import { audio } from "../core/audio";
+import { createPortal } from "react-dom";
+import { Venus as VenusIcon } from "lucide-react";
+import { useBackClose } from "../core/backStack";
 import coachMalePhoto from "../assets/coach/coach-male.png";
+import coachFemalePhoto from "../assets/coach/coach-female.png";
 
-type Gender = "male" | "other";
+type Gender = "male" | "female" | "other";
 
 export interface PersonalizeData {
   gender?: Gender;
@@ -138,8 +142,8 @@ function GenderCard({
           <ShineSweep />
         </div>
         {active && (
-          <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={springTransition} className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-lime-300 text-slate-950 shadow-[0_0_12px_rgba(212,255,0,0.7)]">
-            <Check className="h-3.5 w-3.5" strokeWidth={3.5} />
+          <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={springTransition} className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-volt text-void">
+            <Check className="h-3.5 w-3.5" strokeWidth={3} />
           </motion.div>
         )}
         {active && (
@@ -149,7 +153,7 @@ function GenderCard({
             animate={{ scale: [0, 1, 0.9], opacity: [0, 1, 0.8] }}
             transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 0.8 }}
           >
-            <Sparkles className="h-4 w-4 text-lime-300 drop-shadow-[0_0_4px_rgba(212,255,0,0.8)]" />
+            <Sparkles className="h-4 w-4 text-volt" strokeWidth={1.5} />
           </motion.div>
         )}
       </motion.div>
@@ -213,9 +217,8 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
 
-  const [gender, setGender] = useState<Gender | undefined>(
-    initial.gender === ("female" as any) ? "male" : (initial.gender ?? "male")
-  );
+  useBackClose(mode === "edit" && Boolean(onClose), () => onClose?.());
+  const [gender, setGender] = useState<Gender | undefined>(initial.gender ?? "male");
   const [age, setAge] = useState(initial.age ?? 25);
   const [heightCm, setHeightCm] = useState(initial.heightCm ?? 170);
   const [weightKg, setWeightKg] = useState(initial.weightKg ?? 65);
@@ -286,13 +289,16 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
     return () => audio.stopSpeaking();
   }, [step]);
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#05070c] p-0 sm:p-6">
+  const content = (
+    <div data-overlay="true" className="keep-dark fixed inset-0 z-[120] flex items-center justify-center bg-[#05070c] p-0 sm:p-6">
       <div className="relative flex h-full w-full max-w-lg flex-col overflow-hidden bg-[#05070c] shadow-2xl sm:h-[min(880px,92vh)] sm:rounded-[36px] sm:border sm:border-white/10">
         <OrbField />
 
         {/* Top bar: progress + close/skip */}
-        <div className="relative z-10 flex items-center gap-3 px-6 pt-6">
+        <div
+          className="relative z-10 flex items-center gap-3 px-6 pb-2"
+          style={{ paddingTop: "max(1.5rem, calc(env(safe-area-inset-top, 0px) + 12px))" }}
+        >
           {step !== "choice" && stepIndex > 0 && (
             <button aria-label="Previous step" onClick={() => go(-1)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70 hover:bg-white/15">
               <ChevronLeft className="h-4 w-4" />
@@ -314,16 +320,47 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
           {(step === "choice" || step === "summary") && <div className="flex-1" />}
 
           {mode === "edit" && (
-            <button onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70 hover:bg-white/15">
+            <button onClick={onClose} aria-label="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/15">
               <X className="h-4 w-4" />
             </button>
           )}
-          {questionPosition >= 0 && (
+          {mode !== "edit" && questionPosition >= 0 && (
             <button onClick={() => go(1)} className="flex shrink-0 items-center gap-1 rounded-full bg-white/5 px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-white/60 hover:text-white/70">
               Skip <SkipForward className="h-3 w-3" />
             </button>
           )}
         </div>
+
+        {mode === "edit" && (
+          <div className="relative z-10 flex items-center justify-center gap-1.5 px-5 pb-1">
+            {([
+              { id: "gender", label: "Profile" },
+              { id: "age", label: "Age" },
+              { id: "height", label: "Height" },
+              { id: "weight", label: "Weight" },
+              { id: "summary", label: "Save" },
+            ] as const).map((item) => {
+              const targetIdx = steps.indexOf(item.id);
+              if (targetIdx < 0) return null;
+              const active = step === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setDirection(targetIdx >= stepIndex ? 1 : -1);
+                    setStepIndex(targetIdx);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                    active ? "bg-lime-300 text-black" : "bg-white/10 text-white/75 hover:bg-white/15 hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Step content */}
         <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-6 py-6">
@@ -364,8 +401,9 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
                   <p className="text-center text-[11px] font-black uppercase tracking-[0.2em] text-lime-300">Question {questionPosition + 1} of {questionSteps.length}</p>
                   <h2 className="font-display mt-3 text-center text-2xl font-black text-white">What's your gender?</h2>
                   <p className="mt-1.5 text-center text-xs text-white/60">Used only to fine-tune calorie & recovery estimates.</p>
-                  <div className="mt-8 flex justify-center gap-4">
+                  <div className="mt-8 grid grid-cols-3 gap-2.5 sm:gap-4">
                     <GenderCard active={gender === "male"} onClick={() => setGender("male")} icon={Mars} label="Male" glow="bg-blue-500/20" ringColors="#60a5fa, #22d3ee, #818cf8, #60a5fa" photo={coachMalePhoto} />
+                    <GenderCard active={gender === "female"} onClick={() => setGender("female")} icon={VenusIcon} label="Female" glow="bg-rose-500/20" ringColors="#f472b6, #e879f9, #fb7185, #f472b6" photo={coachFemalePhoto} />
                     <GenderCard active={gender === "other"} onClick={() => setGender("other")} icon={NonBinary} label="Prefer not to say" glow="bg-violet-500/20" ringColors="#a78bfa, #818cf8, #c084fc, #a78bfa" />
                   </div>
                   <motion.button
@@ -462,7 +500,9 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
                   <div className="mt-7 grid grid-cols-2 gap-3">
                     <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
                       <p className="text-[11px] font-black uppercase tracking-widest text-white/60">Profile</p>
-                      <p className="mt-1 text-sm font-bold text-white capitalize">{touched.gender ? gender : "Skipped"} · {touched.age ? `${age}yrs` : "Skipped"}</p>
+                      <p className="mt-1 text-sm font-bold text-white capitalize">
+                        {touched.gender ? (gender === "other" ? "Prefer not to say" : gender) : "Skipped"} · {touched.age ? `${age}yrs` : "Skipped"}
+                      </p>
                       <p className="text-xs text-white/60">{touched.height ? `${heightCm}cm` : "height skipped"} · {touched.weight ? `${weightKg}kg` : "weight skipped"}</p>
                     </div>
                     <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
@@ -483,4 +523,6 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

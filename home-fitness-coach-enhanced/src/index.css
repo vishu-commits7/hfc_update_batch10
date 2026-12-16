@@ -53,6 +53,10 @@
 
   /* --- Accents --- */
   --color-volt: var(--volt);
+  --color-emerald: var(--emerald);
+  --color-gold: var(--gold);
+  --color-ember: var(--ember);
+  --color-crimson: var(--crimson);
   --color-signal-orange: var(--signal-orange);
   --color-emerald-glow: var(--emerald);
   --color-emerald-deep: var(--emerald-dim);
@@ -113,3 +117,6 @@ html {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

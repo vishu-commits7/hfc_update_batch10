@@ -64,7 +64,6 @@ export default defineConfig(({command, mode}) => {
             "vendor-motion": ["motion"],
             "vendor-firebase": ["firebase/app", "firebase/auth", "firebase/firestore", "firebase/storage"],
             "vendor-recharts": ["recharts"],
-            "vendor-three": ["three"],
             "vendor-lucide": ["lucide-react"],
           },
         },

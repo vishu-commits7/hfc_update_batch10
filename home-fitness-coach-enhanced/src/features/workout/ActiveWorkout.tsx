@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   Clipboard,
   Flame,
@@ -72,6 +73,7 @@ interface ActiveWorkoutProps {
   onBack: () => void;
   onLogWorkout: (log: WorkoutLog) => void;
   profile?: UserProfile;
+  initialCheckpoint?: WorkoutCheckpoint | null;
 }
 
 type WorkoutState = "ready" | "active" | "rest" | "completed";
@@ -113,6 +115,11 @@ const FEELINGS: { value: WorkoutLog["feeling"]; icon: React.ComponentType<{ clas
  */
 import { matchPhotoExerciseId } from "../exercises/exercisePhotos";
 import { prefetchClips } from "../exercises/clipCache";
+import {
+  clearWorkoutCheckpoint,
+  saveWorkoutCheckpoint,
+  type WorkoutCheckpoint,
+} from "./sessionCheckpoint";
 
 /** Small badge while the phone has no connection. The session keeps working; the result is sent when it is back. */
 function OfflinePill() {
@@ -133,30 +140,54 @@ function ActiveWorkoutInner({
   onBack,
   onLogWorkout,
   profile,
+  initialCheckpoint,
 }: ActiveWorkoutProps) {
   const reduced = useReducedMotion();
   const t = useT();
   const [wrapOn, setWrapOn] = useState(readWrapOn);
   const workout = useMemo(() => (wrapOn ? withWarmupCooldown(workoutProp) : workoutProp), [workoutProp, wrapOn]);
 
-  const [gameState, setGameState] = useState<WorkoutState>("ready");
-  const [currentExerciseIndex, setCurrentExerciseIndex] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(0);
+  const validCp =
+    initialCheckpoint && initialCheckpoint.workout?.id === workoutProp.id
+      ? initialCheckpoint
+      : null;
+
+  const [gameState, setGameState] = useState<WorkoutState>(() => validCp?.gameState ?? "ready");
+  const [currentExerciseIndex, setCurrentExerciseIndex] = useState(() =>
+    validCp
+      ? Math.max(0, Math.min(workout.exercises.length - 1, validCp.currentExerciseIndex))
+      : 0,
+  );
+  const [timeLeft, setTimeLeft] = useState(() => (validCp ? Math.max(1, validCp.timeLeft) : 0));
   const [totalRestDuration, setTotalRestDuration] = useState(45);
-  const [isPaused, setIsPaused] = useState(false);
-  const [currentSet, setCurrentSet] = useState(1);
+  const [isPaused, setIsPaused] = useState(() => Boolean(validCp));
+  const [currentSet, setCurrentSet] = useState(() => (validCp ? Math.max(1, validCp.currentSet) : 1));
   const [isMuted, setIsMuted] = useState(
     () => localStorage.getItem("kinetic_sound_muted") === "true",
   );
   const [voiceOn, setVoiceOn] = useVoiceCoach();
   const silentPhone = useSilentPhone();
-  const [totalSecondsActive, setTotalSecondsActive] = useState(0);
+  const [totalSecondsActive, setTotalSecondsActive] = useState(() => validCp?.totalSecondsActive ?? 0);
   const [feeling, setFeeling] = useState<WorkoutLog["feeling"]>("Satisfied");
   const [userNotes, setUserNotes] = useState("");
   const [caption, setCaption] = useState<string | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showViralFlex, setShowViralFlex] = useState(false);
+  const [showTips, setShowTips] = useState(false);
+
+  useEffect(() => {
+    if (gameState !== "active" && gameState !== "rest") return;
+    saveWorkoutCheckpoint({
+      workout: workoutProp,
+      currentExerciseIndex,
+      currentSet,
+      gameState,
+      timeLeft,
+      totalSecondsActive,
+      savedAt: Date.now(),
+    });
+  }, [workoutProp, currentExerciseIndex, currentSet, gameState, timeLeft, totalSecondsActive]);
 
   const figureGender: FigureGender = readDemoGender(profile?.gender);
   const demoModel = readDemoModel();
@@ -300,7 +331,7 @@ function ActiveWorkoutInner({
           : `${currentExercise.name}. ${displayReps}.`,
       );
       setCaption(
-        `${currentExercise.name} — set ${currentSet} of ${currentExercise.sets}. ${displayReps}.`,
+        `Set ${currentSet} of ${currentExercise.sets} · ${displayReps}`,
       );
     } else if (gameState === "rest" && currentExercise) {
       const nextName =
@@ -357,12 +388,23 @@ function ActiveWorkoutInner({
     }
   };
 
+  const [preferredRest, setPreferredRest] = useState<number | null>(() => {
+    try {
+      const raw = Number(localStorage.getItem("apex_preferred_rest_seconds"));
+      return Number.isFinite(raw) && raw >= 15 && raw <= 180 ? raw : null;
+    } catch {
+      return null;
+    }
+  });
+
   // Warm-up and cool-down moves, and the hand-off into the cool-down, use a short 10 s change-over.
   const restSecondsFor = (scientific: number) => {
     const ex = workout.exercises[currentExerciseIndex];
-    if (!ex) return scientific;
+    if (!ex) return preferredRest ?? scientific;
     const lastSet = currentSet >= ex.sets;
-    return ex.phase || (lastSet && workout.exercises[currentExerciseIndex + 1]?.phase === "cooldown") ? 10 : scientific;
+    return ex.phase || (lastSet && workout.exercises[currentExerciseIndex + 1]?.phase === "cooldown")
+      ? 10
+      : (preferredRest ?? scientific);
   };
 
   const skipPhase = () => {
@@ -452,6 +494,7 @@ function ActiveWorkoutInner({
   };
 
   const completeWorkoutSession = () => {
+    clearWorkoutCheckpoint();
     setGameState("completed");
     celebrateFeedback();
     if (!isMuted) {
@@ -597,10 +640,10 @@ function ActiveWorkoutInner({
               initial="initial"
               animate="animate"
               exit={{ opacity: 0, y: -10 }}
-              className="space-y-5 pb-28"
-              style={{ paddingTop: "calc(var(--safe-t) + 20px)" }}
+              className="space-y-4 pb-28"
+              style={{ paddingTop: "calc(var(--safe-t) + 16px)" }}
             >
-              <motion.div variants={staggerChild}>
+              <motion.div variants={staggerChild} className="flex items-center justify-between gap-2">
                 <MagneticButton
                   size="md"
                   variant="ghost"
@@ -612,30 +655,46 @@ function ActiveWorkoutInner({
                   <ChevronLeft className="h-4 w-4" />
                   Back
                 </MagneticButton>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label={isMuted ? t("wo.soundOnAria") : t("wo.soundOffAria")}
+                    id="btn-toggle-sound-ready"
+                    onClick={toggleMute}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-line bg-carbon px-3 text-[11px] font-semibold text-ink-2 transition-colors hover:text-ink"
+                  >
+                    {isMuted ? (
+                      <VolumeX className="h-3.5 w-3.5 text-ink-3" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5 text-cyan" />
+                    )}
+                    {isMuted ? t("wo.soundMuted") : t("wo.soundOn")}
+                  </button>
+                </div>
               </motion.div>
 
               <motion.header
                 variants={staggerChild}
-                className="relative overflow-hidden rounded-[26px] border border-line bg-[var(--graphite)] p-6 shadow-xl"
+                className="relative overflow-hidden rounded-[24px] border border-line bg-carbon p-5 shadow-sm"
               >
-                <div className="absolute inset-0 pointer-events-none">
+                <div className="pointer-events-none absolute inset-0">
                   <img
                     src={gymHeroImg}
                     alt=""
-                    className="h-full w-full object-cover object-[75%_25%] opacity-80"
+                    className="h-full w-full object-cover object-[75%_25%] opacity-45"
                     draggable={false}
                   />
                   <div
                     className="absolute inset-0"
                     style={{
                       background:
-                        "linear-gradient(90deg, var(--carbon) 0%, var(--carbon) 38%, color-mix(in srgb, var(--carbon) 55%, transparent) 70%, transparent 100%)",
+                        "linear-gradient(90deg, var(--carbon) 0%, var(--carbon) 54%, color-mix(in srgb, var(--carbon) 76%, transparent) 82%, transparent 100%)",
                     }}
                   />
                 </div>
                 <div className="relative z-10 space-y-2.5">
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em]"
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.16em]"
                     style={{
                       background: "var(--cyan-wash)",
                       color: "var(--cyan)",
@@ -643,61 +702,60 @@ function ActiveWorkoutInner({
                   >
                     Ready to train
                   </span>
-                  <h1 className="font-display text-2xl font-extrabold leading-[1.05] tracking-tight text-ink sm:text-4xl">
+                  <h1 className="font-display text-2xl font-extrabold leading-[1.08] tracking-tight text-ink sm:text-3xl">
                     {workout.workoutTitle}
                   </h1>
-                  <p className="max-w-xl text-xs leading-relaxed text-ink-3 sm:text-sm">
-                    {workout.workoutDescription}
-                  </p>
+                  {workout.workoutDescription && (
+                    <p className="line-clamp-2 max-w-xl text-xs leading-relaxed text-ink-3">
+                      {workout.workoutDescription}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="font-numeric inline-flex items-center gap-1.5 rounded-full border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold text-ink">
+                      <Clock className="h-3 w-3 text-cyan" />
+                      {t("wo.minShort", { n: workout.totalDurationMinutes })}
+                      {workoutProp.wrap && wrapOn ? " · incl. warm-up" : ""}
+                    </span>
+                    <span className="font-numeric inline-flex items-center gap-1.5 rounded-full border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold text-ink">
+                      <Flame className="h-3 w-3 text-volt" />
+                      {workout.exercises.length} moves
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-line bg-graphite px-2.5 py-1 text-[11px] font-semibold text-ink-2">
+                      {workout.targetArea}
+                    </span>
+                  </div>
                 </div>
               </motion.header>
 
               <motion.div
                 variants={staggerChild}
-                className="aurora-card grain relative overflow-hidden rounded-xl2 p-5"
-                style={{ ["--glow" as string]: "var(--cyan)" }}
+                className="surface rounded-xl2 p-4"
               >
-                {/* Subtle orb in corner of session shape card */}
-                <div
-                  aria-hidden
-                  className="ambient-orb pointer-events-none"
-                  style={{
-                    width: 140,
-                    height: 140,
-                    top: -40,
-                    right: -30,
-                    background: "radial-gradient(circle, var(--neon-cyan-near) 0%, transparent 70%)",
-                    animationDelay: "-1s",
-                    animationDuration: "9s",
-                  }}
-                />
-                <p className="eyebrow relative z-10">{t("wo.sessionShape")}</p>
-                <div className="relative z-10 mt-3">
-                  <SessionPacing segments={segments} elapsed={0} height={52} />
+                <div className="flex items-center justify-between gap-2">
+                  <p className="eyebrow">{t("wo.sessionShape")}</p>
+                  <span className="truncate text-[11px] font-semibold text-ink-3">
+                    {workout.equipmentNeeded.filter((e) => e && e.toLowerCase() !== "none").join(", ") || "Bodyweight"}
+                  </span>
                 </div>
-                <div className="relative z-10 mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
-                  <Spec label={t("wo.duration")} value={t("wo.minShort", { n: workout.totalDurationMinutes })} />
-                  <Spec label={t("wo.focus")} value={workout.targetArea} />
-                  <Spec
-                    label={t("wo.equipment")}
-                    value={workout.equipmentNeeded.join(", ") || "Bodyweight"}
-                  />
-                  <Spec
-                    label={t("wo.movements")}
-                    value={`${workout.exercises.length}`}
-                  />
+                <div className="mt-2.5">
+                  <SessionPacing segments={segments} elapsed={0} height={42} />
                 </div>
               </motion.div>
 
               <motion.section variants={staggerChild} className="space-y-2.5">
-                <p className="eyebrow">
-                  Sequence · {workout.exercises.length} moves
-                </p>
-                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="flex items-center justify-between">
+                  <p className="eyebrow">
+                    Sequence · {workout.exercises.length} moves
+                  </p>
+                  <span className="text-[11px] font-semibold text-ink-4">
+                    Tap Start when ready
+                  </span>
+                </div>
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {workout.exercises.map((ex, i) => (
                     <li
                       key={`${ex.name}-${i}`}
-                      className="surface flex items-center gap-3 rounded-lg2 p-2.5"
+                      className="surface flex items-center gap-3 rounded-xl2 px-3 py-2.5"
                     >
                       <span className="relative shrink-0">
                         <ExerciseThumb
@@ -705,11 +763,11 @@ function ActiveWorkoutInner({
                           targetMuscle={ex.targetMuscle}
                           gender={figureGender}
                           model={demoModel}
-                          size={48}
+                          size={44}
                           still
                         />
                         <span
-                          className="font-numeric absolute -left-1.5 -top-1.5 grid min-h-5 min-w-5 px-1 place-items-center rounded-full text-[11px] font-extrabold"
+                          className="font-numeric absolute -left-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-extrabold"
                           style={{
                             background: "var(--cyan)",
                             color: "var(--void)",
@@ -719,18 +777,26 @@ function ActiveWorkoutInner({
                           {i + 1}
                         </span>
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-ink">
-                          {ex.name}
-                        </span>
-                        {ex.phase && <span className="block text-[10px] font-bold uppercase tracking-wide text-volt">{ex.phase === "warmup" ? t("wo.warmup") : t("wo.cooldown")}</span>}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-sm font-bold text-ink">
+                            {ex.name}
+                          </span>
+                          {ex.phase && (
+                            <span className="shrink-0 rounded bg-volt/15 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-volt">
+                              {ex.phase === "warmup" ? t("wo.warmup") : t("wo.cooldown")}
+                            </span>
+                          )}
+                        </div>
                         <span className="mt-0.5 block truncate text-[11px] text-ink-4">
-                          {t("wo.setsLine", { n: ex.sets })} ·{" "}
-                          {ex.durationSeconds > 0
-                            ? `${ex.durationSeconds}s`
-                            : t("wo.repsLine", { n: ex.reps })}
+                          {ex.sets === 1 ? "1 set" : t("wo.setsLine", { n: ex.sets })}
                           {ex.restSeconds > 0 ? ` · ${t("wo.restLine", { n: ex.restSeconds })}` : ""}
                         </span>
+                      </div>
+                      <span className="font-numeric shrink-0 rounded-lg border border-line bg-carbon px-2 py-1 text-xs font-extrabold text-cyan">
+                        {ex.durationSeconds > 0
+                          ? `${ex.durationSeconds}s`
+                          : t("wo.repsLine", { n: ex.reps })}
                       </span>
                     </li>
                   ))}
@@ -739,24 +805,35 @@ function ActiveWorkoutInner({
 
               <motion.aside
                 variants={staggerChild}
-                className="flex gap-3 rounded-lg2 border p-4"
+                className="overflow-hidden rounded-xl2 border"
                 style={{
-                  background: "color-mix(in srgb, var(--cyan) 8%, transparent)",
-                  borderColor: "color-mix(in srgb, var(--cyan) 22%, transparent)",
+                  background: "color-mix(in srgb, var(--cyan) 6%, transparent)",
+                  borderColor: "color-mix(in srgb, var(--cyan) 20%, transparent)",
                 }}
               >
-                <Lightbulb
-                  className="h-4 w-4 shrink-0 fill-current"
-                  style={{ color: "var(--cyan)" }}
-                />
-                <div className="min-w-0">
-                  <p
-                    className="text-[11px] font-extrabold uppercase tracking-[0.14em]"
-                    style={{ color: "var(--cyan)" }}
-                  >
-                    Coach reminders
-                  </p>
-                  <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-ink-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTips((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Lightbulb
+                      className="h-4 w-4 shrink-0 fill-current"
+                      style={{ color: "var(--cyan)" }}
+                    />
+                    <span
+                      className="text-[11px] font-extrabold uppercase tracking-[0.14em]"
+                      style={{ color: "var(--cyan)" }}
+                    >
+                      Coach reminders
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-ink-3 transition-transform ${showTips ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {showTips && (
+                  <ul className="space-y-1 border-t border-white/5 px-4 pb-3.5 pt-2.5 text-xs leading-relaxed text-ink-2">
                     {workout.coachingTips?.length ? (
                       workout.coachingTips.map((tip, i) => (
                         <li key={i}>· {tip}</li>
@@ -768,23 +845,8 @@ function ActiveWorkoutInner({
                       </>
                     )}
                   </ul>
-                </div>
-              </motion.aside>
-
-              <motion.button aria-label={isMuted ? t("wo.soundOnAria") : t("wo.soundOffAria")}
-                variants={staggerChild}
-                type="button"
-                id="btn-toggle-sound-ready"
-                onClick={toggleMute}
-                className="inline-flex items-center gap-2 text-[11px] font-semibold text-ink-2 transition-colors hover:text-ink"
-              >
-                {isMuted ? (
-                  <VolumeX className="h-3.5 w-3.5" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5" />
                 )}
-                {isMuted ? t("wo.soundMuted") : t("wo.soundOn")}
-              </motion.button>
+              </motion.aside>
 
               {workoutProp.wrap && (
                 <motion.div variants={staggerChild} className="w-full max-w-sm">
@@ -872,6 +934,27 @@ function ActiveWorkoutInner({
                 tapFeedback();
                 setTimeLeft((prev) => Math.max(5, prev + delta));
               }}
+              preferredRest={preferredRest}
+              onSelectRestPreset={(secs: number | null) => {
+                tapFeedback();
+                setPreferredRest(secs);
+                try {
+                  if (secs === null) localStorage.removeItem("apex_preferred_rest_seconds");
+                  else localStorage.setItem("apex_preferred_rest_seconds", String(secs));
+                } catch { /* ignore */ }
+                if (secs !== null) {
+                  setTotalRestDuration(secs);
+                  setTimeLeft(secs);
+                } else if (currentExercise) {
+                  const sci = getScientificRest(
+                    currentExercise.name,
+                    currentExercise.targetMuscle,
+                    currentExercise.restSeconds
+                  );
+                  setTotalRestDuration(sci.durationSeconds);
+                  setTimeLeft(sci.durationSeconds);
+                }
+              }}
               onSkipRest={() => {
                 tapFeedback();
                 audio.playStartChime();
@@ -899,10 +982,12 @@ function ActiveWorkoutInner({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 1.01 }}
               transition={SPRING_WEIGHTED}
-              className="space-y-5"
-              style={{ paddingTop: "calc(var(--safe-t) + 16px)" }}
+              className="space-y-3 sm:space-y-4"
             >
-              <header className="flex items-center justify-between gap-3">
+              <header
+                className="sticky top-0 z-30 -mx-5 flex items-center justify-between gap-2 border-b border-line bg-void px-5 pb-2.5 sm:-mx-6 sm:px-6"
+                style={{ paddingTop: "max(calc(var(--safe-t) + 10px), 16px)" }}
+              >
                 <MagneticButton
                   size="sm"
                   variant="soft"
@@ -961,31 +1046,21 @@ function ActiveWorkoutInner({
               </header>
 
               {currentExercise?.phase && (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-carbon px-3 py-2" role="status">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-carbon px-3 py-1.5" role="status">
                   <span className="text-xs font-bold text-ink-2">
                     {t("wo.phaseOf", { phase: currentExercise.phase === "warmup" ? t("wo.warmup") : t("wo.cooldown"), i: workout.exercises.slice(0, currentExerciseIndex + 1).filter((e) => e.phase === currentExercise.phase).length })}
                   </span>
-                  <button type="button" id="btn-skip-phase" onClick={skipPhase} className="min-h-[44px] rounded-xl border border-volt/50 px-4 text-sm font-bold text-volt active:scale-95">
+                  <button type="button" id="btn-skip-phase" onClick={skipPhase} className="min-h-[36px] rounded-xl border border-volt/50 px-3.5 text-xs font-bold text-volt active:scale-95">
                     {currentExercise.phase === "warmup" ? t("wo.skipWarmup") : t("wo.skipCooldown")}
                   </button>
                 </div>
               )}
 
-              {/* ---------- THE DEMO ----------
-                  Above the clock, deliberately.
-
-                  This used to sit below the timer, the controls and the
-                  pacing curve, roughly 700px down a 780px viewport — so
-                  the one thing that shows you HOW to do the movement you
-                  are currently doing could only be reached by scrolling
-                  away from the countdown telling you how long is left.
-                  Mid-set, with a phone on the floor, that demo may as well
-                  not have existed. The clock lost 52px of ring to make
-                  room; it is still the largest thing on the screen. */}
+              {/* ---------- THE DEMO ---------- */}
               <section
                 className="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[#12141c]"
               >
-                <div className="relative w-full aspect-video overflow-hidden">
+                <div className="relative h-40 w-full overflow-hidden sm:h-48">
                   <ExerciseThumb
                     name={currentExercise.name}
                     targetMuscle={currentExercise.targetMuscle}
@@ -993,10 +1068,6 @@ function ActiveWorkoutInner({
                     model={demoModel}
                     emphasized
                     intense={gameState === "active" && !isPaused}
-                    // The demo freezes with the clock. A figure still
-                    // repping away under a paused timer is the kind of
-                    // detail that quietly tells a user the screen is
-                    // decorative rather than connected to their session.
                     paused={isPaused}
                     tone={isRest ? "emerald" : "cyan"}
                     showCue
@@ -1006,10 +1077,10 @@ function ActiveWorkoutInner({
               </section>
 
               {/* ---------- THE CLOCK ---------- */}
-              <section className="relative grid place-items-center py-2">
+              <section className="relative grid place-items-center py-0.5">
                 <ProgressRing
                   value={blockProgress}
-                  size={248}
+                  size={204}
                   thickness={5}
                   tone={tone}
                   gap={0.22}
@@ -1033,12 +1104,8 @@ function ActiveWorkoutInner({
                       </motion.span>
                     </AnimatePresence>
 
-                    {/* Tabular figures and a fixed width: the clock must
-                        not shift horizontally as digits change, which is
-                        the single most noticeable cheapness tell there is
-                        in a workout timer. */}
                     <span
-                      className="font-numeric mt-1.5 block text-[62px] font-extrabold leading-[0.9] tracking-[-0.055em] text-ink tabular-nums sm:text-[72px]"
+                      className="font-numeric mt-1 block text-[54px] font-extrabold leading-[0.9] tracking-[-0.055em] text-ink tabular-nums sm:text-[64px]"
                       style={{
                         fontVariantNumeric: "tabular-nums",
                         textShadow: isPaused
@@ -1056,7 +1123,7 @@ function ActiveWorkoutInner({
 
                     <motion.span
                       animate={{ opacity: isPaused ? 1 : 0.85 }}
-                      className="mt-1.5 max-w-[190px] truncate text-center text-xs font-bold text-ink-2"
+                      className="mt-1 max-w-[180px] truncate text-center text-xs font-bold text-ink-2"
                     >
                       {isPaused
                         ? t("wo.paused")
@@ -1069,7 +1136,7 @@ function ActiveWorkoutInner({
 
                     {!isRest && (
                       <span
-                        className="mt-2.5 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold"
+                        className="mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
                         style={{
                           background: toneTokens.wash,
                           color: toneTokens.color,
@@ -1083,15 +1150,12 @@ function ActiveWorkoutInner({
                   </div>
                 </ProgressRing>
 
-                {/* Countdown pulse rings — triple ring at ≤5s for urgency.
-                    Each ring uses a different delay so they stagger outward
-                    rather than firing simultaneously. */}
                 {!isPaused && timeLeft <= 5 && timeLeft > 0 && !reduced && (
                   <>
                     <motion.span
                       key={`pulse1-${timeLeft}`}
                       aria-hidden
-                      className="pointer-events-none absolute inset-0 m-auto h-[248px] w-[248px] rounded-full"
+                      className="pointer-events-none absolute inset-0 m-auto h-[204px] w-[204px] rounded-full"
                       style={{ border: `2px solid ${toneTokens.color}` }}
                       initial={{ opacity: 0.65, scale: 0.92 }}
                       animate={{ opacity: 0, scale: 1.2 }}
@@ -1101,7 +1165,7 @@ function ActiveWorkoutInner({
                       <motion.span
                         key={`pulse2-${timeLeft}`}
                         aria-hidden
-                        className="pointer-events-none absolute inset-0 m-auto h-[248px] w-[248px] rounded-full"
+                        className="pointer-events-none absolute inset-0 m-auto h-[204px] w-[204px] rounded-full"
                         style={{ border: `1px solid ${toneTokens.color}` }}
                         initial={{ opacity: 0.4, scale: 0.98 }}
                         animate={{ opacity: 0, scale: 1.35 }}
@@ -1204,13 +1268,13 @@ function ActiveWorkoutInner({
                   type="button"
                   id="btn-finish-set-rest"
                   onClick={finishActiveSetEarly}
-                  whileHover={{ scale: 1.02 }}
-                  className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 py-4 text-sm font-black text-slate-950 shadow-lg shadow-emerald-500/30 active:opacity-90 transition-all"
+                  whileTap={{ scale: 0.98 }}
+                  className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald py-3.5 text-sm font-bold text-void shadow-sm transition-all active:opacity-90"
                 >
-                  <CheckCircle2 className="h-5 w-5 text-slate-950" />
+                  <CheckCircle2 className="h-5 w-5 text-void" strokeWidth={2} />
                   <span>{t("wo.completeSet")}</span>
                 </motion.button>
-                <p className="text-[11px] font-semibold tracking-wide text-emerald-400/90">
+                <p className="text-[11px] font-semibold tracking-wide text-emerald">
                   {t("wo.recoveryNote")}
                 </p>
               </section>
@@ -1319,7 +1383,7 @@ function ActiveWorkoutInner({
             >
               <motion.div
                 variants={staggerChild}
-                className="relative overflow-hidden rounded-[28px] border border-emerald-500/30 bg-slate-950 p-6 shadow-2xl text-center"
+                className="relative overflow-hidden rounded-[28px] border border-line bg-carbon p-6 text-center"
               >
                 <div className="absolute inset-0 pointer-events-none">
                   <img
@@ -1367,12 +1431,12 @@ function ActiveWorkoutInner({
                   >
                     Victory Achieved · Routine finished
                   </p>
-                  <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+                  <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
                     Session Complete!
                   </h1>
-                  <p className="mx-auto mt-2.5 max-w-[42ch] text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  <p className="mx-auto mt-2.5 max-w-[42ch] text-xs leading-relaxed text-ink-2 sm:text-sm">
                     Incredible effort on{" "}
-                    <strong className="text-white">{workout.workoutTitle}</strong>.
+                    <strong className="text-ink">{workout.workoutTitle}</strong>.
                     Log your stats to lock in your daily streak and progress.
                   </p>
                 </div>
@@ -1560,7 +1624,7 @@ function ActiveWorkoutInner({
           initial={{ y: 80 }}
           animate={{ y: 0 }}
           transition={SPRING_WEIGHTED}
-          className="glass fixed inset-x-0 bottom-0 z-40 border-x-0 border-b-0 px-5 pt-3.5 sm:px-6"
+          className="border-t border-line bg-void/95 fixed inset-x-0 bottom-0 z-40 px-5 pt-3.5 backdrop-blur sm:px-6"
           style={{ paddingBottom: "calc(var(--safe-b) + 14px)" }}
         >
           <div className="mx-auto max-w-3xl">
@@ -1642,6 +1706,7 @@ function ActiveWorkoutInner({
                   tone="crimson"
                   block
                   onClick={() => {
+                    clearWorkoutCheckpoint();
                     setConfirmQuit(false);
                     onBack();
                   }}
@@ -1658,15 +1723,6 @@ function ActiveWorkoutInner({
 }
 
 /* ------------------------------------------------------------------ */
-
-function Spec({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <p className="eyebrow truncate">{label}</p>
-      <p className="mt-1 text-sm font-bold text-ink break-words leading-snug">{value}</p>
-    </div>
-  );
-}
 
 function Summary({
   label,

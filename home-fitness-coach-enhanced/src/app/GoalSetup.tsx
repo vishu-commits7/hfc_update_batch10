@@ -63,7 +63,10 @@ export default function GoalSetup({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex flex-col overflow-y-auto bg-void px-5 pb-8 pt-6 text-ink">
+    <div
+      className="fixed inset-0 z-[120] flex flex-col overflow-y-auto bg-void px-5 pb-8 text-ink"
+      style={{ paddingTop: "max(1.5rem, calc(env(safe-area-inset-top, 0px) + 12px))" }}
+    >
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
         <div className="flex items-center justify-between">
           <button onClick={() => (step ? setStep(step - 1) : onSkip())} aria-label={t("common.back")} className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-carbon active:scale-95">

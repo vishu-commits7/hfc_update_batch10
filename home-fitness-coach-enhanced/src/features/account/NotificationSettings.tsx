@@ -100,7 +100,7 @@ export default function NotificationSettings({ onClose, socialPrefs, setSocial, 
       <div className="fixed inset-0 z-[300] flex flex-col bg-void text-ink animate-fade-in">
         <div
           className="flex shrink-0 items-center gap-2 border-b border-line bg-carbon px-2 pb-2"
-          style={{ paddingTop: "max(var(--safe-t), env(safe-area-inset-top, 24px))" }}
+          style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
         >
           <button onClick={back} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 active:scale-95">
             <ArrowLeft className="h-5 w-5" />

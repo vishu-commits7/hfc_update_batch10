@@ -1,4 +1,3 @@
-import OneTimeHint from "../../shared/OneTimeHint";
 import LeagueView from "./LeagueView";
 import FriendsView from "./FriendsView";
 import CrewView from "./CrewView";
@@ -55,7 +54,7 @@ export const EXERCISE_DISCIPLINES: ExerciseDiscipline[] = [
 ];
 
 interface Props {
-  onBack: () => void;
+  onBack?: () => void;
   onLogWorkout?: (log: any) => void;
   /** open straight into this room (used by chat challenges) */
   initialRoomCode?: string | null;
@@ -187,24 +186,28 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
 
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-4 pb-28 text-ink animate-fade-in">
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} aria-label={tr("common.back")} className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 active:scale-95">
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <h1 className="text-base font-bold">{tr("arena.title")}</h1>
-        <div className="flex h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-line bg-carbon px-3 text-xs font-bold">
-          <Trophy className="h-3.5 w-3.5 text-volt" /> {me.profile?.arenaWins || 0}
-          <span className="mx-0.5 h-3 w-px bg-line" /><Zap className="h-3.5 w-3.5 text-volt" /> {prog.rating}
+    <div className="mx-auto w-full max-w-md space-y-6 pb-28 text-ink animate-fade-in">
+      <div className="flex items-center justify-between gap-3">
+        {onBack ? (
+          <button onClick={onBack} aria-label={tr("common.back")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 transition active:scale-[0.98]">
+            <ArrowLeft className="h-5 w-5" strokeWidth={1.5} />
+          </button>
+        ) : (
+          <div className="h-11 w-11 shrink-0" aria-hidden />
+        )}
+        <h1 className="text-base font-bold tracking-tight">{tr("arena.title")}</h1>
+        <div className="font-numeric flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-line bg-carbon px-3 text-xs font-semibold tabular-nums">
+          <Trophy className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> {Math.max(prog.arenaWins || 0, me.profile?.arenaWins || 0)}
+          <span className="mx-0.5 h-3 w-px bg-line" /><Zap className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> {prog.rating}
         </div>
       </div>
 
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
+      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pr-4">
         {(["play", "league", "friends", "crew", "ladder"] as const).map(t => (
           <button
             key={t}
             onClick={() => { void tapFeedback(); setTab(t); }}
-            className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold transition ${tab === t ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
+            className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
           >
             {tr(`arena.tab.${t === "ladder" ? "global" : t}` as TKey)}
           </button>
@@ -212,12 +215,12 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
       </div>
 
       {!me.signedIn ? (
-        <div className="rounded-2xl border border-line bg-carbon p-6 text-center">
-          <Users className="mx-auto h-8 w-8 text-ink-3" />
+        <div className="rounded-[24px] border border-line bg-carbon p-6 text-center">
+          <Users className="mx-auto h-8 w-8 text-ink-3" strokeWidth={1.5} />
           <p className="mt-3 text-sm font-semibold">Sign in to play real opponents</p>
           <p className="mx-auto mt-1 max-w-[16rem] text-xs text-ink-3">Matches are live 1v1 rooms with other athletes, so you need an account.</p>
-          <button onClick={onSignIn} className="mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-volt px-5 text-sm font-bold text-void active:scale-95">
-            <LogIn className="h-4 w-4" /> Sign in
+          <button onClick={onSignIn} className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-volt px-5 text-sm font-semibold text-void transition active:scale-[0.98]">
+            <LogIn className="h-4 w-4" strokeWidth={1.5} /> Sign in
           </button>
         </div>
       ) : tab === "league" ? (
@@ -229,39 +232,38 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
       ) : tab === "ladder" ? (
         <>
         <DailyChallenge meUid={me.uid!} />
-        <div className="mb-3 grid grid-cols-2 gap-1.5">
+        <div className="mb-3 grid grid-cols-2 gap-2">
           {([["xp", "Most XP"], ["rating", "Arena rating"]] as const).map(([k, l]) => (
-            <button key={k} onClick={() => { void tapFeedback(); setLadder(null); setLadderBy(k); }} className={`rounded-xl py-2 text-xs font-semibold ${ladderBy === k ? "bg-graphite text-volt ring-1 ring-volt/40" : "border border-line bg-carbon text-ink-2"}`}>{l}</button>
+            <button key={k} onClick={() => { void tapFeedback(); setLadder(null); setLadderBy(k); }} className={`min-h-[44px] rounded-xl py-2 text-xs font-semibold transition active:scale-[0.98] ${ladderBy === k ? "bg-graphite text-volt ring-1 ring-volt/40" : "border border-line bg-carbon text-ink-2"}`}>{l}</button>
           ))}
         </div>
         <LadderView by={ladderBy} rows={ladder} meUid={me.uid} failed={ladderFailed} onPlay={() => setTab("play")} onRetry={() => { setLadder(null); setLadderFailed(false); setLadderTry(n => n + 1); }} />
         </>
       ) : (
         <>
-          {stage === "type" && <OneTimeHint id="quickmatch">Quick match pairs you with someone who picked the same exercise. Matches move your rating (RP).</OneTimeHint>}
           {stage === "type" && <QuickMatchCard meUid={me.uid!} onMatched={c => { setRoomCode(c); }} />}
           {stage === "type" && <LiveRoomsCard onWatch={setWatchCode} />}
-          <section id="arena-create" className="rounded-2xl border border-line bg-carbon p-4">
+          <section id="arena-create" className="rounded-[24px] border border-line bg-carbon p-5">
             {stage === "type" && (
               <>
-                <h2 className="text-sm font-bold">Start a challenge</h2>
-                <p className="mb-1.5 mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3"><Flame className="h-3.5 w-3.5 text-volt" /> Popular</p>
-                <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                <h2 className="font-display text-sm font-bold tracking-tight">Start a challenge</h2>
+                <p className="mb-2 mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3"><Flame className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> Popular</p>
+                <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pr-6 pb-1">
                   {POPULAR.map(e => (
-                    <button key={e.id} onClick={() => startSingle(e)} className="shrink-0 rounded-full border border-line bg-graphite px-3 py-2 text-xs font-semibold text-ink active:scale-95">{e.name}</button>
+                    <button key={e.id} onClick={() => startSingle(e)} className="min-h-[40px] shrink-0 rounded-full border border-line bg-graphite px-3.5 py-2 text-xs font-semibold text-ink transition active:scale-[0.98]">{e.name}</button>
                   ))}
                 </div>
-                <p className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Choose challenge type</p>
-                <div className="space-y-2">
+                <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Choose challenge type</p>
+                <div className="space-y-2.5">
                   {([
-                    ["single", "Single exercise", "One move. Most reps or first to a target.", Dumbbell, () => { setKind("single"); setStage("pick"); }],
-                    ["part", "Body part challenge", "Chest, back, legs, core and more, several exercises.", Swords, () => setStage("parts")],
-                    ["full", "Full body challenge", "A mix across your whole body. First to finish wins.", Crown, startFull],
+                    ["single", "Single exercise", "Reps or timed race", Dumbbell, () => { setKind("single"); setStage("pick"); }],
+                    ["part", "Body part challenge", "Chest, back, legs & core", Swords, () => setStage("parts")],
+                    ["full", "Full body challenge", "Multi-muscle circuit", Crown, startFull],
                   ] as const).map(([k, t, d, Icon, fn]) => (
-                    <button key={k} onClick={() => { void tapFeedback(); fn(); }} className="flex w-full items-center gap-3 rounded-xl border border-line bg-graphite p-3 text-left active:scale-[0.99]">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-carbon"><Icon className="h-5 w-5 text-volt" /></span>
-                      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{t}</span><span className="block text-xs text-ink-3">{d}</span></span>
-                      <ChevronRight className="h-4 w-4 text-ink-3" />
+                    <button key={k} onClick={() => { void tapFeedback(); fn(); }} className="flex min-h-[56px] w-full items-center gap-3 rounded-xl border border-line bg-graphite p-3.5 text-left transition hover:border-line-strong active:scale-[0.98]">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-carbon"><Icon className="h-5 w-5 text-volt" strokeWidth={1.5} /></span>
+                      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{t}</span><span className="block text-xs text-ink-3">{d}</span></span>
+                      <ChevronRight className="h-4 w-4 text-ink-3" strokeWidth={1.5} />
                     </button>
                   ))}
                 </div>
@@ -275,7 +277,7 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
                 <div className="flex flex-wrap gap-1.5">
                   {POPULAR.map(e => <button key={e.id} onClick={() => startSingle(e)} className="rounded-full bg-volt/15 px-3 py-2 text-xs font-semibold text-volt active:scale-95">{e.name}</button>)}
                 </div>
-                <div className="-mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                <div className="no-scrollbar -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
                   {BODY_PARTS.map(b => (
                     <button key={b.id} onClick={() => { void tapFeedback(); setPickPart(b.id); }} className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${pickPart === b.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{b.emoji} {b.name}</button>
                   ))}
@@ -310,8 +312,8 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
                 <ul className="space-y-1.5">
                   {plan.map((it, idx) => (
                     <li key={it.id} className={`flex items-center gap-2 rounded-xl border border-line bg-graphite px-3 py-2 ${plan.length === 1 && mode === "time" ? "opacity-50" : ""}`}>
-                      {plan.length > 1 && <span className="w-4 text-center text-[11px] font-bold text-ink-3">{idx + 1}</span>}
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold">{it.name}</span>
+                      {plan.length > 1 && <span className="w-4 shrink-0 text-center text-[11px] font-bold text-ink-3">{idx + 1}</span>}
+                      <span className="min-w-0 flex-1 text-xs font-semibold leading-snug">{it.name}</span>
                       <button onClick={() => setReps(it.id, -5)} aria-label="Fewer reps" className="flex h-8 w-8 items-center justify-center rounded-full bg-carbon active:scale-90"><Minus className="h-3.5 w-3.5" /></button>
                       <span className="w-8 text-center text-sm font-bold tabular-nums">{it.reps}</span>
                       <button onClick={() => setReps(it.id, 5)} aria-label="More reps" className="flex h-8 w-8 items-center justify-center rounded-full bg-carbon active:scale-90"><Plus className="h-3.5 w-3.5" /></button>
@@ -440,7 +442,7 @@ function LadderView({ rows, meUid, failed, onRetry, onPlay, by = "xp" }: { rows:
   const order = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i);
   const myIdx = rows.findIndex(r => r.uid === meUid);
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 pb-8">
       <div className="flex items-end justify-center gap-2 rounded-2xl border border-line bg-carbon px-3 pb-4 pt-6">
         {order.map(i => {
           const r = top[i];
@@ -449,7 +451,7 @@ function LadderView({ rows, meUid, failed, onRetry, onPlay, by = "xp" }: { rows:
             <div key={r.uid} className="flex w-1/3 flex-col items-center text-center">
               {i === 0 && <Crown className="mb-1 h-5 w-5" style={{ color: MEDAL[0] }} />}
               <Avatar src={r.avatarUrl} name={r.name} size={i === 0 ? 60 : 48} />
-              <p className="mt-1 w-full truncate text-xs font-bold">{r.uid === meUid ? "You" : r.name}</p>
+              <p className="mt-1 w-full truncate text-xs font-bold capitalize">{r.uid === meUid ? "You" : r.name}</p>
               <p className="text-[11px] text-ink-3">Lv {r.level} · {val(r).toLocaleString()} {unit}</p>
               <div className={`mt-2 flex w-full items-start justify-center rounded-t-xl ${h}`} style={{ background: `${MEDAL[i]}30`, borderTop: `3px solid ${MEDAL[i]}` }}>
                 <span className="mt-1 text-lg font-black" style={{ color: MEDAL[i] }}>{i + 1}</span>
@@ -467,12 +469,15 @@ function LadderView({ rows, meUid, failed, onRetry, onPlay, by = "xp" }: { rows:
               <span className={`w-6 text-center text-sm font-bold tabular-nums ${i < 3 ? "" : "text-ink-3"}`} style={i < 3 ? { color: MEDAL[i] } : undefined}>{i + 1}</span>
               <Avatar src={r.avatarUrl} name={r.name} size={40} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold">{r.uid === meUid ? `${r.name} (you)` : r.name}</span>
-                <span className="block truncate text-xs" style={{ color: rk.color }}>{rk.name} · Lv {r.level}{r.streakDays > 1 ? ` · ${r.streakDays}d streak` : ""}</span>
+                <span className="block truncate text-sm font-bold capitalize">{r.uid === meUid ? `${r.name} (you)` : r.name}</span>
+                <span className="flex items-center gap-1.5 truncate text-xs text-ink-2">
+                  <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: rk.color }} />
+                  {rk.name} · Lv {r.level}{r.streakDays > 1 ? ` · ${r.streakDays}d streak` : ""}
+                </span>
               </span>
               <span className="text-right">
                 <span className="block text-sm font-bold tabular-nums">{val(r).toLocaleString()} <span className="text-[11px] font-medium text-ink-3">{unit}</span></span>
-                <span className="block text-[11px] text-ink-3">{r.arenaWins} arena wins</span>
+                <span className="block text-[11px] text-ink-3">{r.arenaWins === 1 ? "1 arena win" : `${r.arenaWins} arena wins`}</span>
               </span>
             </li>
           );
@@ -824,9 +829,19 @@ function RoomScreen({
   if (phase === "countdown" || phase === "battle" || (phase === "done" && room.status !== "finished")) {
     return (
       <div className="mx-auto flex w-full max-w-md flex-col gap-3 pb-28 text-ink animate-fade-in">
-        <div className="flex items-center justify-between text-xs font-semibold text-ink-3">
-          <span>{room.exercise}</span>
-          <span>{room.mode === "time" ? "Most reps wins" : `First to ${room.target}`}</span>
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-3">
+          {(phase === "countdown" || phase === "battle") ? (
+            <button
+              type="button"
+              onClick={exit}
+              aria-label="Leave match"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-line bg-carbon px-3 text-xs font-semibold text-ink-2 hover:text-ink active:scale-95"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Leave
+            </button>
+          ) : null}
+          <span className="truncate">{room.exercise}</span>
+          <span className="shrink-0">{room.mode === "time" ? "Most reps wins" : `First to ${room.target}`}</span>
         </div>
 
         <div className="grid grid-cols-2 gap-3">

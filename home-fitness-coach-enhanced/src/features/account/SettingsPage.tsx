@@ -242,19 +242,21 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
   };
 
   return (
-    <div className="max-w-3xl mx-auto animate-fade-in pb-28 text-ink">
-      <div className="mb-5 flex items-center gap-4">
+    <div className="mx-auto max-w-3xl pb-16 text-ink animate-fade-in">
+      <div
+        className="sticky top-0 z-30 -mx-4 mb-5 flex items-center gap-3 border-b border-line bg-void/95 px-4 pb-3 backdrop-blur sm:-mx-5 sm:px-5"
+        style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
+      >
         <button
+          type="button"
           onClick={onBack}
-          className="group flex h-10 w-10 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 shadow-xs transition-all hover:border-line hover:bg-graphite"
+          aria-label={t("common.back")}
+          className="group flex h-11 w-11 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 shadow-xs transition-all hover:border-line-strong hover:text-ink active:scale-95"
           title={t("common.back")}
         >
           <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
         </button>
-        <div>
-          <span className="text-[11px] font-extrabold uppercase tracking-widest text-cyan-400">APEX PULSE</span>
-          <h1 className="font-sans text-2xl font-black uppercase tracking-tight text-ink">{t("set.title")}</h1>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight text-ink">{t("set.title")}</h1>
       </div>
 
       <div>
@@ -387,7 +389,7 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
         <Section title={t("set.data")}>
           <Row icon={<Download className="h-4 w-4" />} label={t("set.backup")} sub={t("set.backupSub")} onClick={handleExportBackup} />
           <Row icon={<Upload className="h-4 w-4" />} label={t("set.restore")} sub={t("set.restoreSub")} onClick={() => backupFileRef.current?.click()} />
-          <input ref={backupFileRef} type="file" accept="application/json" onChange={handlePickBackupFile} className="hidden" />
+          <input key="settings-backup-file" ref={backupFileRef} type="file" accept="application/json" onChange={handlePickBackupFile} className="hidden" />
           {!confirmClear ? (
             <Row icon={<Trash2 className="h-4 w-4 text-amber-400" />} label={t("set.resetAll")} sub={t("set.resetAllSub")} onClick={() => setConfirmClear(true)} />
           ) : (

@@ -90,7 +90,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   return (
     <section className="rounded-2xl border border-line bg-carbon p-4">
       <h2 className="flex items-center gap-1.5 text-sm font-bold"><Zap className="h-4 w-4 text-volt" /> Quick match</h2>
-      <p className="mt-0.5 text-xs text-ink-3">Get paired with the next athlete who picks the same exercise and reps. Rated when your reps are camera-checked.</p>
+      <p className="mt-0.5 text-xs text-ink-2 leading-relaxed">Get paired with the next athlete who picks the same exercise and reps. Rated when your reps are camera-checked.</p>
       {searching ? (
         <div className="mt-4 rounded-xl bg-graphite p-5 text-center">
           <Loader2 className="mx-auto h-6 w-6 animate-spin text-volt" />
@@ -98,13 +98,15 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
           <p className="text-xs text-ink-3">{POPULAR.find(e => e.id === exId)?.name} · first to {reps}</p>
           <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-ink-3">
             <Ghost className="h-3.5 w-3.5" />
-            {elapsed < GHOST_FALLBACK_S ? `A ghost joins in ${GHOST_FALLBACK_S - elapsed}s if nobody turns up` : "Bringing in a ghost…"}
+            {elapsed < GHOST_FALLBACK_S
+              ? `A ghost joins in ${GHOST_FALLBACK_S - elapsed}s if nobody turns up (50% rating)`
+              : "No live opponent found — switching to Ghost race (50% rating)…"}
           </p>
           <button onClick={() => cancel()} className="mt-4 rounded-full border border-line px-5 py-2 text-xs font-bold text-ink-2 active:scale-95">Cancel</button>
         </div>
       ) : (
         <>
-          <div className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <div className="no-scrollbar -mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_86%,transparent_100%)]">
             {POPULAR.slice(0, 8).map(e => (
               <button key={e.id} onClick={() => { void tapFeedback(); setExId(e.id); setReps(e.defaultReps); }}
                 className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${exId === e.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{e.name}</button>
@@ -121,7 +123,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
           <button onClick={start} className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-volt text-sm font-bold text-void active:scale-[0.98]"><Swords className="h-4 w-4" /> Find opponent</button>
           <div className="mt-3 rounded-xl border border-line bg-graphite p-3">
             <p className="flex items-center gap-1.5 text-xs font-bold"><Ghost className="h-3.5 w-3.5 text-volt" /> Race a ghost</p>
-            <p className="mt-0.5 text-[11px] text-ink-3">A recorded run, no waiting. Against another player's ghost your rating moves at half weight.</p>
+            <p className="mt-0.5 text-[11px] text-ink-2 leading-relaxed">A recorded run, no waiting. Against another player's ghost your rating moves at half weight.</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button onClick={() => void ghostDuel("peer")} disabled={ghostBusy} className="min-h-[44px] rounded-xl border border-line bg-carbon text-xs font-bold text-ink active:scale-95 disabled:opacity-50">Player at my level</button>
               <button onClick={() => void ghostDuel("self")} disabled={ghostBusy} className="min-h-[44px] rounded-xl border border-line bg-carbon text-xs font-bold text-ink active:scale-95 disabled:opacity-50">My best run</button>

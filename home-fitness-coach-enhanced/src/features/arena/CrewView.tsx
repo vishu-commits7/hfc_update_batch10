@@ -79,7 +79,7 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
       <section className="rounded-2xl border border-line bg-carbon p-4">
         <div className="flex items-center justify-between">
           <h2 className="truncate text-base font-bold">{crew.name}</h2>
-          <span className="text-xs text-ink-3">{crew.memberCount} members</span>
+          <span className="text-xs text-ink-3">{crew.memberCount === 1 ? "1 member" : `${crew.memberCount} members`}</span>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs">
           <span className="flex items-center gap-1 font-semibold text-ink-2"><Target className="h-3.5 w-3.5 text-volt" /> Weekly goal</span>
@@ -98,7 +98,7 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
         )}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button aria-label={`Copy invite code ${crew.inviteCode}`} onClick={async () => { try { await navigator.clipboard.writeText(crew.inviteCode); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95">
-            {copied ? <Check className="h-4 w-4 text-volt" /> : <Copy className="h-4 w-4" />} {crew.inviteCode}
+            {copied ? <Check className="h-4 w-4 text-volt" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : `Copy ${crew.inviteCode}`}
           </button>
           <button onClick={() => void shareContent({ title: "Join my crew on Apex Pulse", text: `Join my crew "${crew.name}" on Apex Pulse. Tap the link, or open Arena > Crew and enter the code ${crew.inviteCode}.`, url: joinLink("crew", crew.inviteCode) })} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95"><Share2 className="h-4 w-4" /> Invite</button>
         </div>

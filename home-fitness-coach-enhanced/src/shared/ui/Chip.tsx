@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import type { LucideIcon } from "lucide-react";
-import { type Accent, accent } from "../../design/accents";
+import { type Accent } from "../../design/accents";
 import { SPRING_SNAP } from "../../design/motion";
 
 export interface ChipProps {
@@ -27,14 +27,11 @@ export interface ChipProps {
 export function Chip({
   label,
   icon: Icon,
-  tone = "cyan",
   active = false,
   onClick,
   layoutGroup,
   className = "",
 }: ChipProps) {
-  const a = accent(tone);
-
   return (
     <motion.button
       type="button"
@@ -43,26 +40,21 @@ export function Chip({
       aria-pressed={active}
       className={[
         "relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2",
-        "text-[11px] font-bold tracking-wide transition-colors duration-200",
-        active ? "" : "border border-line text-ink-3 hover:text-ink-2",
+        "text-xs font-semibold tracking-wide transition-colors duration-200",
+        active ? "text-void" : "border border-line bg-carbon text-ink-3 hover:text-ink",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
-      style={active ? { color: "var(--void)" } : undefined}
     >
       {active && (
         <motion.span
           layoutId={layoutGroup}
           transition={SPRING_SNAP}
-          className="absolute inset-0 rounded-full"
-          style={{
-            background: a.color,
-            boxShadow: `0 6px 20px -8px ${a.color}`,
-          }}
+          className="absolute inset-0 rounded-full bg-volt shadow-sm"
         />
       )}
-      {Icon && <Icon className="relative z-10 h-3.5 w-3.5" strokeWidth={2.5} />}
+      {Icon && <Icon className="relative z-10 h-3.5 w-3.5" strokeWidth={1.9} />}
       <span className="relative z-10">{label}</span>
     </motion.button>
   );

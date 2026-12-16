@@ -126,8 +126,11 @@ export default function FriendsView({ meUid }: { meUid: string }) {
                     <span className="w-6 text-center text-sm font-bold tabular-nums" style={i < 3 ? { color: MEDAL[i] } : undefined}>{i < 3 ? <Trophy className="mx-auto h-4 w-4" /> : i + 1}</span>
                     <Avatar src={r.avatarUrl} name={r.name} size={40} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold">{r.isMe ? `${r.name} (you)` : r.name}</span>
-                      <span className="block truncate text-xs" style={{ color: rk.color }}>{rk.name} · Lv {r.level}{r.streakDays > 1 ? <> · <Flame className="inline h-3 w-3" />{r.streakDays}d</> : null}</span>
+                      <span className="block truncate text-sm font-bold capitalize">{r.isMe ? `${r.name} (you)` : r.name}</span>
+                      <span className="flex items-center gap-1.5 truncate text-xs text-ink-2">
+                        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: rk.color }} />
+                        {rk.name} · Lv {r.level}{r.streakDays > 1 ? <> · <Flame className="inline h-3 w-3" />{r.streakDays}d</> : null}
+                      </span>
                     </span>
                     <span className="text-right">
                       <span className="block text-sm font-bold tabular-nums">{r[by].toLocaleString()} <span className="text-[11px] font-medium text-ink-3">XP</span></span>

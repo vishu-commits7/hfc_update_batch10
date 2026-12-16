@@ -67,6 +67,7 @@ function stopMine() {
 export interface MyIdentity {
   uid: string | null;
   signedIn: boolean;
+  loading?: boolean;
   name: string;
   handle: string;
   avatar: string | null;
@@ -105,6 +106,7 @@ function useRealIdentity(): MyIdentity {
   return {
     uid: user?.uid ?? null,
     signedIn: !!user,
+    loading,
     name,
     handle: p?.handle || (user ? `${slugHandle(name)}_${user.uid.slice(0, 4).toLowerCase()}` : "athlete"),
     avatar: readLocalAvatar() || p?.avatarUrl || user?.photoURL || null,

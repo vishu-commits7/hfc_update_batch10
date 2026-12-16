@@ -27,6 +27,7 @@ import {
   Cloud,
   Settings as SettingsIcon,
   Bell,
+  Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -41,6 +42,7 @@ import { CURATED_WORKOUTS } from "../constants";
 import { tapFeedback } from "../core/haptics";
 import { MagneticButton } from "../shared/ui";
 import LofiMusicButton from "../shared/LofiMusicButton";
+import { syncNativeSystemBars } from "../core/nativeBridge";
 import { useTheme } from "../hooks/useTheme";
 import { useIsDesktop } from "../hooks/useMediaQuery";
 import { screenVariants, SPRING_SNAP, SPRING_WEIGHTED } from "../design/motion";
@@ -78,7 +80,7 @@ const FriendsAndChatHub = lazy(() => import("../features/social/FriendsAndChatHu
 const PublicProfileSheet = lazy(() => import("../features/social/PublicProfileSheet"));
 const AiGenerator = lazy(() => import("../features/workout/AiGenerator"));
 const SettingsPage = lazy(() => import("../features/account/SettingsPage"));
-const CommunityGallery = lazy(() => import("../features/social/CommunityGallery"));
+const CommunityHub = lazy(() => import("../features/social/CommunityHub"));
 const HistoryLogs = lazy(() => import("../features/progress/HistoryLogs"));
 const ExerciseLibrary = lazy(() => import("../features/exercises/ExerciseLibrary"));
 const ProgressTracker = lazy(() => import("../features/progress/ProgressTracker"));
@@ -117,6 +119,8 @@ import { OfflineBanner } from "../shared/ui/StateViews";
 import { ModerationGate } from "../features/safety/ContentPolicy";
 import { registerDeviceOnce } from "../features/arena/invite";
 import { DEMO } from "../core/demo";
+import { DEMO_EXERCISES } from "../features/exercises/ExerciseLibrary";
+import type { WorkoutCheckpoint } from "../features/workout/sessionCheckpoint";
 import { noteFirstOpen, takeReviewTurn, winMomentOf, type WinMoment } from "../features/progress/review";
 import ReviewPrompt from "../features/progress/ReviewPrompt";
 
@@ -214,7 +218,7 @@ export default function App() {
   });
 
   const isDesktop = useIsDesktop();
-  const [, , themeMode, setThemeMode] = useTheme();
+  const [theme, , themeMode, setThemeMode] = useTheme();
   const { user, loading: authLoading } = useAuthUser();
   const authGate = getAuthGate();
   // One identity for the whole app: photo (on-device copy first), name and handle.
@@ -239,6 +243,7 @@ export default function App() {
   const [previousView, setPreviousView] = useState<View>("dashboard");
   // Real navigation stack: back always returns to the screen you actually came from.
   const viewStackRef = useRef<View[]>([]);
+  const [hasBackStack, setHasBackStack] = useState(false);
   const currentViewRef = useRef<View>(currentView);
   currentViewRef.current = currentView;
   const goBack = useCallback((fallback: View = "dashboard") => {
@@ -248,6 +253,7 @@ export default function App() {
       const v = st.pop()!;
       if (v !== currentViewRef.current && v !== "active-workout" && v !== "auth") { target = v; break; }
     }
+    setHasBackStack(st.length > 0);
     setCurrentView(target ?? fallback);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
@@ -259,6 +265,9 @@ export default function App() {
     }
   }, []);
   const [selectedWorkout, setSelectedWorkout] = useState<Workout | null>(null);
+  const [resumeCheckpoint, setResumeCheckpoint] = useState<WorkoutCheckpoint | null>(null);
+  const [editingWorkout, setEditingWorkout] = useState<Workout | null>(null);
+  const [pendingExerciseId, setPendingExerciseId] = useState<string | null>(null);
   const [preselectedExerciseForLog, setPreselectedExerciseForLog] =
     useState<string | undefined>();
   // Pro is decided by the server (Google Play subscription). While BILLING_ENABLED is off on the server, everyone is Pro.
@@ -566,7 +575,17 @@ export default function App() {
   };
 
   const handleWorkoutGenerated = (newWorkout: Workout) => {
-    setSavedWorkouts((prev) => [newWorkout, ...prev]);
+    setSavedWorkouts((prev) => {
+      const idx = prev.findIndex((w) => w.id === newWorkout.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = newWorkout;
+        return next;
+      }
+      return [newWorkout, ...prev];
+    });
+    setEditingWorkout(null);
+    setResumeCheckpoint(null);
     if (currentViewRef.current !== "active-workout") viewStackRef.current = [...viewStackRef.current.slice(-15), currentViewRef.current];
     setSelectedWorkout(newWorkout);
     setCurrentView("active-workout");
@@ -677,11 +696,13 @@ export default function App() {
     [],
   );
 
-  const handleSelectWorkout = useCallback((workout: Workout) => {
+  const handleSelectWorkout = useCallback((workout: Workout, checkpoint?: WorkoutCheckpoint | null) => {
     // remember where the workout was started from so Back returns there
     if (currentViewRef.current !== "active-workout") viewStackRef.current = [...viewStackRef.current.slice(-15), currentViewRef.current];
+    setResumeCheckpoint(checkpoint ?? null);
     setSelectedWorkout(workout);
     setCurrentView("active-workout");
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
   const nav = useCallback((view: NavTarget) => {
@@ -689,8 +710,13 @@ export default function App() {
     setPreselectedExerciseForLog(undefined);
     setPreviousView((prev) => (currentView !== view ? currentView : prev));
     if (view !== currentView) {
-      if (["dashboard", "reels", "beast-duels", "exercise-library", "profile-hub"].includes(view)) viewStackRef.current = [];
-      else viewStackRef.current = [...viewStackRef.current.slice(-15), currentView];
+      if (["dashboard", "reels", "beast-duels", "community", "exercise-library", "profile-hub"].includes(view)) {
+        viewStackRef.current = [];
+        setHasBackStack(false);
+      } else {
+        viewStackRef.current = [...viewStackRef.current.slice(-15), currentView];
+        setHasBackStack(true);
+      }
     }
     setCurrentView(view);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
@@ -732,7 +758,7 @@ export default function App() {
       () => import("../features/account/AthleteProfileHub"),
       () => import("../features/workout/AiGenerator"),
       () => import("../features/progress/LevelUpOverlay"),
-      () => import("../features/social/CommunityGallery"),
+      () => import("../features/social/CommunityHub"),
       () => import("../features/workout/WorkoutBuilder"),
     ];
     let stop = false;
@@ -836,6 +862,16 @@ export default function App() {
         },
       },
       {
+        id: "nav-tribe",
+        label: "Tribe & Squads",
+        hint: "Squad chats, rules & accountability pacts",
+        icon: Users,
+        group: "Navigate",
+        tone: "cyan",
+        keywords: "tribe community squad chat groups messages rules",
+        run: () => nav("community"),
+      },
+      {
         id: "nav-progress",
         label: "Progress Tracker & Max PRs",
         hint: "Track bodyweight & PR charts",
@@ -885,6 +921,32 @@ export default function App() {
         keywords: "google gmail signin login auth account cloud sync backup restore",
         run: () => nav("cloud-sync"),
       },
+      ...[
+        ...savedWorkouts.filter((w) => !CURATED_WORKOUTS.some((c) => c.id === w.id)),
+        ...CURATED_WORKOUTS,
+      ].map((w) => ({
+        id: `workout-${w.id}`,
+        label: w.workoutTitle,
+        hint: `${w.totalDurationMinutes}m · ${w.targetArea || "Workout"}`,
+        icon: Dumbbell,
+        group: "Workouts",
+        tone: "emerald" as const,
+        keywords: `workout session ${w.targetArea ?? ""}`,
+        run: () => handleSelectWorkout(w),
+      })),
+      ...DEMO_EXERCISES.map((ex) => ({
+        id: `exercise-${ex.id}`,
+        label: ex.name,
+        hint: `${ex.compartment} · ${ex.focus}`,
+        icon: Compass,
+        group: "Exercises",
+        tone: "cyan" as const,
+        keywords: `exercise movement ${ex.name} ${ex.focus} ${ex.compartment} ${ex.equipment}`,
+        run: () => {
+          setPendingExerciseId(ex.id);
+          nav("exercise-library");
+        },
+      })),
     ];
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -892,11 +954,21 @@ export default function App() {
 
   const inSession = currentView === "active-workout";
   useEffect(() => { if (inSession) trackOnce(EV.firstWorkoutStarted); }, [inSession]);
+  useEffect(() => {
+    const wantWhiteIcons =
+      currentView === "reels" ||
+      theme === "obsidian" ||
+      Boolean(personalizeMode) ||
+      storyReelOpen ||
+      scannerOpen ||
+      flexStudioOpen;
+    syncNativeSystemBars(wantWhiteIcons);
+  }, [currentView, theme, personalizeMode, storyReelOpen, scannerOpen, flexStudioOpen]);
 
   /* ------------------------------ render ------------------------------ */
   return (
     <div
-      className="min-h-[100dvh] antialiased selection:bg-emerald-400 selection:text-slate-950 relative"
+      className="min-h-[100dvh] antialiased selection:bg-volt selection:text-void relative"
       style={{ background: "var(--void)", color: "var(--ink)" }}
     >
       {/* Subtle ambient lighting for native OLED depth */}
@@ -926,34 +998,33 @@ export default function App() {
                   onClick={() => nav("dashboard")}
                 >
                   <motion.div
-                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-white/10 shadow-sm"
-                    whileHover={{ scale: 1.06 }}
+                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-line"
+                    whileHover={{ scale: 1.04 }}
                     transition={SPRING_SNAP}
                   >
                     <img src="/app-logo.jpg" alt="APEX PULSE" className="h-full w-full object-cover" />
                   </motion.div>
                   <span className="min-w-0">
-                    <span className="font-display block truncate text-base font-black tracking-tight text-white flex items-center gap-1.5">
-                      APEX <span className="bg-gradient-to-r from-cyan-400 to-emerald-400 bg-clip-text text-transparent">PULSE</span>
+                    <span className="font-display flex items-center gap-1.5 truncate text-base font-bold tracking-tight text-ink">
+                      APEX <span className="text-volt">PULSE</span>
                     </span>
-                    <span className="block truncate text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="block truncate text-[11px] font-semibold uppercase tracking-wider text-ink-3">
                       COACH READY
                     </span>
                   </span>
                 </div>
 
                 {/* Daily Coach Focus */}
-                <div className="mt-5 mx-1 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 shadow-sm">
+                <div className="mx-1 mt-5 rounded-2xl border border-line bg-graphite p-3">
                   <div className="flex items-center gap-1.5">
                     <span className="relative flex h-1.5 w-1.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald" />
                     </span>
-                    <span className="text-[11px] font-black uppercase tracking-[0.16em] text-emerald-400 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald">
                       TODAY'S INTENTION
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] font-medium text-slate-300 leading-snug">
+                  <p className="mt-1 text-[11px] font-medium leading-snug text-ink-2">
                     Build relentless momentum. Finish every set with control.
                   </p>
                 </div>
@@ -967,6 +1038,12 @@ export default function App() {
                       onClick={() => nav(item.view)}
                     />
                   ))}
+                  <RailItem
+                    icon={Users}
+                    label="Tribe & Squads"
+                    active={currentView === "community"}
+                    onClick={() => nav("community")}
+                  />
                 </nav>
               </div>
 
@@ -975,16 +1052,16 @@ export default function App() {
                 <motion.button
                   type="button"
                   onClick={() => nav("ai-generator")}
-                  className="flex w-full items-center gap-2.5 rounded-2xl p-3 text-left transition-all border border-emerald-400/40 bg-gradient-to-r from-emerald-400/15 to-teal-400/10 text-emerald-300 shadow-[0_0_18px_rgba(0,229,160,0.12)] hover:border-emerald-400/70"
-                  whileHover={{ scale: 1.02, y: -1 }}
+                  className="flex min-h-[48px] w-full items-center gap-2.5 rounded-2xl border border-line bg-graphite p-3 text-left transition-colors hover:border-volt/50 active:scale-[0.98]"
+                  whileHover={{ scale: 1.01 }}
                   transition={SPRING_SNAP}
                 >
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-slate-950 font-black shadow-[0_0_10px_#00e5a0]">
-                    <Zap className="h-4 w-4" strokeWidth={2.8} />
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-volt text-void">
+                    <Zap className="h-4 w-4" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-black text-white">Build Today's Session</span>
-                    <span className="block truncate text-[11px] text-emerald-400/80 font-medium">Adaptive Coach AI</span>
+                    <span className="block truncate text-xs font-bold text-ink">Build Today's Session</span>
+                    <span className="block truncate text-[11px] font-medium text-ink-3">Adaptive Coach AI</span>
                   </div>
                 </motion.button>
 
@@ -992,11 +1069,11 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-left text-xs text-slate-400 transition-colors hover:text-white hover:bg-white/[0.06]"
+                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-line bg-graphite px-3 py-2 text-left text-xs text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
                 >
-                  <Search className="h-3.5 w-3.5 shrink-0" />
+                  <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                   <span className="flex-1 truncate">Command Center…</span>
-                  <kbd className="shrink-0 rounded-md border border-white/15 bg-white/5 px-1.5 py-0.5 text-[11px] font-mono font-bold text-slate-300">
+                  <kbd className="font-numeric shrink-0 rounded-md border border-line bg-carbon px-1.5 py-0.5 text-[11px] font-semibold text-ink-3">
                     ⌘K
                   </kbd>
                 </button>
@@ -1010,10 +1087,10 @@ export default function App() {
                     variant="ghost"
                     tone="neutral"
                     block
-                    className="border border-white/10 text-xs rounded-xl"
+                    className="rounded-xl border border-line text-xs"
                     onClick={() => setAnalyticsOpen(true)}
                   >
-                    <Trophy className="h-3.5 w-3.5 text-amber-400" />
+                    <Trophy className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
                     Athlete Trophy Room
                   </MagneticButton>
                 </div>
@@ -1033,75 +1110,51 @@ export default function App() {
               .join(" ")}
             style={{ background: inSession ? undefined : "var(--obsidian)" }}
           >
-            {/* Top Command Header — phone only */}
-            {!inSession && !isDesktop && (
+            {/* Top Command Header — phone only (hidden in full-bleed reels, settings child stack & active workout) */}
+            {!inSession && !isDesktop && currentView !== "reels" && currentView !== "settings" && (
               <header
-                className="sticky top-0 z-40 border-b border-zinc-800/80 bg-[#0A0A0C]/95 px-4 py-2.5 backdrop-blur-md"
+                className="sticky top-0 z-40 border-b border-line bg-void px-4 py-2"
                 style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
               >
-                <div className="flex items-center justify-between gap-3 min-h-[48px]">
+                <div className="flex items-center justify-between gap-2 min-h-[44px]">
                   <div
                     className="flex shrink-0 min-w-0 items-center gap-2.5 cursor-pointer select-none"
                     onClick={() => nav("dashboard")}
                   >
                     <motion.div
-                      className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-zinc-800 shadow-sm"
+                      className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-line shadow-sm"
                       transition={SPRING_SNAP}
                     >
                       <img src="/app-logo.jpg" alt="APEX PULSE" className="h-full w-full object-cover" />
                     </motion.div>
                     <div className="shrink-0">
-                      <p className="whitespace-nowrap text-sm font-black tracking-tight text-white flex items-center gap-1 font-display">
-                        APEX <span className="text-[#E1FF00]">PULSE</span>
+                      <p className="whitespace-nowrap text-base font-bold tracking-tight text-ink flex items-center gap-1 font-display">
+                        APEX <span className="text-volt">PULSE</span>
                       </p>
-                      <div className="flex items-center gap-1.5">
-                        <span className="relative flex h-1.5 w-1.5">
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E1FF00] opacity-75" />
-                          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#E1FF00]" />
-                        </span>
-                        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-400">
-                          COACH READY
-                        </span>
-                      </div>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1">
                     <LofiMusicButton size="sm" />
                     <motion.button
                       type="button"
                       transition={SPRING_SNAP}
                       aria-label="Search workouts, exercises and coaches"
-                      className="flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-zinc-300 hover:text-white hover:bg-zinc-800/50 transition-colors cursor-pointer"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-ink-2 hover:text-ink hover:bg-graphite transition-colors cursor-pointer active:scale-[0.98]"
                       onClick={() => setPaletteOpen(true)}
                     >
-                      <Search className="h-5 w-5" />
+                      <Search className="h-[19px] w-[19px]" strokeWidth={1.5} />
                     </motion.button>
                     <motion.button
                       type="button"
                       transition={SPRING_SNAP}
                       aria-label="Follow requests and messages"
-                      className="relative flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-zinc-300 hover:text-white hover:bg-zinc-800/50 transition-colors cursor-pointer"
+                      className="relative flex h-11 w-11 items-center justify-center rounded-xl text-ink-2 hover:text-ink hover:bg-graphite transition-colors cursor-pointer active:scale-[0.98]"
                       onClick={() => setInboxOpen(true)}
                     >
-                      <Bell className="h-5 w-5" />
+                      <Bell className="h-[19px] w-[19px]" strokeWidth={1.5} />
                       {pendingFollowRequests > 0 && (
-                        <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white">{pendingFollowRequests}</span>
-                      )}
-                    </motion.button>
-                    <motion.button
-                      type="button"
-                      onClick={() => nav("profile-hub")}
-                      className="relative flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full text-zinc-200 cursor-pointer"
-                      transition={SPRING_SNAP}
-                      title={user?.displayName || user?.email || "Athlete Profile"}
-                    >
-                      {me.avatar ? (
-                        <img src={me.avatar} alt="" className="h-8 w-8 rounded-full object-cover border border-line" />
-                      ) : (
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 border border-zinc-700 text-xs font-bold text-white uppercase">
-                          {(user?.displayName || user?.email || "A")[0]}
-                        </div>
+                        <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{pendingFollowRequests}</span>
                       )}
                     </motion.button>
                   </div>
@@ -1133,9 +1186,9 @@ export default function App() {
             )}
 
             <main
-              className={inSession ? "" : "px-4 pt-4 sm:px-5 lg:px-4 lg:pt-5"}
+              className={inSession || currentView === "reels" ? "" : "px-4 pt-4 sm:px-5 lg:px-4 lg:pt-5"}
               style={
-                inSession
+                inSession || currentView === "reels"
                   ? undefined
                   : {
                       // bottom nav bar (64px) + gesture nav bar clearance + extra breathing room
@@ -1167,8 +1220,15 @@ export default function App() {
                       savedWorkouts={savedWorkouts}
                       logs={logs}
                       onSelectWorkout={handleSelectWorkout}
+                      onEditWorkout={(workout) => {
+                        setEditingWorkout(workout);
+                        nav("workout-builder");
+                      }}
                       onDeleteWorkout={handleDeleteWorkout}
-                      onNavigate={(v) => nav(v)}
+                      onNavigate={(v) => {
+                        if (v === "workout-builder") setEditingWorkout(null);
+                        nav(v);
+                      }}
                       onResetAllData={handleResetAllData}
                       isPremium={isPremium}
                       onTogglePremium={handleSubscriptionToggle}
@@ -1176,6 +1236,7 @@ export default function App() {
                       onEditProfile={() => setPersonalizeMode("edit")}
                       onOpenAnalytics={() => setAnalyticsOpen(true)}
                       onOpenSettings={() => nav("profile-hub")}
+                      onOpenAuth={() => nav("auth")}
                       onOpenStoryReel={(idx) => {
                         setStoryReelIndex(idx);
                         setStoryReelOpen(true);
@@ -1228,6 +1289,8 @@ export default function App() {
 
                   {currentView === "exercise-library" && (
                     <ExerciseLibrary
+                      initialExerciseId={pendingExerciseId}
+                      onConsumeInitialExercise={() => setPendingExerciseId(null)}
                       onNavigateToLog={(exName) => {
                         nav("progress-tracker"); // goes through nav so Back returns to the library
                         setPreselectedExerciseForLog(exName);
@@ -1272,7 +1335,12 @@ export default function App() {
                   {currentView === "settings" && (
                     <SettingsPage
                       onBack={() => goBack("profile-hub")}
-                      onOpenCommunity={() => nav("community")}
+                      onOpenCommunity={() => {
+                        viewStackRef.current = [...viewStackRef.current.slice(-15), "settings"];
+                        setHasBackStack(true);
+                        setCurrentView("community");
+                        window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+                      }}
                       onOpenAuth={() => nav("auth")}
                       themeMode={themeMode}
                       onSetThemeMode={setThemeMode}
@@ -1282,12 +1350,16 @@ export default function App() {
                   )}
 
                   {currentView === "community" && (
-                    <CommunityGallery onBack={() => goBack("dashboard")} />
+                    <CommunityHub
+                      onBack={hasBackStack ? () => goBack("dashboard") : undefined}
+                      onOpenArena={() => nav("beast-duels")}
+                      onSignIn={() => nav("auth")}
+                    />
                   )}
 
                   {currentView === "beast-duels" && (
                     <BeastDuelArena
-                      onBack={() => goBack("dashboard")}
+                      onBack={hasBackStack ? () => goBack("dashboard") : undefined}
                       onLogWorkout={handleLogWorkout}
                       initialRoomCode={arenaRoomCode}
                       onSignIn={() => nav("auth")}
@@ -1313,8 +1385,14 @@ export default function App() {
                   {currentView === "workout-builder" && (
                     <Suspense fallback={<ScreenSkeleton />}>
                       <WorkoutBuilder
-                        onBack={() => goBack("dashboard")}
+                        key={editingWorkout?.id ?? "new"}
+                        initialWorkout={editingWorkout}
+                        onBack={() => {
+                          setEditingWorkout(null);
+                          goBack("dashboard");
+                        }}
                         onSave={(workout) => {
+                          setEditingWorkout(null);
                           handleWorkoutGenerated(workout);
                         }}
                       />
@@ -1331,7 +1409,9 @@ export default function App() {
                   {inSession && selectedWorkout && (
                     <ActiveWorkout
                       workout={selectedWorkout}
+                      initialCheckpoint={resumeCheckpoint}
                       onBack={() => {
+                        setResumeCheckpoint(null);
                         setSelectedWorkout(null);
                         goBack("dashboard");
                       }}
@@ -1348,10 +1428,15 @@ export default function App() {
         </div>
 
         {/* ----------------- HUB COMMAND CENTER (Mobile Dock) ---------------- */}
-        {!inSession && !isDesktop && (
+        {!inSession &&
+          !isDesktop &&
+          !paletteOpen &&
+          !["settings", "ai-generator", "workout-builder", "programs", "cloud-sync", "auth"].includes(currentView) && (
           <HubCommandCenter
             currentView={currentView}
             onNavigate={(v) => nav(v)}
+            avatarUrl={me.avatar}
+            userName={user?.displayName || user?.email || me.name}
           />
         )}
       </LayoutGroup>
@@ -1423,35 +1508,29 @@ export default function App() {
               initial={{ scale: 0.94, y: 12 }}
               animate={{ scale: 1, y: 0 }}
               transition={SPRING_WEIGHTED}
-              className="w-full max-w-sm rounded-[30px] border border-emerald-400/30 bg-[#0c1018]/95 p-7 text-center shadow-[0_25px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(0,229,160,0.15)] backdrop-blur-2xl"
+              className="w-full max-w-sm rounded-[28px] border border-line bg-carbon p-7 text-center shadow-2xl"
             >
-              <motion.span
-                className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-emerald-400/40 bg-emerald-400/10 text-emerald-400 shadow-[0_0_20px_rgba(0,229,160,0.25)]"
-                animate={{ scale: [1, 1.08, 1] }}
-                transition={{ duration: 2, repeat: Infinity }}
-              >
-                <Sparkles className="h-6 w-6" />
-              </motion.span>
-              <span className="mt-4 inline-block text-[11px] font-black uppercase tracking-[0.16em] text-emerald-400">
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-volt/30 bg-volt/10 text-volt">
+                <Sparkles className="h-6 w-6" strokeWidth={1.5} />
+              </span>
+              <span className="mt-4 inline-block text-[11px] font-semibold uppercase tracking-[0.16em] text-volt">
                 PRO COACHING SUITE
               </span>
-              <h3 className="font-display mt-1 text-2xl font-black text-white">
+              <h3 className="font-display mt-1 text-2xl font-bold tracking-tight text-ink">
                 Unlock Your Elite AI Coach
               </h3>
-              <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+              <p className="mt-2.5 text-xs leading-relaxed text-ink-2">
                 Get bespoke sessions tailored in real-time to your fatigue, equipment, and personal records. Train smarter, break plateaus.
               </p>
-              <MagneticButton
-                size="lg"
-                tone="emerald"
-                block
-                className="mt-6 font-black uppercase tracking-wider text-xs shadow-[0_0_20px_rgba(0,229,160,0.35)]"
+              <button
+                type="button"
+                className="mt-6 flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-volt text-xs font-bold uppercase tracking-wider text-void transition hover:brightness-110 active:scale-[0.98]"
                 onClick={() => {
                   openPaywall();
                 }}
               >
                 Unlock Full Coach Access
-              </MagneticButton>
+              </button>
             </motion.div>
           </motion.div>
         )}
@@ -1508,7 +1587,7 @@ export default function App() {
       {/* Sign-in gate. "login-first": an account is required after the intro slides. "after-first-workout": it appears
           once the first workout is logged (see lib/flags.ts for how to switch). Never during a workout. */}
       {!DEMO && !showOnboarding && !authLoading && !user && !inSession && (authGate === "login-first" || logs.length > 0) && (
-        <div className="fixed inset-0 z-[200] overflow-y-auto bg-slate-950 pt-[env(safe-area-inset-top)]">
+        <div className="fixed inset-0 z-[200] overflow-y-auto bg-void pt-[env(safe-area-inset-top)]">
           <Suspense fallback={null}>
             <AuthScreen required onBack={() => {}} onAuthed={() => {}} />
           </Suspense>
@@ -1579,32 +1658,31 @@ function RailItem({
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       transition={SPRING_SNAP}
-      className={`relative flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors ${
-        active ? "text-emerald-300 font-extrabold" : "text-slate-400 hover:text-slate-200"
+      className={`relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors active:scale-[0.98] ${
+        active ? "font-semibold text-volt" : "text-ink-2 hover:text-ink"
       }`}
     >
       {active && (
         <motion.span
           layoutId="rail-pill"
           transition={SPRING_SNAP}
-          className="absolute inset-0 rounded-2xl border border-emerald-400/30 bg-emerald-400/[0.12] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]"
+          className="absolute inset-0 rounded-2xl border border-volt/25 bg-volt/10"
         />
       )}
-      {/* Active glowing indicator on left edge */}
       {active && (
         <motion.span
           layoutId="rail-bar"
           transition={SPRING_SNAP}
-          className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-emerald-400 shadow-[0_0_10px_#00e5a0]"
+          className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-volt"
         />
       )}
       <Icon
         className={`relative z-10 h-4 w-4 shrink-0 transition-colors ${
-          active ? "text-emerald-400 drop-shadow-[0_0_8px_rgba(0,229,160,0.5)]" : "text-slate-400"
+          active ? "text-volt" : "text-ink-3"
         }`}
-        strokeWidth={active ? 2.6 : 2}
+        strokeWidth={1.5}
       />
-      <span className="relative z-10 truncate text-[13px] font-bold">
+      <span className="relative z-10 truncate text-[13px] font-semibold">
         {label}
       </span>
     </motion.button>

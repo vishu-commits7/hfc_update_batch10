@@ -1,9 +1,25 @@
 import { paywallUnlocked } from "../billing/billing";
-import OneTimeHint from "../../shared/OneTimeHint";
 import { useT, type TKey } from "../../i18n";
 import { useEffect, useMemo, useState } from "react";
-import { Flame, Snowflake, Play, Swords, Target, CheckCircle2, Bell, Minus, Plus, ChevronDown, LogIn, Trophy } from "lucide-react";
-import type { WorkoutLog } from "../../types";
+import {
+  Flame,
+  Snowflake,
+  Play,
+  Swords,
+  Target,
+  CheckCircle2,
+  Bell,
+  Minus,
+  Plus,
+  ChevronDown,
+  ChevronRight,
+  LogIn,
+  Trophy,
+  Zap,
+  Footprints,
+  Lock,
+} from "lucide-react";
+import type { WorkoutLog, UserProfile, Workout } from "../../types";
 import { useMyIdentity } from "../social/useSocial";
 import { useProgress, useQuests, streakStatus, localWeekId, LEAGUE_NAMES, LEAGUE_COLORS, type Quest } from "../progress/progress";
 import { loadNotificationPrefs, saveNotificationPrefs, requestNotificationPermission, applyStreakWarning } from "../../core/notifications";
@@ -11,11 +27,8 @@ import { tapFeedback } from "../../core/haptics";
 import { callFn } from "../../core/functions";
 import { useNextPlan, buildWorkoutFromPlan, buildEasyWorkout } from "./plan";
 import { useHealth } from "../progress/health";
-import { Footprints, Lock, ClipboardList } from "lucide-react";
-import { goToScreen } from "../../core/navEvents";
 import { useCurrentProgram, prefetchProgramClips } from "../workout/programs";
-import { programById, sessionsPerWeek } from "../../data/programs";
-import type { UserProfile, Workout } from "../../types";
+import { Drawer } from "../../shared/ui";
 
 const GOAL_KEY = "ap_daily_goal_min";
 const REMINDER_ASKED = "ap_evening_reminder_asked";
@@ -65,7 +78,6 @@ export default function TodayCard({
   const me = useMyIdentity();
   const t = useT();
   const areaLabel = (a: string | null) => (a && ["Full Body", "Upper Body", "Lower Body", "Core / Abs", "Cardio Blitz"].includes(a) ? t(`area.${a}` as TKey) : a ?? "");
-  const levelLabel = (l: string) => t(`level.${l.toLowerCase()}.label` as TKey);
   const prog = useProgress(me.uid);
   const quests = useQuests(me.uid);
   const program = useCurrentProgram(me.uid ?? null);
@@ -73,6 +85,7 @@ export default function TodayCard({
   const activeDone = program.status === "ready" && program.current ? program.current.done : 0;
   useEffect(() => { if (activeId) void prefetchProgramClips(activeId, activeDone); }, [activeId, activeDone]);
   const [goal, setGoal] = useState(readGoal);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [questTry, setQuestTry] = useState(0);
   const [questsSlow, setQuestsSlow] = useState(false);
@@ -86,7 +99,7 @@ export default function TodayCard({
     return () => window.clearTimeout(t);
   }, [me.uid, quests, questTry]);
 
-  const { plan, locked, genericReason } = useNextPlan(me.uid, profile, logs, goal);
+  const { plan, locked } = useNextPlan(me.uid, profile, logs, goal);
   const health = useHealth();
   const todayMinutes = useMemo(() => logs.filter(l => sameDay(l.completedAt)).reduce((a, l) => a + (l.durationMinutes || 0), 0), [logs]);
   const trainedToday = todayMinutes > 0;
@@ -166,166 +179,251 @@ export default function TodayCard({
     action = { label: t("today.done"), sub: t("today.doneSub"), run: onOpenArena, icon: <Trophy className="h-5 w-5" /> };
   }
 
-  const stateText = { safe: t("today.state.safe"), "at-risk": t("today.state.atRisk"), frozen: t("today.state.frozen"), lost: t("today.state.lost"), none: t("today.state.none") }[streak.state];
   const lr = prog.lastLeagueResult;
+  const completedDailyQuests = quests ? quests.daily.filter(q => q.done).length : 0;
 
   return (
-    <section className="rounded-3xl border border-line bg-carbon p-4" aria-label={t("today.title")}>
-      <div className="flex items-center justify-between">
-        <h2 className="text-[11px] font-bold uppercase tracking-widest text-ink-3">{t("today.title")}</h2>
-        {me.uid && (
-          <span className="flex items-center gap-2 text-xs font-bold">
-            <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${streak.days ? "bg-orange-500/15 text-orange-400" : "bg-graphite text-ink-3"}`}>
-              <Flame className="h-3.5 w-3.5" /> {streak.days}
-            </span>
-            <span className="flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-1 text-sky-300" title={t("today.streakFreezeTip")}>
-              <Snowflake className="h-3.5 w-3.5" /> {prog.freezes}
-            </span>
-          </span>
+    <>
+      <section className="rounded-[24px] border border-line bg-carbon p-5" aria-label={t("today.title")}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-ink-3">{t("today.title")}</h2>
+            {me.uid && (
+              <span className="font-numeric inline-flex items-center gap-1.5 rounded-full bg-graphite px-2.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
+                <Flame className="h-3 w-3 text-volt" strokeWidth={1.5} /> {streak.days}
+                <span className="text-line-strong">·</span>
+                <Snowflake className="h-3 w-3 text-volt" strokeWidth={1.5} /> {prog.freezes}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-volt transition hover:bg-volt/10 active:scale-[0.98]"
+          >
+            <span>Details</span>
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        </div>
+
+        {welcomeBack && (
+          <div role="note" className="mt-3 rounded-2xl border border-volt/25 bg-volt/10 px-4 py-2.5">
+            <p className="text-xs font-semibold text-ink">{t("today.wb.title")}</p>
+          </div>
         )}
-      </div>
-      {me.uid && <p className="mt-0.5 text-[11px] text-ink-3">{stateText}</p>}
 
-      {welcomeBack && (
-        <div role="note" className="mt-3 rounded-2xl border border-volt/30 bg-volt/10 px-3 py-2.5">
-          <p className="text-sm font-bold text-ink">{t("today.wb.title")}</p>
-          <p className="mt-0.5 text-xs leading-snug text-ink-2">{t("today.wb.body")}</p>
-        </div>
-      )}
-      <button
-        onClick={() => { void tapFeedback(); action.run(); }}
-        className="mt-3 flex min-h-[60px] w-full items-center gap-3 rounded-2xl bg-volt px-4 text-left text-void active:scale-[0.98]"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-void/15">{action.icon}</span>
-        <span className="min-w-0 flex-1"><span className="block text-sm font-black">{action.label}</span><span className="block text-xs font-semibold opacity-70">{action.sub}</span></span>
-      </button>
-
-      {welcomeBack && (
-        <button onClick={() => { void tapFeedback(); setWbClosed(lastDay); }} className="mt-1 flex min-h-[48px] w-full items-center justify-center text-xs font-bold text-ink-3 active:opacity-70">{t("today.wb.notNow")}</button>
-      )}
-
-      {locked && !paywallUnlocked(prog.totalWorkouts) && genericReason && (
-        <p className="mt-2 rounded-xl bg-graphite px-3 py-2 text-[11px] text-ink">{genericReason}</p>
-      )}
-      {locked && paywallUnlocked(prog.totalWorkouts) && (
-        <button onClick={() => window.dispatchEvent(new Event("apex-open-paywall"))} className="mt-2 flex w-full items-center gap-2 rounded-xl bg-graphite px-3 py-2 text-left text-[11px] text-ink-2 active:scale-[0.99]">
-          <Lock className="h-3.5 w-3.5 shrink-0 text-volt" /><span>{genericReason && <span className="block text-ink">{genericReason}</span>}<b className="text-ink">Pro</b> {t("today.proUpsell")}</span>
-        </button>
-      )}
-      {plan && <OneTimeHint id="adaptive" className="mt-2">{t("today.adaptiveHint")}</OneTimeHint>}
-      {plan && (
-        <p className="mt-2 rounded-xl bg-graphite px-3 py-2 text-[11px] leading-snug text-ink-2">
-          <b className="text-ink">{plan.kind === "rest" ? t("today.recoveryDay") : t("today.nextArea", { area: areaLabel(plan.area), level: levelLabel(plan.level) })}</b>{plan.reason}
-          {plan.kind === "rest" && <button onClick={() => { void tapFeedback(); onStartPlan(buildWorkoutFromPlan({ ...plan, area: "Core / Abs" }, profile)); }} className="ml-1 font-bold text-volt">{t("today.lightAnyway")}</button>}
-        </p>
-      )}
-      {plan?.upcoming && plan.upcoming.length > 0 && (
-        <ul className="mt-1.5 grid grid-cols-3 gap-1.5" aria-label={t("today.next3")}>
-          {plan.upcoming.map(u => (
-            <li key={u.label} className="rounded-xl border border-line px-2 py-1.5 text-center">
-              <span className="block text-[10px] font-semibold text-ink-3">{u.label}</span>
-              <span className="block truncate text-[11px] font-bold text-ink">{u.kind === "rest" ? t("today.rest") : areaLabel(u.area)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {health.state === "ready" && health.today && (
-        <div className="mt-2 flex items-center justify-between rounded-xl bg-graphite px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5 font-bold"><Footprints className="h-4 w-4 text-volt" />{health.today.steps.toLocaleString()} steps</span>
-          <span className="text-ink-2">{health.today.kcal} active kcal</span>
-        </div>
-      )}
-      {(health.state === "off" || health.state === "needs-install") && (
-        <button onClick={() => void health.connect()} disabled={health.busy || health.state === "needs-install"} className="mt-2 flex w-full items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-left text-[11px] text-ink-2 active:scale-[0.99] disabled:opacity-60">
-          <Footprints className="h-4 w-4 shrink-0 text-volt" />
-          <span className="flex-1">{health.state === "needs-install" ? t("today.installHC") : <><b className="text-ink">{t("today.connectHC1")}</b>{t("today.connectHC2")}</>}</span>
-        </button>
-      )}
-      {health.error && <p className="mt-1 text-center text-[11px] text-rose-300">{health.error}</p>}
-
-      {/* daily goal */}
-      <div className="mt-4 rounded-2xl border border-line bg-graphite p-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold">{t("today.dailyGoal")}</span>
-          <span className="flex items-center gap-2 text-xs font-semibold text-ink-2">
-            <button aria-label={t("today.lowerGoal")} onClick={() => setGoalSafe(goal - 5)} className="flex h-6 w-6 items-center justify-center rounded-full bg-carbon active:scale-90"><Minus className="h-3 w-3" /></button>
-            {todayMinutes}/{goal} min
-            <button aria-label={t("today.raiseGoal")} onClick={() => setGoalSafe(goal + 5)} className="flex h-6 w-6 items-center justify-center rounded-full bg-carbon active:scale-90"><Plus className="h-3 w-3" /></button>
-          </span>
-        </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-carbon"><div className={`h-full rounded-full transition-all duration-700 ${goalPct >= 100 ? "bg-emerald-400" : "bg-volt"}`} style={{ width: `${goalPct}%` }} /></div>
-      </div>
-
-      {/* weekly goal */}
-      {me.uid && (
-        <button onClick={() => { void tapFeedback(); void nextWeekGoal(); }} disabled={goalBusy} aria-label={t("today.weekAria", { done: weekDone, goal: weekGoal })}
-          className="mt-2 flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-line bg-graphite px-3 py-2 text-left active:scale-[0.99] disabled:opacity-60">
+        <button
+          onClick={() => { void tapFeedback(); action.run(); }}
+          className="mt-3.5 flex min-h-[58px] w-full items-center gap-3.5 rounded-2xl bg-volt px-4 py-3 text-left text-void transition-transform duration-200 active:scale-[0.98]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-void/15">{action.icon}</span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-bold">{t("today.weekLine", { done: weekDone, goal: weekGoal })}</span>
-            <span className={`block text-[11px] ${goalErr ? "text-rose-300" : "text-ink-3"}`}>{goalErr ? t("today.weekErr") : weekDone >= weekGoal ? t("today.weekReached") : t("today.weekTap")}</span>
-          </span>
-          <span className="flex shrink-0 gap-1.5" aria-hidden>
-            {Array.from({ length: weekGoal }, (_, i) => <span key={i} className={`h-3 w-3 rounded-full ${i < weekDone ? "bg-emerald-400" : "border border-line"}`} />)}
-          </span>
-        </button>
-      )}
-
-      {/* quests */}
-      {!me.uid ? (
-        <button onClick={onSignIn} className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-dashed border-line px-3 py-3 text-left active:scale-[0.99]">
-          <LogIn className="h-4 w-4 text-volt" /><span className="text-xs text-ink-2"><b className="text-ink">{t("today.signInCta1")}</b>{t("today.signInCta2")}</span>
-        </button>
-      ) : quests ? (
-        <div className="mt-4">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-ink-3">{t("today.dailyQuests")}</p>
-          <ul className="space-y-3">{quests.daily.map(q => <QuestRow key={q.id} q={q} />)}</ul>
-          <button onClick={() => setWeeklyOpen(o => !o)} className="mt-3 flex w-full items-center justify-between text-[11px] font-bold uppercase tracking-widest text-ink-3">
-            {t("today.thisWeek")} <ChevronDown className={`h-4 w-4 transition ${weeklyOpen ? "rotate-180" : ""}`} />
-          </button>
-          {weeklyOpen && <ul className="mt-2 space-y-3">{quests.weekly.map(q => <QuestRow key={q.id} q={q} />)}</ul>}
-        </div>
-      ) : questsSlow ? (
-        <button onClick={() => { void callFn("getQuests").catch(() => {}); setQuestTry(n => n + 1); }} className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-xl border border-line px-3 text-xs font-bold text-ink-2 active:scale-[0.99]">
-          {t("today.questsFail")}
-        </button>
-      ) : (
-        <div className="mt-4 space-y-3" aria-hidden>{[0, 1, 2].map(i => <div key={i} className="h-8 animate-pulse rounded-xl bg-graphite" />)}</div>
-      )}
-
-      {me.uid && lr && (
-        <p className="mt-3 rounded-xl bg-graphite px-3 py-2 text-center text-[11px] font-semibold text-ink-2">
-          {t("today.lastWeek")}<b style={{ color: LEAGUE_COLORS[lr.tier] }}>{LEAGUE_NAMES[lr.tier]}</b>{t("today.leagueRank", { rank: lr.rank, size: lr.size })}
-          {lr.outcome === "promoted" ? t("today.promoted", { tier: LEAGUE_NAMES[lr.newTier] }) : lr.outcome === "demoted" ? t("today.demoted", { tier: LEAGUE_NAMES[lr.newTier] }) : t("today.stayed")}
-        </p>
-      )}
-
-      {(() => {
-        const c = program.status === "ready" ? program.current : null;
-        const p = c && !c.completedAt ? programById(c.programId) : null;
-        let weekLine = "";
-        if (p && c) {
-          let left = c.done, w = 0;
-          const per = sessionsPerWeek(p);
-          while (w < per.length - 1 && left >= per[w]) { left -= per[w]; w++; }
-          weekLine = t("today.programWeek", { w: w + 1, n: per.length });
-        }
-        return (
-          <button onClick={() => goToScreen("programs")} className="mt-3 flex min-h-[48px] w-full items-center gap-3 rounded-2xl border border-line px-3 py-3 text-left active:scale-[0.99]">
-            <ClipboardList className="h-4 w-4 text-volt" aria-hidden />
-            <span className="min-w-0 flex-1 text-xs text-ink-2">
-              {p ? <><b className="text-ink">{p.title}</b> · {weekLine}</> : <><b className="text-ink">{t("today.programsLine")}</b>{t("today.programsBody")}</>}
+            <span className="block truncate text-sm font-bold">{action.label}</span>
+            <span className="block truncate text-xs font-medium opacity-80">
+              {plan && plan.kind === "workout" ? `${areaLabel(plan.area)} · ${plan.minutes} min` : action.sub}
             </span>
-            <span className="text-xs font-bold text-volt">{p ? t("today.continue") : t("today.browse")}</span>
-          </button>
-        );
-      })()}
-
-      {askReminder && (
-        <button onClick={enableReminder} className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-line px-3 py-3 text-left active:scale-[0.99]">
-          <Bell className="h-4 w-4 text-volt" /><span className="min-w-0 flex-1 text-xs text-ink-2"><b className="text-ink">{t("today.reminder1")}</b>{t("today.reminder2")}</span><span className="text-xs font-bold text-volt">{t("today.turnOn")}</span>
+          </span>
         </button>
-      )}
-    </section>
+
+        {welcomeBack && (
+          <button onClick={() => { void tapFeedback(); setWbClosed(lastDay); }} className="mt-1 flex min-h-[40px] w-full items-center justify-center text-xs font-semibold text-ink-3 active:opacity-70">{t("today.wb.notNow")}</button>
+        )}
+
+        {/* Compact 2-col Goal Readout (tap opens Goal/Quests/Sync sheet) */}
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
+            className="rounded-2xl border border-line bg-graphite p-3.5 text-left transition hover:border-line-strong active:scale-[0.98]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">DAILY</span>
+              <span className="font-numeric text-xs font-bold text-ink tabular-nums">{todayMinutes}/{goal}m</span>
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-void">
+              <div className={`h-full rounded-full transition-all duration-300 ${goalPct >= 100 ? "bg-emerald" : "bg-volt"}`} style={{ width: `${goalPct}%` }} />
+            </div>
+          </button>
+
+          {me.uid ? (
+            <button
+              type="button"
+              onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
+              className="rounded-2xl border border-line bg-graphite p-3.5 text-left transition hover:border-line-strong active:scale-[0.98]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">WEEKLY</span>
+                <span className="font-numeric text-xs font-bold text-ink tabular-nums">{weekDone}/{weekGoal}</span>
+              </div>
+              <div className="mt-2 flex items-center gap-1.5" aria-hidden>
+                {Array.from({ length: weekGoal }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`h-2 w-2 rounded-full ${
+                      i < weekDone ? "bg-emerald" : "border border-line-strong bg-void/60"
+                    }`}
+                  />
+                ))}
+              </div>
+            </button>
+          ) : me.loading ? (
+            <div className="rounded-2xl border border-line bg-graphite p-3.5 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">WEEKLY</span>
+                <span className="h-3 w-8 animate-pulse rounded bg-void/40" />
+              </div>
+              <div className="mt-2.5 flex items-center gap-1.5" aria-hidden>
+                {Array.from({ length: 4 }, (_, i) => (
+                  <span key={i} className="h-2 w-2 animate-pulse rounded-full bg-void/40" />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <button onClick={onSignIn} className="flex min-h-[58px] items-center justify-center gap-1.5 rounded-2xl border border-dashed border-line p-3.5 text-center transition hover:border-line-strong active:scale-[0.98]">
+              <LogIn className="h-4 w-4 text-volt" strokeWidth={1.5} />
+              <span className="text-xs font-semibold text-ink">Sync</span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Progressive Disclosure Sheet: Quests, Schedule, Steppers, Health Sync, Reminders */}
+      <Drawer
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        title="Today's Plan & Goals"
+        subtitle={me.uid && quests ? `${completedDailyQuests}/${quests.daily.length} daily quests · ${todayMinutes}/${goal}m today` : `${todayMinutes}/${goal}m today`}
+      >
+        <div className="space-y-5">
+          {/* Quick 5-min reset */}
+          <button
+            type="button"
+            onClick={() => { void tapFeedback(); setDetailsOpen(false); onStartPlan(buildEasyWorkout(profile)); }}
+            className="flex min-h-[48px] w-full items-center justify-between rounded-2xl border border-line bg-graphite px-4 py-3 text-left text-xs transition hover:border-line-strong active:scale-[0.98]"
+          >
+            <span className="flex items-center gap-2 font-semibold text-ink">
+              <Zap className="h-4 w-4 text-volt" strokeWidth={1.5} />
+              5-min Quick Reset
+            </span>
+            <span className="font-semibold text-volt">Start →</span>
+          </button>
+
+          {locked && paywallUnlocked(prog.totalWorkouts) && (
+            <button onClick={() => { setDetailsOpen(false); window.dispatchEvent(new Event("apex-open-paywall")); }} className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-2xl border border-line bg-graphite px-4 py-3 text-left text-xs transition active:scale-[0.98]">
+              <span className="flex items-center gap-2 font-semibold text-ink"><Lock className="h-4 w-4 text-volt" strokeWidth={1.5} /> Unlock Pro Plan</span>
+              <span className="font-semibold text-volt">Upgrade</span>
+            </button>
+          )}
+
+          {plan?.kind === "rest" && (
+            <div className="flex min-h-[48px] items-center justify-between rounded-2xl border border-line bg-graphite px-4 py-3 text-xs">
+              <span className="font-semibold text-ink">{t("today.recoveryDay")}</span>
+              <button onClick={() => { void tapFeedback(); setDetailsOpen(false); onStartPlan(buildWorkoutFromPlan({ ...plan, area: "Core / Abs" }, profile)); }} className="min-h-[36px] font-semibold text-volt">{t("today.lightAnyway")}</button>
+            </div>
+          )}
+
+          {/* Goal Steppers */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex items-center justify-between rounded-2xl border border-line bg-graphite p-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Daily Target</p>
+                <p className="font-numeric mt-0.5 text-sm font-bold text-ink tabular-nums">{goal} min</p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button aria-label={t("today.lowerGoal")} onClick={() => setGoalSafe(goal - 5)} className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-carbon text-ink-2 transition hover:text-ink active:scale-[0.98]"><Minus className="h-4 w-4" strokeWidth={1.5} /></button>
+                <button aria-label={t("today.raiseGoal")} onClick={() => setGoalSafe(goal + 5)} className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-carbon text-ink-2 transition hover:text-ink active:scale-[0.98]"><Plus className="h-4 w-4" strokeWidth={1.5} /></button>
+              </div>
+            </div>
+
+            {me.uid && (
+              <button
+                onClick={() => { void tapFeedback(); void nextWeekGoal(); }}
+                disabled={goalBusy}
+                aria-label={t("today.weekAria", { done: weekDone, goal: weekGoal })}
+                className="flex min-h-[68px] items-center justify-between rounded-2xl border border-line bg-graphite p-4 text-left transition hover:border-line-strong active:scale-[0.98] disabled:opacity-60"
+              >
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Weekly Target</p>
+                  <p className="font-numeric mt-0.5 text-sm font-bold text-ink tabular-nums">{weekGoal} sessions</p>
+                </div>
+                <span className={`text-xs font-semibold ${goalErr ? "text-ember" : "text-volt"}`}>
+                  {goalErr ? "Retry" : "Change"}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Upcoming Schedule & Health Sync */}
+          {(plan?.upcoming?.length || health.state === "ready" || health.state === "off" || health.state === "needs-install") && (
+            <div className="space-y-3 rounded-2xl border border-line bg-graphite p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Schedule & Health</p>
+              {plan?.upcoming && plan.upcoming.length > 0 && (
+                <ul className="grid grid-cols-3 gap-2" aria-label={t("today.next3")}>
+                  {plan.upcoming.map(u => (
+                    <li key={u.label} className="rounded-xl border border-line bg-carbon px-2 py-2 text-center">
+                      <span className="block text-[10px] font-semibold text-ink-3">{u.label}</span>
+                      <span className="block truncate text-[11px] font-semibold text-ink">{u.kind === "rest" ? t("today.rest") : areaLabel(u.area)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {health.state === "ready" && health.today && (
+                <div className="font-numeric flex items-center justify-between rounded-xl border border-line bg-carbon px-3.5 py-2.5 text-xs tabular-nums">
+                  <span className="flex items-center gap-1.5 font-semibold text-ink"><Footprints className="h-4 w-4 text-volt" strokeWidth={1.5} />{health.today.steps.toLocaleString()} steps</span>
+                  <span className="text-ink-2">{health.today.kcal} kcal</span>
+                </div>
+              )}
+              {(health.state === "off" || health.state === "needs-install") && (
+                <button onClick={() => void health.connect()} disabled={health.busy || health.state === "needs-install"} className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-dashed border-line bg-carbon px-3.5 py-2 text-left text-xs text-ink-2 transition active:scale-[0.98] disabled:opacity-60">
+                  <span className="flex items-center gap-2 font-semibold text-ink"><Footprints className="h-4 w-4 shrink-0 text-volt" strokeWidth={1.5} /> {health.state === "needs-install" ? "Install Health Connect" : "Connect Health Connect"}</span>
+                  <span className="font-semibold text-volt">Sync</span>
+                </button>
+              )}
+              {health.error && <p className="text-center text-[11px] text-ember">{health.error}</p>}
+            </div>
+          )}
+
+          {/* Quests */}
+          {me.uid && quests && (
+            <div className="space-y-3 rounded-2xl border border-line bg-graphite p-4">
+              <p className="font-numeric text-[11px] font-semibold uppercase tracking-wider text-ink-3 tabular-nums">
+                Quests ({completedDailyQuests}/{quests.daily.length})
+              </p>
+              <ul className="space-y-2.5">{quests.daily.map(q => <QuestRow key={q.id} q={q} />)}</ul>
+              <button onClick={() => setWeeklyOpen(o => !o)} className="flex min-h-[36px] w-full items-center justify-between text-[11px] font-semibold uppercase tracking-widest text-ink-3">
+                {t("today.thisWeek")} <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${weeklyOpen ? "rotate-180" : ""}`} strokeWidth={1.5} />
+              </button>
+              {weeklyOpen && <ul className="space-y-2.5">{quests.weekly.map(q => <QuestRow key={q.id} q={q} />)}</ul>}
+            </div>
+          )}
+          {me.uid && !quests && questsSlow && (
+            <button onClick={() => { void callFn("getQuests").catch(() => {}); setQuestTry(n => n + 1); }} className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-line px-4 text-xs font-semibold text-ink-2">
+              Retry Quests
+            </button>
+          )}
+
+          {/* League & Reminders */}
+          {(lr || askReminder) && me.uid && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-graphite p-4">
+              {lr ? (
+                <span className="font-numeric inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2 tabular-nums">
+                  <Trophy className="h-3.5 w-3.5" strokeWidth={1.5} style={{ color: LEAGUE_COLORS[lr.tier] }} />
+                  <b style={{ color: LEAGUE_COLORS[lr.tier] }}>{LEAGUE_NAMES[lr.tier]}</b> · #{lr.rank}
+                </span>
+              ) : (
+                <span className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <Bell className="h-4 w-4 text-volt" strokeWidth={1.5} /> Streak reminder
+                </span>
+              )}
+              {askReminder && (
+                <button onClick={enableReminder} className="min-h-[36px] rounded-xl bg-volt/15 px-3 text-xs font-semibold text-volt transition active:scale-[0.98]">
+                  {lr ? "Enable Reminder" : t("today.turnOn")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </Drawer>
+    </>
   );
 }

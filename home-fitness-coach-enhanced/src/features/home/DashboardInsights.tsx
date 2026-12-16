@@ -114,22 +114,29 @@ export default function DashboardInsights({ logs, onGoToRecovery }: { logs: Work
   return (
     <div className="space-y-4">
       {showRestBanner && (
-        <div className="rounded-[24px] border border-amber-100 bg-amber-50 p-5">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-600"><Moon className="h-4.5 w-4.5" /></div>
+        <div className="rounded-[24px] border border-gold/25 bg-carbon p-5">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gold/20 bg-gold/10 text-gold">
+              <Moon className="h-4 w-4" strokeWidth={1.5} />
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-black text-amber-900">{consecutiveDays} days straight — consider a rest day</p>
-              <p className="mt-1 text-xs text-amber-700/80">Recovery is part of training too. A light stretch session today keeps you fresh for tomorrow.</p>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <p className="text-sm font-bold text-ink">{consecutiveDays} days straight — consider a rest day</p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-2">Recovery is part of training too. A light stretch session today keeps you fresh for tomorrow.</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
                 {RECOVERY_SUGGESTIONS.slice(0, 3).map(s => (
-                  <span key={s.name} className="rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-bold text-amber-700">{s.name}</span>
+                  <span key={s.name} className="rounded-full border border-line bg-graphite px-2.5 py-1 text-[11px] font-medium text-ink-2">{s.name}</span>
                 ))}
               </div>
-              <div className="mt-3 flex gap-2">
-                <button onClick={onGoToRecovery} className="rounded-xl bg-amber-500 px-3.5 py-2 text-[11px] font-black text-white">See stretches</button>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  onClick={onGoToRecovery}
+                  className="min-h-[44px] rounded-xl bg-volt px-4 py-2 text-xs font-semibold text-void transition active:scale-[0.98]"
+                >
+                  See stretches
+                </button>
                 <button
                   onClick={() => { dismissRestDayForToday(); setRestDismissed(true); }}
-                  className="rounded-xl bg-white/70 px-3.5 py-2 text-[11px] font-black text-amber-700"
+                  className="min-h-[44px] rounded-xl border border-line bg-graphite px-4 py-2 text-xs font-medium text-ink-2 transition hover:border-line-strong active:scale-[0.98]"
                 >
                   Not today, thanks
                 </button>
@@ -140,31 +147,34 @@ export default function DashboardInsights({ logs, onGoToRecovery }: { logs: Work
       )}
 
       {hasAnyHistory && (
-        <div className="rounded-[24px] border border-slate-100 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <CalendarRange className="h-4 w-4 text-blue-600" />
-              <h3 className="text-sm font-black uppercase tracking-wide text-slate-900">Weekly Recap</h3>
+        <div className="rounded-[24px] border border-line bg-carbon p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <CalendarRange className="h-4 w-4 text-volt" strokeWidth={1.5} />
+              <h3 className="text-sm font-bold tracking-tight text-ink">Weekly Recap</h3>
             </div>
-            <button onClick={() => setShareOpen(true)} className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline">
-              <Share2 className="h-3.5 w-3.5" /> Share
+            <button
+              onClick={() => setShareOpen(true)}
+              className="flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-volt transition hover:bg-volt/10 active:scale-[0.98]"
+            >
+              <Share2 className="h-3.5 w-3.5" strokeWidth={1.5} /> Share
             </button>
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-400">Last 7 days vs. the 7 before that</p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-slate-50 p-3">
-              <p className="text-lg font-black text-slate-900">{recap.workouts}</p>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Workouts</p>
+          <p className="mt-1 text-[11px] text-ink-3">Last 7 days vs. prior 7 days</p>
+          <div className="mt-4 grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl border border-line bg-graphite p-3.5">
+              <p className="font-numeric text-xl font-bold text-ink tabular-nums">{recap.workouts}</p>
+              <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wider text-ink-3">Workouts</p>
               <TrendBadge current={recap.workouts} previous={recap.prevWorkouts} />
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3">
-              <p className="text-lg font-black text-slate-900">{recap.minutes}</p>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Minutes</p>
+            <div className="rounded-2xl border border-line bg-graphite p-3.5">
+              <p className="font-numeric text-xl font-bold text-ink tabular-nums">{recap.minutes}</p>
+              <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wider text-ink-3">Minutes</p>
               <TrendBadge current={recap.minutes} previous={recap.prevMinutes} />
             </div>
-            <div className="rounded-2xl bg-slate-50 p-3">
-              <p className="text-lg font-black text-slate-900">{recap.calories}</p>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Calories</p>
+            <div className="rounded-2xl border border-line bg-graphite p-3.5">
+              <p className="font-numeric text-xl font-bold text-ink tabular-nums">{recap.calories}</p>
+              <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wider text-ink-3">Calories</p>
               <TrendBadge current={recap.calories} previous={recap.prevCalories} />
             </div>
           </div>
@@ -172,19 +182,31 @@ export default function DashboardInsights({ logs, onGoToRecovery }: { logs: Work
       )}
 
       {shareOpen && (
-        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-6" onClick={() => setShareOpen(false)}>
-          <div className="w-full sm:max-w-sm max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white p-6 shadow-2xl animate-fade-in" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-black uppercase tracking-tight text-slate-900">Weekly Recap</h2>
-              <button onClick={() => setShareOpen(false)} className="h-8 w-8 flex items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
-            </div>
-            <canvas ref={canvasRef} className="w-full rounded-2xl border border-slate-100" style={{ aspectRatio: "1 / 1" }} />
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button onClick={downloadImage} className="flex items-center justify-center gap-2 rounded-xl bg-slate-100 py-3 text-xs font-black text-slate-700 hover:bg-slate-200">
-                <Download className="h-4 w-4" /> Download
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-6" onClick={() => setShareOpen(false)}>
+          <div className="w-full sm:max-w-sm max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-line bg-carbon p-6 shadow-2xl animate-fade-in" onClick={e => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-tight text-ink">Weekly Recap</h2>
+              <button
+                onClick={() => setShareOpen(false)}
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 transition hover:text-ink active:scale-[0.98]"
+                aria-label="Close recap share sheet"
+              >
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
-              <button onClick={shareImage} className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs font-black text-white hover:bg-blue-700">
-                <Share2 className="h-4 w-4" /> Share
+            </div>
+            <canvas ref={canvasRef} className="w-full rounded-2xl border border-line" style={{ aspectRatio: "1 / 1" }} />
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button
+                onClick={downloadImage}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-graphite py-3 text-xs font-semibold text-ink transition hover:border-line-strong active:scale-[0.98]"
+              >
+                <Download className="h-4 w-4" strokeWidth={1.5} /> Download
+              </button>
+              <button
+                onClick={shareImage}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-volt py-3 text-xs font-semibold text-void transition active:scale-[0.98]"
+              >
+                <Share2 className="h-4 w-4" strokeWidth={1.5} /> Share
               </button>
             </div>
           </div>

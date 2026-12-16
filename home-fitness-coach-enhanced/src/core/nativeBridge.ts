@@ -32,11 +32,19 @@ interface ApexNativePlugin {
   deviceId(): Promise<{ id: string }>;
   /** Rating prompt: asks Google Play to show its in-app review card (Play may decide not to). */
   requestReview(): Promise<void>;
+  /** Status & navigation bar contrast: lightIcons=true renders white icons over dark surfaces; false draws dark icons over daylight canvas. */
+  setStatusBarStyle(opts: { lightIcons: boolean }): Promise<void>;
 }
 
 export const ApexNative = registerPlugin<ApexNativePlugin>("ApexNative");
 
 export const isNative = () => Capacitor.isNativePlatform();
+
+/** Updates Android system bar icon contrast safely (no-op on web). */
+export function syncNativeSystemBars(lightIcons: boolean): void {
+  if (!isNative()) return;
+  void ApexNative.setStatusBarStyle({ lightIcons }).catch(() => {});
+}
 
 /** Public page people land on from a shared link. */
 setLinkBase((import.meta.env.VITE_APP_SHARE_URL as string | undefined) || (import.meta.env.VITE_API_BASE_URL as string | undefined));

@@ -33,77 +33,76 @@
    A. Variable swaps
    ------------------------------------------------------------------ */
 .theme-obsidian {
-  /* blue → hyper-cyan (the legacy primary/interactive colour) */
-  --color-blue-50: rgb(56 214 255 / 0.1);
-  --color-blue-100: rgb(56 214 255 / 0.18);
-  --color-blue-200: rgb(56 214 255 / 0.28);
-  --color-blue-300: #9ae9ff;
-  --color-blue-400: #62dcff;
-  --color-blue-500: #38d6ff;
-  --color-blue-600: #38d6ff;
-  --color-blue-700: #6fe1ff;
-  --color-blue-800: #a3ecff;
-  --color-blue-900: #d1f6ff;
-  --color-blue-950: #0a2b36;
+  /* blue → signature Cobalt accent (#4f8bff) */
+  --color-blue-50: rgb(79 139 255 / 0.1);
+  --color-blue-100: rgb(79 139 255 / 0.18);
+  --color-blue-200: rgb(79 139 255 / 0.28);
+  --color-blue-300: #93b8ff;
+  --color-blue-400: #6ea2ff;
+  --color-blue-500: #4f8bff;
+  --color-blue-600: #4f8bff;
+  --color-blue-700: #3b76f0;
+  --color-blue-800: #295cc4;
+  --color-blue-900: #1a3b7d;
+  --color-blue-950: #0d1d40;
 
-  /* lime → electric emerald (the legacy "premium" accent) */
-  --color-lime-50: rgb(0 229 160 / 0.1);
-  --color-lime-100: rgb(0 229 160 / 0.18);
-  --color-lime-200: #7cf2cf;
-  --color-lime-300: #00e5a0;
-  --color-lime-400: #00e5a0;
-  --color-lime-500: #00d093;
-  --color-lime-600: #00b880;
-  --color-lime-700: #00e5a0;
-  --color-lime-800: #9df3d8;
-  --color-lime-900: #cdf9ec;
+  /* lime → emerald telemetry */
+  --color-lime-50: rgb(16 185 129 / 0.1);
+  --color-lime-100: rgb(16 185 129 / 0.18);
+  --color-lime-200: #6ee7b7;
+  --color-lime-300: #34d399;
+  --color-lime-400: #10b981;
+  --color-lime-500: #10b981;
+  --color-lime-600: #059669;
+  --color-lime-700: #10b981;
+  --color-lime-800: #6ee7b7;
+  --color-lime-900: #a7f3d0;
 
-  /* emerald → emerald (kept in family, re-lit for dark surfaces) */
-  --color-emerald-50: rgb(0 229 160 / 0.1);
-  --color-emerald-100: rgb(0 229 160 / 0.18);
-  --color-emerald-300: #5cefc1;
-  --color-emerald-400: #00e5a0;
-  --color-emerald-500: #00e5a0;
-  --color-emerald-600: #00e5a0;
-  --color-emerald-700: #6ff0c8;
+  /* emerald → semantic recovery emerald */
+  --color-emerald-50: rgb(16 185 129 / 0.1);
+  --color-emerald-100: rgb(16 185 129 / 0.18);
+  --color-emerald-300: #34d399;
+  --color-emerald-400: #10b981;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #10b981;
+  --color-emerald-700: #34d399;
 
-  /* amber → solar gold (achievements, warnings, coach reminders) */
-  --color-amber-50: rgb(255 201 74 / 0.1);
-  --color-amber-100: rgb(255 201 74 / 0.2);
-  --color-amber-300: #ffd980;
-  --color-amber-400: #ffc94a;
-  --color-amber-500: #ffc94a;
-  --color-amber-600: #ffc94a;
-  --color-amber-700: #ffd980;
-  --color-amber-800: #ffe4a6;
-  --color-amber-900: #fff0cd;
+  /* amber → semantic caution / achievement amber */
+  --color-amber-50: rgb(245 158 11 / 0.1);
+  --color-amber-100: rgb(245 158 11 / 0.2);
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #f59e0b;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #f59e0b;
+  --color-amber-700: #fbbf24;
+  --color-amber-800: #fcd34d;
+  --color-amber-900: #fde68a;
 
-  /* rose / red → crimson (destructive) */
-  --color-rose-50: rgb(255 77 106 / 0.1);
-  --color-rose-100: rgb(255 77 106 / 0.2);
-  --color-rose-300: #ff8da0;
-  --color-rose-500: #ff4d6a;
-  --color-rose-600: #ff4d6a;
-  --color-rose-700: #ff7188;
-  --color-rose-800: #ffa3b2;
-  --color-rose-900: #ffd0d8;
-  --color-red-300: #ff8da0;
-  --color-red-500: #ff4d6a;
-  --color-red-600: #ff4d6a;
+  /* rose / red → semantic peak strain crimson */
+  --color-rose-50: rgb(239 68 68 / 0.1);
+  --color-rose-100: rgb(239 68 68 / 0.2);
+  --color-rose-300: #fca5a5;
+  --color-rose-500: #ef4444;
+  --color-rose-600: #ef4444;
+  --color-rose-700: #f87171;
+  --color-rose-800: #fca5a5;
+  --color-rose-900: #fecaca;
+  --color-red-300: #fca5a5;
+  --color-red-500: #ef4444;
+  --color-red-600: #ef4444;
 
-  /* indigo / violet → a cooled violet that sits beside cyan without
-     competing with it for "primary" */
-  --color-indigo-50: rgb(139 132 255 / 0.1);
-  --color-indigo-100: rgb(139 132 255 / 0.2);
-  --color-indigo-400: #a49dff;
-  --color-indigo-500: #8b84ff;
-  --color-indigo-600: #8b84ff;
-  --color-indigo-900: #191d33;
-  --color-indigo-950: #12142a;
+  /* indigo / violet → muted cobalt/slate alignment */
+  --color-indigo-50: rgb(79 139 255 / 0.1);
+  --color-indigo-100: rgb(79 139 255 / 0.18);
+  --color-indigo-400: #7da8ff;
+  --color-indigo-500: #4f8bff;
+  --color-indigo-600: #4f8bff;
+  --color-indigo-900: #1a243d;
+  --color-indigo-950: #111629;
 
-  /* cyan / sky, used in a couple of gradients */
-  --color-cyan-400: #38d6ff;
-  --color-cyan-500: #38d6ff;
+  /* cyan / sky → mapped to cobalt accent */
+  --color-cyan-400: #4f8bff;
+  --color-cyan-500: #4f8bff;
 }
 
 /* ---------------------------------------------------------------------
@@ -264,71 +263,79 @@
    C. Daylight mode adaptations
    Prevents invisible text and ensures clean, crisp daylight surfaces
    ------------------------------------------------------------------ */
-.theme-daylight .text-white:not([data-overlay-text="true"]):not(.keep-white) {
+.theme-daylight .text-white:not([data-overlay-text="true"]):not(.keep-white):not(.bg-volt):not(.bg-volt *):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark):not(.keep-dark *) {
   color: var(--ink) !important;
 }
-.theme-daylight .text-zinc-100:not(.keep-white),
-.theme-daylight .text-zinc-200:not(.keep-white),
-.theme-daylight .text-slate-100:not(.keep-white),
-.theme-daylight .text-slate-200:not(.keep-white) {
+.theme-daylight .bg-volt,
+.theme-daylight .bg-volt *,
+.theme-daylight .bg-emerald-500,
+.theme-daylight .bg-emerald-600,
+.theme-daylight .bg-rose-500,
+.theme-daylight .bg-rose-500 * {
+  color: #ffffff !important;
+}
+.theme-daylight .text-zinc-100:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-zinc-200:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-slate-100:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-slate-200:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *) {
   color: var(--ink) !important;
 }
-.theme-daylight .text-zinc-300:not(.keep-white),
-.theme-daylight .text-zinc-400:not(.keep-white),
-.theme-daylight .text-slate-300:not(.keep-white),
-.theme-daylight .text-slate-400:not(.keep-white) {
+.theme-daylight .text-zinc-300:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-zinc-400:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-slate-300:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-slate-400:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *) {
   color: var(--ink-2) !important;
 }
-.theme-daylight .text-zinc-500:not(.keep-white),
-.theme-daylight .text-slate-500:not(.keep-white) {
+.theme-daylight .text-zinc-500:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .text-slate-500:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *) {
   color: var(--ink-3) !important;
 }
 
 /* Background surfaces in daylight - matches exact or arbitrary Tailwind classes */
-.theme-daylight [class*="bg-[#0a0a0c]"],
-.theme-daylight [class*="bg-[#0A0A0C]"],
-.theme-daylight .bg-black:not(.keep-dark):not([data-overlay="true"]) {
+.theme-daylight [class*="bg-[#0a0a0c]"]:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-[#0A0A0C]"]:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .bg-black:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *) {
   background-color: var(--obsidian) !important;
 }
 
-.theme-daylight [class*="bg-[#141418]"],
-.theme-daylight [class*="bg-[#12141c]"],
-.theme-daylight [class*="bg-[#090a0f]"],
-.theme-daylight [class*="bg-[#05070c]"],
-.theme-daylight .bg-zinc-900:not(.keep-dark):not([data-overlay="true"]),
-.theme-daylight .bg-zinc-950:not(.keep-dark):not([data-overlay="true"]),
-.theme-daylight .bg-slate-900:not(.keep-dark):not([data-overlay="true"]),
-.theme-daylight .bg-slate-950:not(.keep-dark):not([data-overlay="true"]) {
+.theme-daylight [class*="bg-[#141418]"]:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-[#12141c]"]:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-[#090a0f]"]:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-[#05070c]"]:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .bg-zinc-900:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .bg-zinc-950:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .bg-slate-900:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .bg-slate-950:not(.keep-dark):not([data-overlay="true"]):not([data-overlay="true"] *):not(.keep-dark *) {
   background-color: var(--carbon) !important;
 }
 
-.theme-daylight [class*="bg-[#1e1e24]"],
-.theme-daylight [class*="bg-[#1E1E24]"],
-.theme-daylight [class*="bg-white/5"],
-.theme-daylight [class*="bg-white/10"],
-.theme-daylight [class*="bg-white/[0.03]"],
-.theme-daylight [class*="bg-white/[0.04]"],
-.theme-daylight [class*="bg-white/[0.05]"],
-.theme-daylight [class*="bg-white/[0.06]"],
-.theme-daylight [class*="bg-white/[0.08]"],
-.theme-daylight .bg-zinc-800:not(.keep-dark),
-.theme-daylight [class*="bg-zinc-800/60"]:not(.keep-dark),
-.theme-daylight [class*="bg-zinc-800/80"]:not(.keep-dark) {
+.theme-daylight [class*="bg-[#1e1e24]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-[#1E1E24]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/5"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/10"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/[0.03]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/[0.04]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/[0.05]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/[0.06]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-white/[0.08]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight .bg-zinc-800:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-zinc-800/60"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="bg-zinc-800/80"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *) {
   background-color: var(--graphite) !important;
 }
 
 /* Borders in daylight */
-.theme-daylight [class*="border-zinc-800"],
-.theme-daylight [class*="border-zinc-700"],
-.theme-daylight [class*="border-[#26262e]"],
-.theme-daylight [class*="border-[#26262E]"],
-.theme-daylight [class*="border-white/5"],
-.theme-daylight [class*="border-white/10"],
-.theme-daylight [class*="border-white/15"],
-.theme-daylight [class*="border-white/20"],
-.theme-daylight [class*="border-white/[0.06]"],
-.theme-daylight [class*="border-white/[0.08]"],
-.theme-daylight [class*="border-white/[0.1]"] {
+.theme-daylight [class*="border-zinc-800"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-zinc-700"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-[#26262e]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-[#26262E]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/5"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/10"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/15"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/20"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/[0.06]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/[0.08]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *),
+.theme-daylight [class*="border-white/[0.1]"]:not(.keep-dark):not([data-overlay="true"] *):not(.keep-dark *) {
   border-color: var(--line) !important;
 }
 

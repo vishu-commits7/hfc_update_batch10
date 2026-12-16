@@ -227,7 +227,7 @@ export default function ReelCreatorStudio({
     <OverlayPortal>
     <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black sm:bg-black/90 sm:p-4 animate-fade-in select-none">
       {/* Full screen on a phone, a phone-shaped card on a wide screen */}
-      <div className="relative flex h-[100dvh] w-full max-w-[420px] flex-col justify-between overflow-hidden bg-black sm:h-[92vh] sm:max-h-[780px] sm:rounded-[32px] sm:border sm:border-white/15 sm:shadow-2xl">
+      <div data-overlay="true" className="keep-dark relative flex h-[100dvh] w-full max-w-[420px] flex-col justify-between overflow-hidden bg-black sm:h-[92vh] sm:max-h-[780px] sm:rounded-[32px] sm:border sm:border-white/15 sm:shadow-2xl">
         
         {/* ----------------- TOP APP BAR ----------------- */}
         <div className="flex items-center justify-between px-4 py-3 pt-[max(env(safe-area-inset-top,28px),12px)] bg-gradient-to-b from-black/95 via-black/80 to-transparent z-20">
@@ -270,8 +270,8 @@ export default function ReelCreatorStudio({
                 }}
                 className={`flex items-center gap-1 px-3 py-1 rounded-full transition ${
                   captureSource === "gallery"
-                    ? "bg-cyan-500 text-slate-950 shadow-sm"
-                    : "text-white/60 hover:text-white"
+                    ? "bg-white text-[#141416] shadow-sm"
+                    : "text-white/75 hover:text-white"
                 }`}
               >
                 <Upload className="h-3 w-3" />
@@ -281,8 +281,8 @@ export default function ReelCreatorStudio({
           )}
 
           {mediaUrl && (
-            <span className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-white">
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Edit Reel</span>
             </span>
           )}
@@ -290,10 +290,10 @@ export default function ReelCreatorStudio({
           <button
             onClick={handlePublish}
             disabled={!mediaUrl || publishing}
-            className={`rounded-full px-3.5 py-1 text-xs font-bold transition flex items-center gap-1 ${
+            className={`font-numeric flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums transition ${
               mediaUrl && !publishing
-                ? "bg-cyan-500 text-slate-950 hover:bg-cyan-400 shadow-md font-black"
-                : "bg-white/10 text-slate-500 cursor-not-allowed"
+                ? "bg-white text-[#141416] active:scale-[0.98]"
+                : "cursor-not-allowed bg-white/15 text-white/45"
             }`}
           >
             {shrinkPct !== null ? `Shrinking ${shrinkPct}%` : publishing ? `Sharing ${publishPct}%` : "Share"}
@@ -513,24 +513,24 @@ export default function ReelCreatorStudio({
                 className="absolute top-4 self-center cursor-pointer select-none active:scale-95 transition z-10"
                 title="Tap to change badge sticker"
               >
-                <span className="inline-block rounded-xl border border-cyan-400/60 bg-black/75 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-cyan-300 shadow-xl backdrop-blur-md">
+                <span className="inline-block rounded-xl border border-volt/40 bg-void/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-volt backdrop-blur-md">
                   {selectedBadge}
                 </span>
               </div>
 
               {/* Floating Right-Side Editing Tools Column */}
-              <div className="absolute right-3 top-16 flex flex-col gap-2.5 z-20">
+              <div className="absolute right-3 top-16 z-20 flex flex-col gap-2.5">
                 <button
                   onClick={() => {
                     tapFeedback();
                     setActiveDrawer((prev) => (prev === "caption" ? "none" : "caption"));
                   }}
-                  className={`h-9 w-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur transition active:scale-90 ${
-                    activeDrawer === "caption" ? "bg-cyan-500 text-black font-black" : "bg-black/60 text-white"
+                  className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur transition active:scale-[0.98] ${
+                    activeDrawer === "caption" ? "bg-volt text-void" : "bg-void/70 text-ink"
                   }`}
                   title="Add Caption"
                 >
-                  <TypeIcon className="h-4 w-4" />
+                  <TypeIcon className="h-4 w-4" strokeWidth={1.5} />
                 </button>
 
                 <button
@@ -538,12 +538,12 @@ export default function ReelCreatorStudio({
                     tapFeedback();
                     setActiveDrawer((prev) => (prev === "filters" ? "none" : "filters"));
                   }}
-                  className={`h-9 w-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur transition active:scale-90 ${
-                    activeDrawer === "filters" ? "bg-cyan-500 text-black" : "bg-black/60 text-white"
+                  className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur transition active:scale-[0.98] ${
+                    activeDrawer === "filters" ? "bg-volt text-void" : "bg-void/70 text-ink"
                   }`}
                   title="Aesthetic Filters"
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <Sparkles className="h-4 w-4" strokeWidth={1.5} />
                 </button>
 
                 <button
@@ -551,12 +551,12 @@ export default function ReelCreatorStudio({
                     tapFeedback();
                     setActiveDrawer((prev) => (prev === "speed" ? "none" : "speed"));
                   }}
-                  className={`h-9 w-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur transition active:scale-90 ${
-                    activeDrawer === "speed" ? "bg-cyan-500 text-black" : "bg-black/60 text-white"
+                  className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur transition active:scale-[0.98] ${
+                    activeDrawer === "speed" ? "bg-volt text-void" : "bg-void/70 text-ink"
                   }`}
                   title="Playback Speed"
                 >
-                  <Gauge className="h-4 w-4" />
+                  <Gauge className="h-4 w-4" strokeWidth={1.5} />
                 </button>
 
                 <button
@@ -564,12 +564,12 @@ export default function ReelCreatorStudio({
                     tapFeedback();
                     setActiveDrawer((prev) => (prev === "badges" ? "none" : "badges"));
                   }}
-                  className={`h-9 w-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur transition active:scale-90 ${
-                    activeDrawer === "badges" ? "bg-cyan-500 text-black" : "bg-black/60 text-white"
+                  className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur transition active:scale-[0.98] ${
+                    activeDrawer === "badges" ? "bg-volt text-void" : "bg-void/70 text-ink"
                   }`}
                   title="Badge Stickers"
                 >
-                  <Tag className="h-4 w-4" />
+                  <Tag className="h-4 w-4" strokeWidth={1.5} />
                 </button>
 
                 <button
@@ -577,36 +577,36 @@ export default function ReelCreatorStudio({
                     tapFeedback();
                     setActiveDrawer((prev) => (prev === "audio" ? "none" : "audio"));
                   }}
-                  className={`h-9 w-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur transition active:scale-90 ${
-                    activeDrawer === "audio" ? "bg-cyan-500 text-black" : "bg-black/60 text-white"
+                  className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur transition active:scale-[0.98] ${
+                    activeDrawer === "audio" ? "bg-volt text-void" : "bg-void/70 text-ink"
                   }`}
                   title="Audio Soundtrack"
                 >
-                  <Music className="h-4 w-4" />
+                  <Music className="h-4 w-4" strokeWidth={1.5} />
                 </button>
 
                 {/* Retake / Discard button */}
                 <button
                   onClick={handleRetake}
-                  className="h-9 w-9 rounded-full bg-rose-600/80 text-white flex items-center justify-center shadow-lg backdrop-blur transition active:scale-90"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-ember/80 text-white backdrop-blur transition active:scale-[0.98]"
                   title="Retake / Discard"
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
 
               {/* Bottom Caption Overlay Preview */}
-              <div className="absolute bottom-2 inset-x-3 pointer-events-none text-white p-2.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10">
-                <p className="text-xs font-bold line-clamp-2 leading-tight">
+              <div className="pointer-events-none absolute inset-x-3 bottom-2 rounded-xl border border-line bg-void/75 p-2.5 text-ink backdrop-blur-md">
+                <p className="line-clamp-2 text-xs font-semibold leading-tight">
                   {caption || "Write a caption..."}
                 </p>
                 <div className="mt-1 flex items-center justify-between text-[11px]">
-                  <div className="flex items-center gap-1.5 text-cyan-300 font-semibold truncate max-w-[200px]">
-                    <Music className="h-2.5 w-2.5 shrink-0" />
+                  <div className="flex max-w-[200px] items-center gap-1.5 truncate font-medium text-volt">
+                    <Music className="h-2.5 w-2.5 shrink-0" strokeWidth={1.5} />
                     <span className="truncate">{selectedTrack}</span>
                   </div>
                   {selectedSpeed !== 1.0 && (
-                    <span className="text-amber-400 font-mono font-bold bg-amber-400/10 px-1.5 py-0.2 rounded border border-amber-400/30">
+                    <span className="font-numeric rounded border border-gold/30 bg-gold/10 px-1.5 font-semibold text-gold tabular-nums">
                       {selectedSpeed}x
                     </span>
                   )}

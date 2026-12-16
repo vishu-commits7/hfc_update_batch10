@@ -44,7 +44,6 @@ export function ProgressRing({
   thickness,
   tone = "cyan",
   gap = 0,
-  glow = false,
   animate = true,
   className = "",
   children,
@@ -68,25 +67,7 @@ export function ProgressRing({
       role={label ? "img" : undefined}
       aria-label={label}
     >
-      {glow && (
-        <div
-          aria-hidden
-          className="bloom pointer-events-none absolute inset-0 opacity-45"
-          style={{ ["--glow" as string]: a.glow }}
-        />
-      )}
-
-      {/* Completion bloom — fires a slow scale-out when ring hits 100% */}
-      {glow && v >= 1 && !reduced && (
-        <motion.div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-full"
-          style={{ background: `radial-gradient(circle, ${a.wash} 0%, transparent 70%)` }}
-          animate={{ opacity: [0.6, 0, 0.6] }}
-          transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-        />
-      )}
-
+      {label && <span className="sr-only">{label}</span>}
       <svg
         width={size}
         height={size}
@@ -117,7 +98,7 @@ export function ProgressRing({
           strokeDasharray={`${span} 1`}
         />
 
-        {/* Value arc — double drop-shadow for a soft inner+outer glow */}
+        {/* Value arc — crisp WHOOP/Oura geometric arc, zero neon filter */}
         <motion.circle
           cx={size / 2}
           cy={size / 2}
@@ -133,17 +114,7 @@ export function ProgressRing({
           transition={
             reduced
               ? { duration: 0 }
-              : { type: "spring", stiffness: 90, damping: 20, mass: 1 }
-          }
-          style={
-            glow
-              ? {
-                  filter: [
-                    `drop-shadow(0 0 4px ${a.color})`,
-                    `drop-shadow(0 0 12px color-mix(in srgb, ${a.color} 50%, transparent))`,
-                  ].join(" "),
-                }
-              : undefined
+              : { type: "spring", stiffness: 100, damping: 22, mass: 1 }
           }
         />
       </svg>

@@ -1,20 +1,16 @@
-import { shareContent } from "../../core/nativeBridge";
+import FlexCardSheet from "../progress/FlexCardSheet";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Settings as SettingsIcon,
-  Trophy,
   Camera,
-  Film,
   Plus,
   Heart,
-  Activity,
   Share2,
   Play,
   Flame,
   Clock,
   Dumbbell,
   ShieldCheck,
-  Scale,
   TrendingUp,
   Crown,
 } from "lucide-react";
@@ -22,6 +18,7 @@ import type { UserProfile, WorkoutLog } from "../../types";
 import { computeUnlockedAchievements } from "../progress/achievements";
 import TrophyRoom from "../progress/TrophyRoom";
 import { computeRank, computeXp } from "../progress/ranks";
+import { useProgress } from "../progress/progress";
 import { tapFeedback } from "../../core/haptics";
 import { useMyIdentity, setMyAvatarFromFile } from "../social/useSocial";
 import BiometricRecoveryHub from "../progress/BiometricRecoveryHub";
@@ -50,7 +47,9 @@ function AthleteProfileHubInner({
   const [reelStudioOpen, setReelStudioOpen] = useState(false);
   const [userReels, setUserReels] = useState<UserReel[]>([]);
   const identity = useMyIdentity();
+  const serverProg = useProgress(identity.uid);
   const [publicOpen, setPublicOpen] = useState(false);
+  const [flexShareOpen, setFlexShareOpen] = useState(false);
   const avatarUrl = identity.avatar;
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   useEffect(() => setAvatarLoadError(false), [avatarUrl]);
@@ -94,20 +93,29 @@ function AthleteProfileHubInner({
   };
 
   const rankState = useMemo(
-    () => computeRank(computeXp(profile, logs.length, unlockedBadges.size)),
-    [profile, logs.length, unlockedBadges],
+    () => {
+      const localXp = computeXp(profile, logs.length, unlockedBadges.size);
+      const unifiedXp = identity.uid ? Math.max(serverProg.xp, localXp) : localXp;
+      return computeRank(unifiedXp);
+    },
+    [profile, logs.length, unlockedBadges, identity.uid, serverProg.xp],
   );
+
+  const displayWorkouts = identity.uid ? Math.max(serverProg.totalWorkouts, logs.length) : logs.length;
+  const displayStreak = identity.uid ? Math.max(serverProg.streakDays, profile.streakDays || 0) : (profile.streakDays || 0);
 
   const displayName = identity.name || "Apex Athlete";
   const userHandle = identity.handle;
 
   const totalMinutes = useMemo(() => {
-    return logs.reduce((acc, l) => acc + (l.durationMinutes || 0), 0);
-  }, [logs]);
+    const logged = logs.reduce((acc, l) => acc + (l.durationMinutes || 0), 0);
+    return Math.max(profile.totalMinutes || 0, logged);
+  }, [logs, profile.totalMinutes]);
 
   const totalCalories = useMemo(() => {
-    return logs.reduce((acc, l) => acc + (l.estimatedCaloriesBurned || 0), 0);
-  }, [logs]);
+    const logged = logs.reduce((acc, l) => acc + (l.estimatedCaloriesBurned || 0), 0);
+    return Math.max(profile.totalCaloriesBurned || 0, logged);
+  }, [logs, profile.totalCaloriesBurned]);
 
   // Accurate BMI Calculation
   const bmiData = useMemo(() => {
@@ -130,13 +138,13 @@ function AthleteProfileHubInner({
   }, [profile.heightCm, profile.weightKg]);
 
   return (
-    <div className="w-full space-y-4 pb-28 text-ink animate-fade-in">
+    <div className="w-full space-y-2.5 pb-28 text-ink animate-fade-in">
       {/* -------------------- 1. ATHLETE PROFILE HEADER -------------------- */}
-      <div className="rounded-2xl border border-line bg-carbon p-5 shadow-sm">
-        <div className="flex items-start justify-between gap-4">
+      <div className="rounded-2xl border border-line bg-carbon px-3.5 py-3 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
           {/* Avatar with Camera Trigger */}
           <div className="relative shrink-0">
-            <div className="relative h-20 w-20 rounded-2xl overflow-hidden border border-line-strong bg-carbon flex items-center justify-center">
+            <div className="relative h-13 w-13 rounded-2xl overflow-hidden border border-line-strong bg-carbon flex items-center justify-center">
               {avatarUrl && !avatarLoadError ? (
                 <img
                   src={avatarUrl}
@@ -145,20 +153,21 @@ function AthleteProfileHubInner({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="h-full w-full flex items-center justify-center bg-graphite text-ink text-2xl font-bold">
+                <div className="h-full w-full flex items-center justify-center bg-graphite text-ink text-lg font-bold">
                   {displayName[0]?.toUpperCase() || "A"}
                 </div>
               )}
             </div>
             <button
               onClick={() => avatarInputRef.current?.click()}
-              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-xl bg-volt text-void border border-black shadow-sm active:scale-95 transition"
+              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-lg bg-volt text-void border-2 border-void shadow-sm active:scale-95 transition"
               title="Change Profile Photo"
               aria-label="Upload photo"
             >
-              <Camera className="h-3.5 w-3.5 stroke-[2.5]" />
+              <Camera className="h-3 w-3 stroke-[2.5]" />
             </button>
             <input
+              key="profile-avatar-file"
               ref={avatarInputRef}
               type="file"
               accept="image/*"
@@ -169,30 +178,15 @@ function AthleteProfileHubInner({
 
           {/* Profile Name & Status */}
           <div className="min-w-0 flex-1 pt-0.5">
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-ink truncate">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h1 className="text-lg font-bold leading-snug tracking-tight text-ink">
                 {displayName}
               </h1>
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
                 <ShieldCheck className="h-3.5 w-3.5" />
               </span>
             </div>
-            <p className="text-xs font-medium text-ink-3">@{userHandle}</p>
-
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              <span
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold"
-                style={{ background: `${rankState.rank.color}22`, color: rankState.rank.color }}
-              >
-                <Crown className="h-3 w-3" /> {rankState.rank.name} · Lv {rankState.level}
-              </span>
-              <span className="rounded-lg bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2">
-                {profile.fitnessLevel || "Intermediate"}
-              </span>
-              <span className="rounded-lg bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2">
-                {profile.goal || "Strength"}
-              </span>
-            </div>
+            <p className="truncate text-xs font-medium text-ink-3">@{userHandle}</p>
           </div>
 
           {/* Settings Trigger */}
@@ -201,24 +195,41 @@ function AthleteProfileHubInner({
               tapFeedback();
               onOpenSettings();
             }}
-            className="flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 hover:text-ink transition active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
             title="App Settings"
             aria-label="Settings"
           >
-            <SettingsIcon className="h-5 w-5" />
+            <SettingsIcon className="h-4.5 w-4.5" strokeWidth={1.5} />
           </button>
         </div>
 
+        {/* Status Badges Row */}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span
+            className="font-numeric inline-flex items-center gap-1.5 rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink tabular-nums"
+            title="Combines completed workouts, badges, and Arena progression"
+          >
+            <span className="inline-block h-2 w-2 rounded-full" style={{ background: rankState.rank.color }} />
+            <Crown className="h-3 w-3 text-volt" strokeWidth={1.5} /> {rankState.rank.name} · Lv {rankState.level}
+          </span>
+          <span className="font-numeric rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 tabular-nums">
+            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins}W` : ""}
+          </span>
+          <span className="rounded-lg bg-graphite px-2.5 py-1 text-xs font-medium text-ink-2">
+            {profile.fitnessLevel || "Intermediate"} · {profile.goal || "Strength"}
+          </span>
+        </div>
+
         {/* Action Buttons Strip */}
-        <div className="mt-4 flex items-center gap-2 pt-2 border-t border-line">
+        <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
           <button
             onClick={() => {
               tapFeedback();
               onEditProfile();
             }}
-            className="flex-1 rounded-xl bg-graphite hover:bg-graphite border border-line py-2.5 text-xs font-semibold text-ink transition text-center active:scale-98 min-h-[44px]"
+            className="min-h-[44px] flex-1 whitespace-nowrap rounded-xl border border-line bg-graphite px-3 text-center text-xs font-semibold text-ink transition hover:border-line-strong active:scale-[0.98]"
           >
-            Edit Physical Profile
+            Edit Profile
           </button>
           {identity.signedIn && (
             <button
@@ -226,105 +237,105 @@ function AthleteProfileHubInner({
                 tapFeedback();
                 setPublicOpen(true);
               }}
-              className="flex min-h-[44px] px-3 items-center justify-center gap-1.5 rounded-xl bg-graphite border border-line text-xs font-semibold text-ink-2 transition active:scale-98"
-              title="Public profile"
+              className="flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+              title="Public profile preview"
             >
-              <span>Public profile</span>
+              <span>Public View</span>
             </button>
           )}
           <button
             onClick={() => {
               tapFeedback();
-              void shareContent({
-                title: `${displayName} — Apex Athlete`,
-                text: `Training with Apex Pulse. Completed ${logs.length} sessions!`,
-              });
+              setFlexShareOpen(true);
             }}
-            className="flex min-h-[44px] px-3 items-center justify-center gap-1.5 rounded-xl bg-graphite hover:bg-graphite border border-line text-xs font-semibold text-ink-2 transition active:scale-98"
-            title="Share Profile"
+            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+            title="Share Profile Card"
           >
-            <Share2 className="h-4 w-4" />
+            <Share2 className="h-4 w-4" strokeWidth={1.5} />
             <span>Share</span>
           </button>
         </div>
       </div>
 
       {/* -------------------- 2. ATHLETIC TELEMETRY TILES -------------------- */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2">
         {/* Workouts */}
-        <div className="rounded-2xl border border-line bg-carbon p-4">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Workouts
             </span>
-            <Dumbbell className="h-4 w-4 text-ink-3" />
+            <Dumbbell className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
-            {logs.length}
+          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
+            {displayWorkouts}
           </p>
-          <span className="text-xs text-ink-3 font-medium">Logged Sessions</span>
+          <span className="text-[11px] font-medium text-ink-3">Sessions</span>
         </div>
 
         {/* Active Streak */}
-        <div className="rounded-2xl border border-line bg-carbon p-4">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Streak
             </span>
-            <Flame className="h-4 w-4 text-orange-500" />
+            <Flame className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
-            {profile.streakDays || 0}
-            <span className="text-sm font-semibold text-ink-3 ml-1">days</span>
+          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
+            {displayStreak}
           </p>
-          <span className="text-xs text-ink-3 font-medium">Consecutive Days</span>
+          <span className="text-[11px] font-medium text-ink-3">Day streak</span>
         </div>
 
         {/* Minutes */}
-        <div className="rounded-2xl border border-line bg-carbon p-4">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Time
             </span>
-            <Clock className="h-4 w-4 text-blue-400" />
+            <Clock className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
-            {totalMinutes}
-            <span className="text-sm font-semibold text-ink-3 ml-1">min</span>
+          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
+            {totalMinutes === 0 && displayWorkouts > 0 ? "—" : totalMinutes}
           </p>
-          <span className="text-xs text-ink-3 font-medium">Total Duration</span>
+          <span className="text-[11px] font-medium text-ink-3">
+            {totalMinutes === 0 && displayWorkouts > 0 ? "No sync data" : "Minutes"}
+          </span>
         </div>
 
         {/* Calories */}
-        <div className="rounded-2xl border border-line bg-carbon p-4">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Calories
             </span>
-            <TrendingUp className="h-4 w-4 text-emerald-400" />
+            <TrendingUp className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
-            {totalCalories}
-            <span className="text-sm font-semibold text-ink-3 ml-1">kcal</span>
+          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
+            {totalCalories === 0 && displayWorkouts > 0 ? "—" : totalCalories}
           </p>
-          <span className="text-xs text-ink-3 font-medium">Estimated Burn</span>
+          <span className="text-[11px] font-medium text-ink-3">
+            {totalCalories === 0 && displayWorkouts > 0 ? "No sync data" : "kcal burned"}
+          </span>
         </div>
       </div>
 
       {/* -------------------- 3. SEGMENTED NAVIGATION PILLS -------------------- */}
-      <div className="flex items-center gap-2 rounded-2xl border border-line bg-carbon p-1.5">
+      <div
+        className="sticky z-20 -mx-1 flex items-center gap-1 rounded-2xl border border-line bg-carbon px-1.5 py-1 shadow-sm"
+        style={{ top: "calc(max(env(safe-area-inset-top, 0px), 36px) + 60px)" }}
+      >
         <button
           onClick={() => {
             tapFeedback();
             setActiveTab("history");
           }}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition min-h-[44px] ${
+          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "history"
-              ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
-              : "text-ink-3 hover:text-ink"
+              ? "bg-graphite text-ink ring-1 ring-line-strong"
+              : "text-ink-2 hover:text-ink"
           }`}
         >
-          <Activity className="h-4 w-4" />
           <span>Workouts</span>
         </button>
 
@@ -333,13 +344,12 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("biometrics");
           }}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition min-h-[44px] ${
+          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "biometrics"
               ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
-              : "text-ink-3 hover:text-ink"
+              : "text-ink-2 hover:text-ink"
           }`}
         >
-          <Scale className="h-4 w-4" />
           <span>Biometrics</span>
         </button>
 
@@ -348,13 +358,12 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("achievements");
           }}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition min-h-[44px] ${
+          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "achievements"
               ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
-              : "text-ink-3 hover:text-ink"
+              : "text-ink-2 hover:text-ink"
           }`}
         >
-          <Trophy className="h-4 w-4" />
           <span>Trophies</span>
         </button>
 
@@ -363,13 +372,12 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("reels");
           }}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition min-h-[44px] ${
+          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "reels"
               ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
-              : "text-ink-3 hover:text-ink"
+              : "text-ink-2 hover:text-ink"
           }`}
         >
-          <Film className="h-4 w-4" />
           <span>Posts</span>
         </button>
       </div>
@@ -380,13 +388,19 @@ function AthleteProfileHubInner({
       {activeTab === "history" && (
         <div className="space-y-3">
           {logs.length === 0 ? (
-            <div className="rounded-2xl border border-line bg-carbon p-8 text-center space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-graphite text-ink-3">
-                <Dumbbell className="h-6 w-6" />
+            <div className="rounded-2xl border border-line bg-carbon p-4 text-center space-y-2">
+              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-graphite text-ink-3">
+                <Dumbbell className="h-4 w-4" />
               </div>
-              <h3 className="text-base font-bold text-ink">No Workouts Logged Yet</h3>
+              <h3 className="text-sm font-bold text-ink">
+                {displayWorkouts > 0
+                  ? `${displayWorkouts} Cloud Sessions Synced`
+                  : "No Workouts Logged Yet"}
+              </h3>
               <p className="text-xs text-ink-3 max-w-sm mx-auto leading-relaxed">
-                Log your first workout session to track volume, training duration, and weekly progress.
+                {displayWorkouts > 0
+                  ? "Complete your next workout on this phone to record detailed local splits."
+                  : "Log your first workout session to track volume, training duration, and weekly progress."}
               </p>
               <button
                 onClick={() => {
@@ -622,7 +636,27 @@ function AthleteProfileHubInner({
           onReelPublished={handleReelPublished}
         />
       )}
-      {publicOpen && identity.uid && <PublicProfileSheet uid={identity.uid} onClose={() => setPublicOpen(false)} />}
+      {publicOpen && identity.uid && <PublicProfileSheet uid={identity.uid} readOnly onClose={() => setPublicOpen(false)} />}
+      {flexShareOpen && (
+        <FlexCardSheet
+          onClose={() => setFlexShareOpen(false)}
+          shareText={`Training with Apex Pulse — ${rankState.rank.name} Level ${rankState.level}, ${displayWorkouts} workouts completed.`}
+          data={{
+            kind: "milestone",
+            source: "level",
+            eyebrow: "Athlete profile",
+            value: String(rankState.level),
+            unit: "level",
+            title: `${rankState.rank.name} · ${displayWorkouts} sessions`,
+            progress: rankState.progress,
+            stats: [
+              { label: "Streak", value: `${displayStreak}d` },
+              { label: "Arena", value: String(serverProg.rating || 1000) },
+              { label: "Minutes", value: String(totalMinutes) },
+            ],
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Activity,
   BatteryCharging,
@@ -11,6 +11,12 @@ import {
 } from "lucide-react";
 import { WorkoutLog, UserProfile } from "../../types";
 import { tapFeedback, successFeedback } from "../../core/haptics";
+import {
+  DAILY_WATER_GLASS_GOAL,
+  WATER_CHANGED_EVENT,
+  getTodayWaterGlasses,
+  logWaterGlass,
+} from "./wellness";
 
 export interface BiometricsData {
   strainScore: number;
@@ -32,8 +38,8 @@ export function computeBiometrics(logs: WorkoutLog[]): BiometricsData {
       21.0,
       Math.round((Math.log10(todayMinutes * 2 + todayCals / 15 + 1) * 6.5) * 10) / 10
     );
-  } else {
-    strain = 2.4;
+  } else if (logs.length > 0) {
+    strain = 1.2;
   }
 
   const lastLog = logs[0];
@@ -42,7 +48,9 @@ export function computeBiometrics(logs: WorkoutLog[]): BiometricsData {
     : 72;
 
   let rec = 88;
-  if (hoursSinceLast < 12) {
+  if (logs.length === 0) {
+    rec = 88;
+  } else if (hoursSinceLast < 12) {
     rec = Math.max(45, Math.round(55 + (hoursSinceLast / 12) * 20));
   } else if (hoursSinceLast < 24) {
     rec = Math.round(75 + ((hoursSinceLast - 12) / 12) * 18);
@@ -64,7 +72,9 @@ export function computeBiometrics(logs: WorkoutLog[]): BiometricsData {
   const armsRec = recentNames.includes("arm") || recentNames.includes("bicep") ? 55 : 95;
 
   let coachAdvice = "";
-  if (rec >= 85) {
+  if (logs.length === 0) {
+    coachAdvice = "Log your first workout to calibrate recovery & muscle strain.";
+  } else if (rec >= 85) {
     coachAdvice = "Body is primed for maximum intensity today.";
   } else if (rec >= 65) {
     coachAdvice = "Moderate fatigue detected. Steady volume recommended.";
@@ -110,60 +120,66 @@ export function BiometricSummaryCard({
         tapFeedback();
         onOpenFull();
       }}
-      className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-line bg-carbon p-5 shadow-md backdrop-blur-xl transition hover:border-line cursor-pointer"
+      className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-line bg-carbon p-5 transition-transform duration-200 hover:border-line-strong active:scale-[0.98] cursor-pointer"
     >
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-line bg-graphite text-cyan-400 shadow-sm">
-            <BatteryCharging className="h-4 w-4" />
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-graphite text-volt">
+            <BatteryCharging className="h-4 w-4" strokeWidth={1.5} />
           </span>
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-ink">Daily Readiness</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink">Daily Readiness</h3>
             <p className="text-[11px] text-ink-3">Training Readiness (Estimated)</p>
           </div>
         </div>
 
         <span
-          className={`rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[11px] font-bold ${
-            recoveryScore >= 80 ? "text-emerald-400" : recoveryScore >= 60 ? "text-amber-400" : "text-rose-400"
+          className={`rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[11px] font-semibold ${
+            logs.length === 0 ? "text-ink-2" : recoveryScore >= 80 ? "text-emerald" : recoveryScore >= 60 ? "text-gold" : "text-ember"
           }`}
         >
-          {recoveryScore >= 80 ? "Peak State" : recoveryScore >= 60 ? "Steady" : "Rest Mode"}
+          {logs.length === 0 ? "Baseline" : recoveryScore >= 80 ? "Peak State" : recoveryScore >= 60 ? "Steady" : "Rest Mode"}
         </span>
       </div>
 
-      <div className="my-3.5 grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-white/5 bg-black/40 p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-4">Readiness</p>
-          <p className={`mt-0.5 text-2xl font-black bg-gradient-to-r ${getRecoveryColor(recoveryScore)} bg-clip-text text-transparent`}>
+      <div className="my-4 grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-line bg-graphite p-3.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Readiness</p>
+          <p
+            className={`font-numeric mt-1 text-2xl font-bold tabular-nums ${
+              recoveryScore >= 80 ? "text-emerald" : recoveryScore >= 60 ? "text-gold" : "text-ember"
+            }`}
+          >
             {recoveryScore}%
           </p>
-          <div className="mt-2 h-1.5 w-full rounded-full bg-graphite overflow-hidden">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-void">
             <div
-              className={`h-full rounded-full bg-gradient-to-r ${getRecoveryColor(recoveryScore)}`}
+              className={`h-full rounded-full transition-all duration-300 ${
+                recoveryScore >= 80 ? "bg-emerald" : recoveryScore >= 60 ? "bg-gold" : "bg-ember"
+              }`}
               style={{ width: `${recoveryScore}%` }}
             />
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/5 bg-black/40 p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-4">Daily Strain</p>
-          <p className="mt-0.5 text-2xl font-black text-amber-400">
-            {strainScore.toFixed(1)} <span className="text-[11px] font-normal text-ink-4">/ 21</span>
+        <div className="rounded-2xl border border-line bg-graphite p-3.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Daily Strain</p>
+          <p className="font-numeric mt-1 text-2xl font-bold text-gold tabular-nums">
+            {strainScore.toFixed(1)} <span className="text-[11px] font-normal text-ink-3">/ 21</span>
           </p>
-          <div className="mt-2 h-1.5 w-full rounded-full bg-graphite overflow-hidden">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-void">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
+              className="h-full rounded-full bg-gold transition-all duration-300"
               style={{ width: `${Math.min(100, (strainScore / 21) * 100)}%` }}
             />
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-ink-3 gap-2">
-        <span className="text-ink-2 font-medium leading-snug line-clamp-2">{advice}</span>
-        <span className="flex items-center gap-0.5 text-cyan-400 font-bold shrink-0 group-hover:translate-x-0.5 transition-transform">
-          Details <ChevronRight className="h-3.5 w-3.5" />
+      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-3">
+        <span className="line-clamp-2 font-medium leading-snug text-ink-2">{advice}</span>
+        <span className="flex shrink-0 items-center gap-0.5 font-semibold text-volt transition-transform group-hover:translate-x-0.5">
+          Details <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
         </span>
       </div>
     </div>
@@ -182,15 +198,13 @@ export default function BiometricRecoveryHub({
   profile: _profile,
   onClose,
 }: BiometricRecoveryHubProps) {
-  const [hydrationCount, setHydrationCount] = useState<number>(() => {
-    try {
-      const today = new Date().toDateString();
-      const saved = localStorage.getItem(`apex_hydration_${today}`);
-      return saved ? parseInt(saved, 10) : 4;
-    } catch {
-      return 4;
-    }
-  });
+  const [hydrationCount, setHydrationCount] = useState<number>(() => getTodayWaterGlasses());
+
+  useEffect(() => {
+    const onSync = () => setHydrationCount(getTodayWaterGlasses());
+    window.addEventListener(WATER_CHANGED_EVENT, onSync);
+    return () => window.removeEventListener(WATER_CHANGED_EVENT, onSync);
+  }, []);
 
   const [shieldActive, setShieldActive] = useState<boolean>(() => {
     return localStorage.getItem("apex_streak_shield_equipped") !== "false";
@@ -205,10 +219,8 @@ export default function BiometricRecoveryHub({
 
   const handleAddWater = () => {
     tapFeedback();
-    const next = hydrationCount + 1;
+    const next = logWaterGlass(1);
     setHydrationCount(next);
-    const today = new Date().toDateString();
-    localStorage.setItem(`apex_hydration_${today}`, next.toString());
   };
 
   const handleToggleShield = () => {
@@ -220,15 +232,15 @@ export default function BiometricRecoveryHub({
   };
 
   return (
-    <div className="space-y-5 text-slate-100">
+    <div className="space-y-5 text-ink">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 shadow-sm">
-            <BatteryCharging className="h-5 w-5" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-graphite text-volt">
+            <BatteryCharging className="h-5 w-5" strokeWidth={1.5} />
           </div>
           <div>
-            <h2 className="text-lg font-black tracking-tight text-ink">Biometric Readiness</h2>
+            <h2 className="font-display text-lg font-bold tracking-tight text-ink">Biometric Readiness</h2>
             <p className="text-xs text-ink-3">Daily Recovery & Strain</p>
           </div>
         </div>
@@ -236,7 +248,8 @@ export default function BiometricRecoveryHub({
         {onClose && (
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-graphite border border-line text-ink-3 hover:text-ink"
+            aria-label="Close readiness modal"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
           >
             ✕
           </button>
@@ -244,112 +257,113 @@ export default function BiometricRecoveryHub({
       </div>
 
       {/* Primary Battery & Strain Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* Recovery Score Card */}
-        <div className="rounded-2xl border border-line bg-carbon/90 p-4 shadow-md backdrop-blur">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-3 flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5 text-cyan-400" /> Recovery
+        <div className="rounded-2xl border border-line bg-carbon p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+              <Activity className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> Recovery
             </span>
             <span
-              className={`text-xs font-bold px-2 py-0.5 rounded-full border border-line bg-graphite ${
-                recoveryScore >= 80 ? "text-emerald-400" : recoveryScore >= 60 ? "text-amber-400" : "text-rose-400"
+              className={`rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[11px] font-semibold ${
+                logs.length === 0 ? "text-ink-2" : recoveryScore >= 80 ? "text-emerald" : recoveryScore >= 60 ? "text-gold" : "text-ember"
               }`}
             >
-              {recoveryScore >= 80 ? "Peak State" : recoveryScore >= 60 ? "Steady" : "Tired"}
+              {logs.length === 0 ? "Baseline" : recoveryScore >= 80 ? "Peak State" : recoveryScore >= 60 ? "Steady" : "Tired"}
             </span>
           </div>
 
           <div className="flex items-baseline gap-2">
             <span
-              className={`text-4xl font-black tracking-tight bg-gradient-to-r ${getRecoveryColor(
-                recoveryScore
-              )} bg-clip-text text-transparent`}
+              className={`font-numeric text-4xl font-bold tracking-tight tabular-nums ${
+                recoveryScore >= 80 ? "text-emerald" : recoveryScore >= 60 ? "text-gold" : "text-ember"
+              }`}
             >
               {recoveryScore}%
             </span>
-            <span className="text-xs font-semibold text-ink-3">Readiness</span>
+            <span className="text-xs font-medium text-ink-3">Readiness</span>
           </div>
 
-          <div className="mt-3 relative h-2.5 w-full rounded-full bg-graphite overflow-hidden">
+          <div className="relative mt-3 h-2 w-full overflow-hidden rounded-full bg-void">
             <div
-              className={`h-full rounded-full bg-gradient-to-r ${getRecoveryColor(
-                recoveryScore
-              )} transition-all duration-700`}
+              className={`h-full rounded-full transition-all duration-300 ${
+                recoveryScore >= 80 ? "bg-emerald" : recoveryScore >= 60 ? "bg-gold" : "bg-ember"
+              }`}
               style={{ width: `${recoveryScore}%` }}
             />
           </div>
 
-          <p className="mt-2.5 text-xs text-ink-2 font-medium leading-relaxed">
+          <p className="mt-3 text-xs font-medium leading-relaxed text-ink-2">
             {advice}
           </p>
         </div>
 
         {/* Daily Strain Card */}
-        <div className="rounded-2xl border border-line bg-carbon/90 p-4 shadow-md backdrop-blur">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-3 flex items-center gap-1.5">
-              <Flame className="h-3.5 w-3.5 text-amber-400" /> Daily Strain
+        <div className="rounded-2xl border border-line bg-carbon p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+              <Flame className="h-3.5 w-3.5 text-gold" strokeWidth={1.5} /> Daily Strain
             </span>
-            <button aria-label="What daily strain means"
+            <button
+              aria-label="What daily strain means"
               onClick={() => setShowTooltip(!showTooltip)}
-              className="text-ink-4 hover:text-ink"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 transition hover:text-ink"
             >
-              <Info className="h-3.5 w-3.5" />
+              <Info className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
 
           <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-black tracking-tight text-amber-400">
+            <span className="font-numeric text-4xl font-bold tracking-tight text-gold tabular-nums">
               {strainScore.toFixed(1)}
             </span>
-            <span className="text-xs font-semibold text-ink-3">/ 21.0 Max</span>
+            <span className="font-numeric text-xs font-medium text-ink-3 tabular-nums">/ 21.0 Max</span>
           </div>
 
-          <div className="mt-3 relative h-2.5 w-full rounded-full bg-graphite overflow-hidden">
+          <div className="relative mt-3 h-2 w-full overflow-hidden rounded-full bg-void">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-700"
+              className="h-full rounded-full bg-gold transition-all duration-300"
               style={{ width: `${Math.min(100, (strainScore / 21) * 100)}%` }}
             />
           </div>
 
-          <p className="mt-2.5 text-xs text-ink-3 font-medium">
+          <p className="mt-3 text-xs font-medium text-ink-2">
             {strainScore > 14 ? "Target strain achieved" : "Ready to train today"}
           </p>
         </div>
       </div>
 
       {/* Muscle Group Recovery Bars */}
-      <div className="rounded-2xl border border-line bg-carbon/80 p-4 shadow-md backdrop-blur">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-ink-2 mb-3 flex items-center gap-2">
-          <Zap className="h-3.5 w-3.5 text-cyan-400" /> Muscle Group Readiness
+      <div className="rounded-2xl border border-line bg-carbon p-5">
+        <h3 className="mb-3.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-2">
+          <Zap className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> Muscle Group Readiness
         </h3>
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {muscleStatus.map((m) => (
-            <div key={m.name} className="space-y-1">
-              <div className="flex justify-between text-xs font-semibold">
+            <div key={m.name} className="space-y-1.5">
+              <div className="flex justify-between text-xs font-medium">
                 <span className="text-ink-2">{m.name}</span>
                 <span
-                  className={
+                  className={`font-numeric tabular-nums ${
                     m.pct >= 85
-                      ? "text-emerald-400"
+                      ? "text-emerald"
                       : m.pct >= 60
-                      ? "text-amber-400"
-                      : "text-rose-400"
-                  }
+                      ? "text-gold"
+                      : "text-ember"
+                  }`}
                 >
                   {m.pct}% {m.pct >= 85 ? "Recovered" : "Repairing"}
                 </span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-graphite overflow-hidden">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-void">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
+                  className={`h-full rounded-full transition-all duration-300 ${
                     m.pct >= 85
-                      ? "bg-gradient-to-r from-emerald-500 to-cyan-400"
+                      ? "bg-emerald"
                       : m.pct >= 60
-                      ? "bg-gradient-to-r from-amber-500 to-yellow-400"
-                      : "bg-gradient-to-r from-rose-500 to-orange-400"
+                      ? "bg-gold"
+                      : "bg-ember"
                   }`}
                   style={{ width: `${m.pct}%` }}
                 />
@@ -360,21 +374,21 @@ export default function BiometricRecoveryHub({
       </div>
 
       {/* Habit Rituals */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {/* Streak Shield Protection */}
-        <div className="rounded-2xl border border-line bg-carbon/80 p-4 shadow-md flex items-center justify-between">
+        <div className="flex items-center justify-between rounded-2xl border border-line bg-carbon p-4">
           <div className="flex items-center gap-3">
             <div
               className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
                 shieldActive
-                  ? "border-cyan-500/40 bg-cyan-950/40 text-cyan-400"
-                  : "border-line bg-graphite text-ink-4"
+                  ? "border-volt/30 bg-volt/10 text-volt"
+                  : "border-line bg-graphite text-ink-3"
               }`}
             >
-              <Shield className="h-5 w-5" />
+              <Shield className="h-5 w-5" strokeWidth={1.5} />
             </div>
             <div>
-              <p className="text-xs font-bold text-ink">Streak Shield</p>
+              <p className="text-xs font-semibold text-ink">Streak Shield</p>
               <p className="text-[11px] text-ink-3">
                 {shieldActive ? "Streak protected" : "Shield unequipped"}
               </p>
@@ -383,10 +397,10 @@ export default function BiometricRecoveryHub({
 
           <button
             onClick={handleToggleShield}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition active:scale-95 ${
+            className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${
               shieldActive
-                ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
-                : "bg-graphite text-white hover:bg-graphite"
+                ? "border border-volt/30 bg-volt/15 text-volt"
+                : "border border-line bg-graphite text-ink hover:border-line-strong"
             }`}
           >
             {shieldActive ? "Equipped" : "Equip"}
@@ -394,22 +408,24 @@ export default function BiometricRecoveryHub({
         </div>
 
         {/* Daily Hydration Logger */}
-        <div className="rounded-2xl border border-line bg-carbon/80 p-4 shadow-md flex items-center justify-between">
+        <div className="flex items-center justify-between rounded-2xl border border-line bg-carbon p-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-500/40 bg-blue-950/40 text-blue-400">
-              <Droplets className="h-5 w-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-volt/30 bg-volt/10 text-volt">
+              <Droplets className="h-5 w-5" strokeWidth={1.5} />
             </div>
             <div>
-              <p className="text-xs font-bold text-ink">{hydrationCount * 250}ml Hydrated</p>
-              <p className="text-[11px] text-ink-3">{hydrationCount} / 12 Glasses</p>
+              <p className="font-numeric text-xs font-semibold text-ink tabular-nums">{hydrationCount * 250}ml Hydrated</p>
+              <p className="font-numeric text-[11px] text-ink-3 tabular-nums">
+                {hydrationCount} / {DAILY_WATER_GLASS_GOAL} Glasses
+              </p>
             </div>
           </div>
 
           <button
             onClick={handleAddWater}
-            className="flex items-center gap-1 px-3 py-1 rounded-lg bg-blue-600/30 text-blue-300 border border-blue-500/40 text-xs font-bold transition hover:bg-blue-600/40 active:scale-95"
+            className="flex min-h-[44px] items-center gap-1 rounded-xl border border-volt/30 bg-volt/15 px-3.5 py-2 text-xs font-semibold text-volt transition hover:bg-volt/25 active:scale-[0.98]"
           >
-            <span>+250ml</span>
+            <span className="font-numeric tabular-nums">+250ml</span>
           </button>
         </div>
       </div>

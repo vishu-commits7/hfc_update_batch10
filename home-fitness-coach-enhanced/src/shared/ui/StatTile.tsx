@@ -76,9 +76,9 @@ export function StatTile({
           pushing a trailing pill out of the tile. */}
       <div className="flex min-w-0 items-center gap-2">
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-graphite text-ink-2">
-          <Icon className="h-3.5 w-3.5" strokeWidth={2.4} />
+          <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
         </div>
-        <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-wider text-ink-3">
+        <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-ink-3">
           {label}
         </span>
       </div>

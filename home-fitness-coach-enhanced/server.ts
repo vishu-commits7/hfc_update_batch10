@@ -1,125 +1,99 @@
 import express from "express";
 import path from "path";
+import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
+import { generateApexNeuralWorkout } from "./src/features/workout/proceduralWorkout";
 
 dotenv.config();
 
 const app = express();
-app.use(express.json({ limit: "1mb" }));
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use(express.json({ limit: "512kb" }));
 
-// Enable CORS for mobile apps (Capacitor/WebView) and web clients
+// Reject malformed JSON cleanly without leaking stack traces
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err?.type === "entity.parse.failed" || err instanceof SyntaxError) {
+    return res.status(400).json({ error: "Invalid JSON payload" });
+  }
+  next(err);
+});
+
+// Security headers (CSP-safe for Vite/Capacitor + OAuth popups)
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  next();
+});
+
+const ALLOWED_ORIGINS = new Set([
+  "capacitor://localhost",
+  "http://localhost",
+  "https://localhost",
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "https://hfc-update-batch10.onrender.com",
+  ...(process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean),
+]);
+
+// Origin-validated CORS for Capacitor WebViews and authorized web origins
 app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.header("Access-Control-Allow-Origin", origin);
+    res.header("Vary", "Origin");
+  } else if (!origin) {
+    res.header("Access-Control-Allow-Origin", "*");
+  }
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
   res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-gemini-key, x-app-secret");
   if (req.method === "OPTIONS") {
-    return res.sendStatus(200);
+    return res.sendStatus(204);
   }
   next();
 });
 
-const PORT = 3000;
+// Sliding-window in-memory rate limiter (per IP)
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits.entries()) {
+      if (v.resetAt <= now) hits.delete(k);
+    }
+  }, Math.max(30_000, windowMs)).unref();
 
-// Rich generative biomechanical synthesizer providing dynamic variations tailored to user inputs
-function generateApexNeuralWorkout(options: {
-  fitnessLevel: string;
-  goal: string;
-  duration: number;
-  targetArea: string;
-  equipment: string[];
-  healthNotes?: string;
-}) {
-  const { fitnessLevel, goal, duration, targetArea, equipment, healthNotes: _healthNotes } = options;
-
-  // Kinetic movement database categorized by plane and joint vectors
-  const movementsByRegion: Record<string, Array<{ name: string; description: string; targetMuscle: string; durationSeconds: number; reps: number; restSeconds: number }>> = {
-    "Upper Body": [
-      { name: "Classic Push-ups", description: "Standard shoulder-width press, maintaining rigid core alignment and full scapular retraction on the descent.", targetMuscle: "Pectoralis Major & Triceps Brachii", durationSeconds: 0, reps: fitnessLevel === "Advanced" ? 22 : fitnessLevel === "Intermediate" ? 14 : 8, restSeconds: 25 },
-      { name: "Archer Push-up Glide", description: "Unilateral eccentric glide sliding the torso laterally across the primary pressing arm to overload single-side pectorals.", targetMuscle: "Sternocostal Pectorals & Anterior Deltoid", durationSeconds: 0, reps: fitnessLevel === "Advanced" ? 12 : 8, restSeconds: 30 },
-      { name: "Pike Push-ups", description: "Hips elevated into a high inverted V. Press vertically downward aligning load directly along the clavicular deltoid vector.", targetMuscle: "Anterior Deltoids & Upper Trapezius", durationSeconds: 0, reps: fitnessLevel === "Advanced" ? 15 : 10, restSeconds: 30 },
-      { name: "Scapular Incline Matrix", description: "Isometric protraction with rhythmic arm pulses to activate the serratus anterior and rotator cuff stabilization.", targetMuscle: "Serratus Anterior & Rotator Cuff", durationSeconds: 40, reps: 0, restSeconds: 20 },
-      { name: "Diamond Push-ups", description: "Narrow thumb-to-index hand placement directly beneath the sternum to direct peak torque through the medial triceps.", targetMuscle: "Medial Triceps & Sternum Pecs", durationSeconds: 0, reps: fitnessLevel === "Advanced" ? 16 : 9, restSeconds: 30 },
-      { name: "Offset Kinetic Scapular Push-up", description: "Asymmetrical hand positioning inducing rotational trunk anti-flexion while demanding unilateral shoulder stabilization.", targetMuscle: "Serratus Anterior & Deep Stabilizers", durationSeconds: 40, reps: 0, restSeconds: 20 },
-      { name: "Prone Cobra Scapular Retraction", description: "Prone position with external humeral rotation, squeezing shoulder blades together against gravity for thoracic extension.", targetMuscle: "Rhomboids & Lower Trapezius", durationSeconds: 45, reps: 0, restSeconds: 15 }
-    ],
-    "Lower Body": [
-      { name: "Bodyweight Squats", description: "Feet shoulder-width apart, hips tracking backward into full knee flexion, driving through mid-foot with upright spine.", targetMuscle: "Quadriceps, Glutes & Adductors", durationSeconds: 45, reps: 0, restSeconds: 20 },
-      { name: "Triple-Extension Piston Squat", description: "Explosive rapid cadence squats with synchronous ankle plantarflexion, knee extension, and hip drive at apex.", targetMuscle: "Fast-Twitch Quadriceps & Gluteus", durationSeconds: 35, reps: 0, restSeconds: 25 },
-      { name: "Jump Squats", description: "Dynamic reactive plyometric squats converting eccentric deceleration immediately into vertical propulsion.", targetMuscle: "Explosive Tendon Complex & Glutes", durationSeconds: 35, reps: 0, restSeconds: 30 },
-      { name: "Pistol Deceleration Squat", description: "Single-leg eccentric lowering drill targeting unilateral hip stability, knee tracking, and ankle dorsiflexion.", targetMuscle: "Unilateral Quadriceps & Glute Medius", durationSeconds: 40, reps: 0, restSeconds: 25 },
-      { name: "Reverse Lunges", description: "Controlled backward step maintaining 90° anterior knee angle and vertical torso, loading gluteal stretch.", targetMuscle: "Gluteus Maximus & Hamstrings", durationSeconds: 45, reps: 0, restSeconds: 20 },
-      { name: "Glute Bridges", description: "Supine pelvic thrust driving through calcaneus, achieving full hip extension with 1-second peak isometric glute squeeze.", targetMuscle: "Gluteus Maximus & Posterior Chain", durationSeconds: 45, reps: 0, restSeconds: 20 },
-      { name: "Curtsy Deficit Lunge Pulse", description: "Cross-body backward step loading the gluteus medius in the transverse plane with a 2-inch bottom pulse.", targetMuscle: "Gluteus Medius & Abductors", durationSeconds: 40, reps: 0, restSeconds: 20 }
-    ],
-    "Core / Abs": [
-      { name: "Forearm Plank", description: "Elbows grounded below shoulders, pelvis tucked in posterior tilt, drawing navel upward toward spine with locked glutes.", targetMuscle: "Transverse Abdominis & Deep Core", durationSeconds: fitnessLevel === "Advanced" ? 60 : 40, reps: 0, restSeconds: 20 },
-      { name: "Isometric Hollow Scapular Glide", description: "Lumbar spine anchored flat to floor, legs extended at 30°, small rhythmic arm reaches generating peak intra-abdominal pressure.", targetMuscle: "Rectus Abdominis & Transverse Core", durationSeconds: 40, reps: 0, restSeconds: 20 },
-      { name: "Russian Twists", description: "Seated V-sit posture with heels hovering. Controlled torso rotation driving oblique recruitment across transverse plane.", targetMuscle: "Internal & External Obliques", durationSeconds: 40, reps: 0, restSeconds: 20 },
-      { name: "Mountain Climbers", description: "High-plank posture with rapid alternating knee drives, stabilizing pelvic girdle against rotational torque.", targetMuscle: "Rectus Abdominis & Hip Flexors", durationSeconds: 35, reps: 0, restSeconds: 20 },
-      { name: "Dead Bug", description: "Supine contra-lateral arm and leg extension keeping the lumbar spine pinned firmly to the floor throughout.", targetMuscle: "Deep Lumbar & Pelvic Stability", durationSeconds: 45, reps: 0, restSeconds: 15 },
-      { name: "Side Plank Scapular Tap", description: "Lateral bridge with active bottom glute drive while the top arm reaches underneath the ribcage for rotary control.", targetMuscle: "Quadratus Lumborum & Obliques", durationSeconds: 35, reps: 0, restSeconds: 20 }
-    ],
-    "Cardio Blitz": [
-      { name: "Jumping Jacks", description: "Coordinated kinetic jumps with rapid arm abduction and soft landing through the forefoot.", targetMuscle: "Cardiovascular System & Calves", durationSeconds: 45, reps: 0, restSeconds: 15 },
-      { name: "Lateral Plyo Skater Bound", description: "Lateral bounding jump landing on single leg with 1-second eccentric deceleration stick to build lateral knee stability.", targetMuscle: "Gluteus Medius & Lateral Kinetic Chain", durationSeconds: 40, reps: 0, restSeconds: 20 },
-      { name: "Low-impact Burpee", description: "Step-back burpee with strict plank check and upright reach, avoiding ballistic joint impact while elevating heart rate.", targetMuscle: "Full Body Metabolic Conditioning", durationSeconds: 40, reps: 0, restSeconds: 25 },
-      { name: "High Knee Sprint Matrix", description: "Rapid piston knee drive to hip height with aggressive arm pump driving VO2 max stimulation.", targetMuscle: "Cardiopulmonary & Hip Flexors", durationSeconds: 30, reps: 0, restSeconds: 20 }
-    ]
-  };
-
-  // Select appropriate movement pools based on target area
-  let poolKey = "Upper Body";
-  const normArea = targetArea.toLowerCase();
-  if (normArea.includes("lower") || normArea.includes("leg")) {
-    poolKey = "Lower Body";
-  } else if (normArea.includes("core") || normArea.includes("ab")) {
-    poolKey = "Core / Abs";
-  } else if (normArea.includes("cardio") || normArea.includes("hiit")) {
-    poolKey = "Cardio Blitz";
-  } else {
-    poolKey = "Full Body";
-  }
-
-  let candidates: Array<{ name: string; description: string; targetMuscle: string; durationSeconds: number; reps: number; restSeconds: number }> = [];
-
-  if (poolKey === "Full Body") {
-    candidates = [
-      ...movementsByRegion["Upper Body"],
-      ...movementsByRegion["Lower Body"],
-      ...movementsByRegion["Core / Abs"],
-      ...movementsByRegion["Cardio Blitz"]
-    ];
-  } else {
-    candidates = [...movementsByRegion[poolKey]];
-  }
-
-  // Shuffle candidates to ensure variety
-  const shuffled = candidates.sort(() => 0.5 - Math.random());
-  const exerciseCount = Math.min(6, Math.max(4, Math.round(duration / 3)));
-  const selected = shuffled.slice(0, exerciseCount);
-
-  const exercises = selected.map((ex) => ({
-    ...ex,
-    sets: fitnessLevel === "Advanced" ? 4 : fitnessLevel === "Intermediate" ? 3 : 2
-  }));
-
-  return {
-    workoutTitle: `${duration}-Min ${targetArea} Protocol`,
-    workoutDescription: `Biomechanical protocol customized for ${fitnessLevel.toLowerCase()} conditioning targeting ${targetArea.toLowerCase()} for ${goal.toLowerCase()}.`,
-    totalDurationMinutes: duration,
-    targetArea,
-    equipmentNeeded: equipment.length > 0 ? equipment : ["Bodyweight"],
-    exercises,
-    coachingTips: [
-      "Maintain a 2-second eccentric phase on every repetition for muscular hypertrophy.",
-      "Synchronize your breathing: exhale during exertion, inhale during reset.",
-      "Engage your deep core stabilizers to protect spine and joints."
-    ],
-    engine: "procedural-biomechanical",
-    isRealGemini: false
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const entry = hits.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      hits.set(ip, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (entry.count >= maxRequests) {
+      res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
+      return res.status(429).json({ error: "Too many requests. Please slow down." });
+    }
+    entry.count += 1;
+    return next();
   };
 }
+
+const aiRateLimit = createRateLimiter(20, 60_000);
+const duelRateLimit = createRateLimiter(60, 60_000);
+app.use("/api/workouts/generate", aiRateLimit);
+app.use("/api/gemini/validate", aiRateLimit);
+app.use("/api/generate-exercise-photo", aiRateLimit);
+app.use("/api/duel", duelRateLimit);
+
+const PORT = 3000;
+
+// Shared procedural synthesizer imported from src/features/workout/proceduralWorkout.ts (single source of truth)
 
 /* ------------------------------------------------------------------ */
 /* Invite links                                                        */
@@ -538,6 +512,22 @@ interface QueueTicket {
 
 const activeRooms: Map<string, ServerDuelRoom> = new Map();
 const waitingQueue: Map<string, QueueTicket> = new Map();
+const MAX_ACTIVE_ROOMS = 1000;
+const MAX_WAITING_QUEUE = 500;
+
+function sanitizeParticipant(raw: any): DuelParticipant | null {
+  if (!raw || typeof raw.id !== "string") return null;
+  const id = raw.id.trim().slice(0, 80);
+  if (!id) return null;
+  const name = typeof raw.name === "string" ? raw.name.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 48) : "Athlete";
+  const avatar = typeof raw.avatar === "string" ? raw.avatar.trim().slice(0, 300) : "";
+  const reps = Number.isFinite(Number(raw.reps)) ? Math.max(0, Math.min(5000, Math.round(Number(raw.reps)))) : 0;
+  return { id, name: name || "Athlete", avatar, reps, ready: Boolean(raw.ready) };
+}
+
+function secureId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(5).toString("hex")}`;
+}
 
 // Prune stale duel rooms (> 60m) and queue tickets (> 15m) so memory stays flat
 setInterval(() => {
@@ -550,23 +540,38 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
+// Legacy local-dev in-memory duel endpoints (retained for security check parity; production clients use Firebase Cloud Functions).
+app.use("/api/duel", (_req, res, next) => {
+  res.setHeader("Deprecation", "true");
+  next();
+});
+
 // Join Matchmaking Queue
 app.post("/api/duel/queue/join", (req, res) => {
-  const { user, exerciseName, format, targetValue } = req.body;
-  if (!user || !user.id || !exerciseName) {
+  const user = sanitizeParticipant(req.body?.user);
+  const rawExercise = typeof req.body?.exerciseName === "string" ? req.body.exerciseName.trim().slice(0, 80) : "";
+  const format: "time_blitz" | "rep_race" = req.body?.format === "rep_race" ? "rep_race" : "time_blitz";
+  const targetValue = Number.isFinite(Number(req.body?.targetValue))
+    ? Math.max(5, Math.min(300, Math.round(Number(req.body.targetValue))))
+    : 45;
+
+  if (!user || !rawExercise) {
     return res.status(400).json({ error: "Missing required matchmaking parameters" });
+  }
+  if (waitingQueue.size >= MAX_WAITING_QUEUE || activeRooms.size >= MAX_ACTIVE_ROOMS) {
+    return res.status(503).json({ error: "Matchmaking busy, please retry in a moment" });
   }
 
   // Check if someone else in the queue matches this exercise and format
   for (const [otherTicketId, otherTicket] of waitingQueue.entries()) {
     if (
       otherTicket.user.id !== user.id &&
-      otherTicket.exerciseName.toLowerCase() === exerciseName.toLowerCase() &&
+      otherTicket.exerciseName.toLowerCase() === rawExercise.toLowerCase() &&
       otherTicket.format === format &&
       !otherTicket.matchedRoomId
     ) {
       // Match found!
-      const roomId = `room_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+      const roomId = secureId("room");
       const videoMap: Record<string, string> = {
         "Classic Push-ups": "/videos/Classic pushup.mp4",
         "Jump Squats": "/videos/jumpsquat.mp4",
@@ -578,12 +583,12 @@ app.post("/api/duel/queue/join", (req, res) => {
 
       const room: ServerDuelRoom = {
         id: roomId,
-        exerciseName,
+        exerciseName: rawExercise,
         format,
         targetValue: targetValue || otherTicket.targetValue,
         timeSeconds: format === "time_blitz" ? (targetValue || 45) : 60,
         targetReps: format === "rep_race" ? (targetValue || 35) : 30,
-        videoDemoUrl: videoMap[exerciseName] || "/videos/Classic pushup.mp4",
+        videoDemoUrl: videoMap[rawExercise] || "/videos/Classic pushup.mp4",
         host: otherTicket.user,
         guest: user,
         status: "active",
@@ -608,13 +613,13 @@ app.post("/api/duel/queue/join", (req, res) => {
   }
 
   // No match immediately available; enqueue ticket
-  const ticketId = `ticket_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+  const ticketId = secureId("ticket");
   const ticket: QueueTicket = {
     ticketId,
     user,
-    exerciseName,
-    format: format || "time_blitz",
-    targetValue: targetValue || 45,
+    exerciseName: rawExercise,
+    format,
+    targetValue,
     createdAt: Date.now(),
   };
 
@@ -657,12 +662,27 @@ app.post("/api/duel/queue/leave", (req, res) => {
 
 // Create Custom Shareable Duel Room
 app.post("/api/duel/room/create", (req, res) => {
-  const { host, exerciseName, format, targetValue, timeSeconds, targetReps } = req.body;
+  const host = sanitizeParticipant(req.body?.host);
+  const exerciseName = typeof req.body?.exerciseName === "string" ? req.body.exerciseName.trim().slice(0, 80) : "";
+  const format: "time_blitz" | "rep_race" = req.body?.format === "rep_race" ? "rep_race" : "time_blitz";
+  const targetValue = Number.isFinite(Number(req.body?.targetValue))
+    ? Math.max(5, Math.min(300, Math.round(Number(req.body.targetValue))))
+    : 45;
+  const timeSeconds = Number.isFinite(Number(req.body?.timeSeconds))
+    ? Math.max(5, Math.min(600, Math.round(Number(req.body.timeSeconds))))
+    : (format === "time_blitz" ? targetValue : 60);
+  const targetReps = Number.isFinite(Number(req.body?.targetReps))
+    ? Math.max(1, Math.min(500, Math.round(Number(req.body.targetReps))))
+    : (format === "rep_race" ? targetValue : 30);
+
   if (!host || !exerciseName) {
     return res.status(400).json({ error: "Missing required parameters" });
   }
+  if (activeRooms.size >= MAX_ACTIVE_ROOMS) {
+    return res.status(503).json({ error: "Server room capacity reached, please try again shortly" });
+  }
 
-  const roomId = `duel_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+  const roomId = secureId("duel");
   const videoMap: Record<string, string> = {
     "Classic Push-ups": "/videos/Classic pushup.mp4",
     "Jump Squats": "/videos/jumpsquat.mp4",
@@ -675,10 +695,10 @@ app.post("/api/duel/room/create", (req, res) => {
   const room: ServerDuelRoom = {
     id: roomId,
     exerciseName,
-    format: format || "time_blitz",
-    targetValue: targetValue || 45,
-    timeSeconds: timeSeconds || (format === "time_blitz" ? targetValue : 60),
-    targetReps: targetReps || (format === "rep_race" ? targetValue : 30),
+    format,
+    targetValue,
+    timeSeconds,
+    targetReps,
     videoDemoUrl: videoMap[exerciseName] || "/videos/Classic pushup.mp4",
     host,
     guest: null,
@@ -706,13 +726,18 @@ app.post("/api/duel/room/:id/join", (req, res) => {
     return res.status(404).json({ error: "Room not found or expired" });
   }
 
-  const { guest } = req.body;
-  if (!guest || !guest.id) {
+  const guest = sanitizeParticipant(req.body?.guest);
+  if (!guest) {
     return res.status(400).json({ error: "Guest profile required" });
   }
 
   if (room.host.id === guest.id) {
     return res.json({ ok: true, room, isHost: true });
+  }
+
+  // Prevent room hijacking once a guest has already joined
+  if (room.guest && room.guest.id !== guest.id) {
+    return res.status(409).json({ error: "Room is already full" });
   }
 
   room.guest = guest;

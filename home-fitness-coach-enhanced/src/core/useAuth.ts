@@ -200,8 +200,16 @@ export async function logInWithGoogle(): Promise<User | null> {
       return user;
     } catch (nativeErr: any) {
       const msg = String(nativeErr?.message || nativeErr || "");
+      if (msg.includes("google-cooldown") || msg.toLowerCase().includes("temporarily blocked")) {
+        throw new Error(
+          "Google Sign-In is temporarily paused by Android after repeated attempts. Wait a few minutes or sign in with Email & Password below.",
+        );
+      }
       if (msg.includes("cancelled")) {
-        throw Object.assign(new Error("Google sign-in was cancelled."), { code: "auth/popup-closed-by-user" });
+        throw Object.assign(
+          new Error("Google sign-in was closed before finishing. If this repeats on your device, use Email & Password or Guest access."),
+          { code: "auth/popup-closed-by-user" },
+        );
       }
       if (msg.includes("No credentials available") || msg.includes("NoCredential")) {
         throw new Error("No Google account found on this phone. Add one in Android Settings, or use Email & Password.");

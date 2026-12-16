@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Exercise } from "../../types";
 import { getScientificRest, ScientificRestProfile } from "./scientificRest";
-import { getTodayWaterGlasses, logWaterGlass } from "../progress/wellness";
+import { DAILY_WATER_GLASS_GOAL, getTodayWaterGlasses, logWaterGlass } from "../progress/wellness";
 import { ProgressRing, MagneticButton } from "../../shared/ui";
 import ExerciseThumb from "../exercises/ExerciseThumb";
 import LofiMusicButton from "../../shared/LofiMusicButton";
@@ -38,6 +38,8 @@ export interface RestWindowProps {
   isPaused: boolean;
   onTogglePause: () => void;
   onAdjustTime: (deltaSeconds: number) => void;
+  preferredRest?: number | null;
+  onSelectRestPreset?: (seconds: number | null) => void;
   onSkipRest: () => void;
 
   exerciseIndex: number;
@@ -62,6 +64,8 @@ function RestWindowInner({
   isPaused,
   onTogglePause,
   onAdjustTime,
+  preferredRest = null,
+  onSelectRestPreset,
   onSkipRest,
   exerciseIndex,
   totalExercises,
@@ -122,12 +126,12 @@ function RestWindowInner({
   const previewExercise = isNextExerciseDifferent ? nextExercise : currentExercise;
 
   return (
-    <div
-      className="space-y-4 pb-12 animate-fade-in"
-      style={{ paddingTop: "calc(var(--safe-t) + 12px)" }}
-    >
-      {/* ----------------- TOP HEADER ----------------- */}
-      <header className="flex items-center justify-between gap-3">
+    <div className="space-y-4 pb-12 animate-fade-in">
+      {/* ----------------- STICKY SAFE-AREA HEADER ----------------- */}
+      <header
+        className="sticky top-0 z-30 -mx-4 flex items-center justify-between gap-3 bg-void/95 px-4 pb-2 backdrop-blur"
+        style={{ paddingTop: "max(calc(var(--safe-t) + 10px), 16px)" }}
+      >
         <MagneticButton
           size="sm"
           variant="soft"
@@ -187,18 +191,13 @@ function RestWindowInner({
 
             {/* Large Tabular Countdown Clock */}
             <span
-              className="font-numeric mt-1 block text-[58px] font-extrabold leading-[0.9] tracking-[-0.05em] text-ink tabular-nums sm:text-[68px]"
-              style={{
-                fontVariantNumeric: "tabular-nums",
-                textShadow: isPaused
-                  ? "none"
-                  : "0 0 35px rgba(52, 211, 153, 0.45), 0 0 70px rgba(52, 211, 153, 0.2)",
-              }}
+              className="font-numeric mt-1 block text-[58px] font-extrabold leading-[0.9] tracking-[-0.03em] text-ink tabular-nums sm:text-[68px]"
+              style={{ fontVariantNumeric: "tabular-nums" }}
             >
               {clock(timeLeft)}
             </span>
 
-            <span className="mt-1 text-xs font-semibold text-white/60">
+            <span className="mt-1 text-xs font-semibold text-ink-3">
               {isPaused ? "Rest paused" : `${timeLeft}s left to recharge`}
             </span>
 
@@ -216,12 +215,12 @@ function RestWindowInner({
       </section>
 
       {/* ----------------- TACTILE RECOVERY CONTROLS ----------------- */}
-      {/* Primary CTA: Ready — full width, dominant emerald pill */}
+      {/* Primary CTA: Ready — full width, primary charcoal pill */}
       <section className="flex flex-col items-center gap-3">
         <motion.button
           type="button"
           onClick={onSkipRest}
-          className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 py-4 text-sm font-black text-slate-950 shadow-lg shadow-emerald-500/30 active:opacity-90 transition-all"
+          className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-volt py-4 text-sm font-black text-void shadow-sm active:opacity-90 transition-all"
           aria-label="Skip rest and start next exercise"
         >
           <ChevronRight className="h-5 w-5" />
@@ -234,7 +233,7 @@ function RestWindowInner({
           <motion.button
             type="button"
             onClick={() => onAdjustTime(-10)}
-            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-white/8 px-4 text-xs font-extrabold text-white/70 border border-line hover:bg-white/14 hover:text-ink transition-colors"
+            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-carbon px-4 text-xs font-extrabold text-ink-2 border border-line hover:bg-graphite hover:text-ink transition-colors"
             title="Decrease rest by 10 seconds"
           >
             <Minus className="h-3.5 w-3.5" /> 10s
@@ -246,12 +245,10 @@ function RestWindowInner({
             onClick={onTogglePause}
             whileHover={{ scale: 1.05 }}
             transition={SPRING_SNAP}
-            className="grid h-14 w-14 place-items-center rounded-full text-slate-950 font-black shadow-lg"
+            className="grid h-14 w-14 place-items-center rounded-full font-black shadow-md border border-line"
             style={{
-              background: isPaused ? "#f8fafc" : "#10b981",
-              boxShadow: isPaused
-                ? "0 8px 24px -6px rgba(255,255,255,0.4)"
-                : "0 8px 28px -4px rgba(16, 185, 129, 0.6)",
+              background: isPaused ? "var(--carbon)" : "var(--emerald)",
+              color: isPaused ? "var(--ink)" : "#ffffff",
             }}
             aria-label={isPaused ? "Resume rest" : "Pause rest"}
           >
@@ -266,27 +263,49 @@ function RestWindowInner({
           <motion.button
             type="button"
             onClick={() => onAdjustTime(20)}
-            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-500/12 px-4 text-xs font-extrabold text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/22 transition-colors"
+            className="flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-dim px-4 text-xs font-extrabold text-emerald border border-emerald/25 hover:brightness-95 transition-colors"
             title="Add 20 seconds recovery"
           >
             <Plus className="h-3.5 w-3.5" /> 20s
           </motion.button>
         </div>
+
+        {onSelectRestPreset && (
+          <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label="Rest preset duration">
+            {([null, 30, 60, 90] as const).map((secs) => {
+              const active = preferredRest === secs;
+              return (
+                <button
+                  key={secs ?? "auto"}
+                  type="button"
+                  onClick={() => onSelectRestPreset(secs)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    active
+                      ? "bg-volt text-void"
+                      : "border border-line bg-carbon text-ink-3 hover:text-ink"
+                  }`}
+                >
+                  {secs === null ? "Auto" : `${secs}s`}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* ----------------- 2. COMPACT BREATHING CUE & QUICK WATER ----------------- */}
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {/* Compact Breathing Cue */}
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-carbon p-3.5">
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/25">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-dim text-cyan border border-cyan/25">
             <Wind className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan">
                 Breathing Cadence
               </span>
-              <span className="text-[11px] font-bold text-white/60">({breathCountdown}s)</span>
+              <span className="text-[11px] font-bold text-ink-3">({breathCountdown}s)</span>
             </div>
             <p className="text-xs font-bold text-ink truncate mt-0.5">
               {breathPhase === "inhale" && "Inhale deeply through nose"}
@@ -306,11 +325,11 @@ function RestWindowInner({
             <Droplets className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-300">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-3">
               Hydration Track
             </span>
             <p className="text-xs font-bold text-ink truncate mt-0.5">
-              +1 Glass Water ({waterGlasses}/8)
+              +1 Glass Water ({waterGlasses}/{DAILY_WATER_GLASS_GOAL})
             </p>
           </div>
           <AnimatePresence>
@@ -332,10 +351,10 @@ function RestWindowInner({
       {previewExercise && (
         <section className="rounded-2xl border border-line bg-carbon p-4">
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-400">
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-emerald">
               Up Next
             </span>
-            <span className="text-[11px] font-extrabold text-white/70">
+            <span className="text-[11px] font-extrabold text-ink-2">
               {isNextExerciseDifferent
                 ? `Set 1 of ${previewExercise.sets || totalNextSets}`
                 : `Set ${nextSetNumber} of ${totalSets}`}

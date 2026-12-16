@@ -275,12 +275,12 @@ export default function ViralFlexStudio({
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 select-none overflow-y-auto"
       >
-        <div className="relative w-full max-w-lg rounded-[32px] border border-white/15 bg-slate-950 p-5 shadow-2xl flex flex-col gap-4 my-auto max-h-[95vh] overflow-y-auto">
+        <div className="relative my-auto flex max-h-[95vh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-[28px] border border-line bg-carbon p-5 shadow-2xl">
           {/* Header */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-amber-400">
-              <Camera className="h-4 w-4" />
-              <span className="text-xs font-black uppercase tracking-wider">
+            <div className="flex items-center gap-2 text-volt">
+              <Camera className="h-4 w-4" strokeWidth={1.5} />
+              <span className="text-xs font-bold uppercase tracking-wider">
                 Share Studio
               </span>
             </div>
@@ -290,9 +290,9 @@ export default function ViralFlexStudio({
                 tapFeedback();
                 onClose();
               }}
-              className="h-8 w-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white/80 active:scale-90"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 transition hover:text-ink active:scale-[0.98]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
 

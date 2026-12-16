@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect, useDeferredValue, memo } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
+import { useBackClose } from "../../core/backStack";
 import {
   Search,
   Play,
@@ -45,7 +46,6 @@ import {
   updateCustomExerciseImage,
 } from "./customExercises";
 import { generateAiGymImage } from "./signaturePoseGenerator";
-import LofiMusicButton from "../../shared/LofiMusicButton";
 import gymUpperBodyImg from "../../assets/ui/gym-upper-body.jpg";
 import gymLowerBodyImg from "../../assets/ui/gym-lower-body.jpg";
 import gymHiitBeastImg from "../../assets/ui/gym-hiit-beast.jpg";
@@ -1246,7 +1246,7 @@ function getIntensityBadgeStyle(level: IntensityLevel) {
         text: "text-emerald-400",
         border: "border-emerald-500/30",
         dot: "bg-emerald-400",
-        label: "Low (Level 1)",
+        label: "Low · Lv 1",
       };
     case "Moderate":
       return {
@@ -1254,7 +1254,7 @@ function getIntensityBadgeStyle(level: IntensityLevel) {
         text: "text-sky-400",
         border: "border-sky-500/30",
         dot: "bg-sky-400",
-        label: "Moderate (Level 2)",
+        label: "Mod · Lv 2",
       };
     case "High":
       return {
@@ -1262,7 +1262,7 @@ function getIntensityBadgeStyle(level: IntensityLevel) {
         text: "text-amber-400",
         border: "border-amber-500/30",
         dot: "bg-amber-400",
-        label: "High (Level 3)",
+        label: "High · Lv 3",
       };
     case "Extreme":
       return {
@@ -1270,7 +1270,7 @@ function getIntensityBadgeStyle(level: IntensityLevel) {
         text: "text-rose-400",
         border: "border-rose-500/30",
         dot: "bg-rose-400",
-        label: "Extreme (Level 4)",
+        label: "Peak · Lv 4",
       };
   }
 }
@@ -1313,7 +1313,8 @@ function MotionDemo({
 
   return (
     <div
-      className="relative h-72 overflow-hidden rounded-[24px] sm:h-80"
+      data-overlay="true"
+      className="keep-dark relative h-72 overflow-hidden rounded-[24px] sm:h-80"
       style={{
         background: "radial-gradient(130% 100% at 50% 0%, #131826 0%, #080a11 70%)",
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${hot} 26%, transparent), 0 0 44px -14px ${hot}`,
@@ -1369,63 +1370,65 @@ function MotionDemo({
         />
       )}
 
-      {/* Top Left Badge */}
-      <div
-        className="absolute left-4 top-4 z-30 flex items-center gap-2 rounded-full border border-line bg-black/60 px-3 py-1.5 text-[11px] font-black uppercase tracking-widest backdrop-blur"
-        style={{ color: hot }}
-      >
-        {exercise.isBlankPhoto ? (
-          <>
-            <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-            AI Dynamic Movement
-          </>
-        ) : isShowingVideo ? (
-          <>
-            <Video className="h-3.5 w-3.5" style={{ color: hot }} />
-            3D Animation Video
-          </>
-        ) : (
-          <>
-            <Sparkles className="h-3.5 w-3.5" style={{ color: hot }} />
-            3D Athlete Model
-          </>
-        )}
-      </div>
+      {/* Top Controls Row — single flex row prevents overlapping badge & toggle on narrow viewports */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-center justify-between gap-2">
+        <div
+          className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider backdrop-blur"
+          style={{ color: hot }}
+        >
+          {exercise.isBlankPhoto ? (
+            <>
+              <Sparkles className="h-3 w-3 text-cyan-400" />
+              AI Motion
+            </>
+          ) : isShowingVideo ? (
+            <>
+              <Video className="h-3 w-3" style={{ color: hot }} />
+              3D Demo
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-3 w-3" style={{ color: hot }} />
+              3D Model
+            </>
+          )}
+        </div>
 
-      {/* Top Right: Toggle between 3D Video and Stickman */}
-      <div className="absolute right-4 top-4 z-30 flex items-center gap-1.5">
-        {hasVideo && (
-          <div className="flex rounded-full bg-black/60 p-0.5 border border-line backdrop-blur">
-            <button
-              type="button"
-              onClick={() => setViewMode("video")}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wider transition ${
-                isShowingVideo ? "bg-cyan-500 text-slate-950 shadow" : "text-white/70 hover:text-white"
-              }`}
-            >
-              3D Video
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("stickman")}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wider transition ${
-                !isShowingVideo ? "bg-cyan-500 text-slate-950 shadow" : "text-white/70 hover:text-white"
-              }`}
-            >
-              Stickman
-            </button>
-          </div>
-        )}
-        <div className="rounded-full border border-line bg-black/40 px-2.5 py-1 text-[11px] font-bold text-white/70 backdrop-blur">
-          PRO FORM
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          {hasVideo ? (
+            <div className="flex rounded-full border border-white/15 bg-black/75 p-0.5 backdrop-blur">
+              <button
+                type="button"
+                onClick={() => setViewMode("video")}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                  isShowingVideo ? "bg-cyan-400 text-slate-950 shadow" : "text-white/80 hover:text-white"
+                }`}
+              >
+                3D Video
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("stickman")}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                  !isShowingVideo ? "bg-cyan-400 text-slate-950 shadow" : "text-white/80 hover:text-white"
+                }`}
+              >
+                Stickman
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-full border border-white/15 bg-black/70 px-2.5 py-1 text-[10px] font-bold text-white/90 backdrop-blur">
+              PRO FORM
+            </div>
+          )}
         </div>
       </div>
 
       {/* Bottom controls */}
-      <div className="absolute inset-x-4 bottom-4 z-30 flex items-end justify-between">
-        <div>
-          <p className="text-[11px] font-black uppercase tracking-widest text-white/60">Tempo</p>
-          <p className="text-sm font-black text-ink">{exercise.tempo}</p>
+      <div className="absolute inset-x-3 bottom-3 z-30 flex items-end justify-between gap-2">
+        <div className="rounded-xl border border-white/15 bg-black/70 px-3 py-1.5 backdrop-blur">
+          <p className="text-[10px] font-black uppercase tracking-widest text-white/75">Tempo</p>
+          <p className="text-xs font-black text-white">{exercise.tempo}</p>
         </div>
         <div className="flex items-center gap-2">
           {isShowingVideo ? (
@@ -1434,21 +1437,21 @@ function MotionDemo({
                 type="button"
                 onClick={togglePlay}
                 aria-label={isPlaying ? "Pause video" : "Play video"}
-                className="flex items-center gap-1.5 rounded-full border border-line bg-black/60 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-white backdrop-blur transition hover:bg-black/80"
+                className="flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-white backdrop-blur transition hover:bg-black/85"
               >
                 {isPlaying ? <Pause className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current" />}
                 {isPlaying ? "Pause" : "Play"}
               </button>
               <span
                 title="Academy Demo Video is Muted"
-                className="flex items-center gap-1 rounded-full border border-line bg-black/60 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white/50 backdrop-blur"
+                className="flex items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white/80 backdrop-blur"
               >
                 <VolumeX className="h-3 w-3" />
                 Muted
               </span>
             </>
           ) : (
-            <div className="flex items-center gap-1 text-[11px] font-bold text-white/70 bg-black/50 px-2.5 py-1 rounded-full border border-line backdrop-blur">
+            <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2.5 py-1.5 text-[11px] font-bold text-white/85 backdrop-blur">
               <Play className="h-3 w-3 fill-current text-cyan-400" /> Looping Animation
             </div>
           )}
@@ -1480,9 +1483,9 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
   const badge = getIntensityBadgeStyle(ex.intensityLevel);
 
   return (
-    <div className="group relative flex flex-col overflow-hidden rounded-[20px] border border-line bg-gradient-to-b from-slate-900/90 to-black/90 text-left shadow-md transition-all hover:-translate-y-0.5 hover:border-cyan-500/40 active:scale-[0.98]">
+    <div className="group relative flex flex-col overflow-hidden rounded-[20px] border border-line bg-carbon text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-line-strong active:scale-[0.98]">
       {/* Visual Thumb / Blank Photo */}
-      <div className="relative aspect-[4/3] bg-void overflow-hidden">
+      <div className="relative aspect-[4/3] overflow-hidden bg-graphite">
         <ExerciseThumb
           name={ex.name}
           targetMuscle={ex.focus}
@@ -1495,12 +1498,9 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
           signaturePose={ex.signaturePose}
         />
 
-        {/* Succession order badge (1, 2, 3...) */}
-        <div className="absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full bg-void/90 border border-line px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-ink">
+        {/* Succession order badge (1, 2, 3...) kept compact so it never hits Favorite star */}
+        <div className="absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border border-line bg-void/90 px-2 py-0.5 text-[11px] font-extrabold text-ink backdrop-blur-xs">
           <span>#{idx + 1}</span>
-          <span className="text-ink-3">·</span>
-          <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
-          <span className={badge.text}>{ex.intensityLevel}</span>
         </div>
 
         {/* Favorite button */}
@@ -1512,7 +1512,7 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
           }}
           aria-pressed={isFavorited}
           aria-label={isFavorited ? `Unfavorite ${ex.name}` : `Favorite ${ex.name}`}
-          className="absolute right-2 top-2 z-20 rounded-full bg-void/80 border border-line p-1.5 text-white/80 hover:bg-black hover:text-white"
+          className="absolute right-2 top-2 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-void/85 text-ink-2 backdrop-blur-xs transition hover:text-ink"
         >
           <Star
             className={`h-3.5 w-3.5 ${isFavorited ? "fill-amber-400 text-amber-400" : ""}`}
@@ -1535,10 +1535,10 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
               </span>
             )}
           </div>
-          <h3 className="mt-1.5 line-clamp-1 text-sm font-black tracking-tight text-ink">
+          <h3 className="mt-1.5 line-clamp-2 leading-snug text-sm font-black tracking-tight text-ink">
             {ex.name}
           </h3>
-          <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-ink-3">
+          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug font-medium text-ink-3">
             {ex.focus}
           </p>
         </div>
@@ -1561,6 +1561,8 @@ interface ExerciseLibraryProps {
   onToggleFavorite?: (id: string) => void;
   profile?: UserProfile;
   onOpenFormScanner?: (exName?: string) => void;
+  initialExerciseId?: string | null;
+  onConsumeInitialExercise?: () => void;
 }
 
 export default function ExerciseLibrary({
@@ -1569,6 +1571,8 @@ export default function ExerciseLibrary({
   onToggleFavorite,
   profile: _profile,
   onOpenFormScanner,
+  initialExerciseId,
+  onConsumeInitialExercise,
 }: ExerciseLibraryProps) {
   const [selected, setSelected] = useState<ExerciseDemo | null>(null);
   const [query, setQuery] = useState("");
@@ -1584,6 +1588,8 @@ export default function ExerciseLibrary({
   const [demoModel] = useState<DemoTone>(readDemoModel);
 
   // Sync video editor whenever selected changes
+  useBackClose(Boolean(selected), () => setSelected(null));
+
   useEffect(() => {
     setVideoEditorOpen(false);
     setCustomVideoInput(selected?.videoUrl || "");
@@ -1688,6 +1694,17 @@ export default function ExerciseLibrary({
     return merged;
   }, [customAiExercises]);
 
+  useEffect(() => {
+    if (!initialExerciseId) return;
+    const match = allExercises.find((e) => e.id === initialExerciseId);
+    if (match) {
+      setActiveTab("All Compartments");
+      setQuery("");
+      setSelected(match);
+    }
+    onConsumeInitialExercise?.();
+  }, [initialExerciseId, allExercises, onConsumeInitialExercise]);
+
   // Voice narration
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   useEffect(() => {
@@ -1763,7 +1780,7 @@ export default function ExerciseLibrary({
   }, [compartmentMap]);
 
   return (
-    <div className="animate-fade-in pb-12" id="exercise-library-view">
+    <div className="animate-fade-in pb-24" id="exercise-library-view">
       {/* Top Header */}
       <div className="mb-4">
         <div className="flex items-center justify-between">
@@ -1775,9 +1792,6 @@ export default function ExerciseLibrary({
               {allExercises.length} movements with 3D guide &amp; cues
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <LofiMusicButton mode="soothing" size="sm" />
-          </div>
         </div>
       </div>
 
@@ -1787,7 +1801,7 @@ export default function ExerciseLibrary({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search movements or target muscles…"
+          placeholder="Search exercises or muscles…"
           className="h-12 w-full rounded-2xl border border-line bg-[var(--graphite)] pl-11 pr-10 text-sm font-semibold text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-cyan-500/50"
         />
         {query && (
@@ -1800,8 +1814,8 @@ export default function ExerciseLibrary({
         )}
       </div>
 
-      {/* Compartment Tabs (Clean horizontal scroll) */}
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-2 scrollbar-none">
+      {/* Compartment Tabs (Clean horizontal scroll with right-edge fade hint) */}
+      <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-2 pr-6 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
         {CATEGORY_TABS.map((tab) => {
           const isSelected = activeTab === tab;
           return (
@@ -1854,7 +1868,7 @@ export default function ExerciseLibrary({
                     {comp.shortName}
                   </span>
                   <span className="text-xs font-bold text-ink-3">
-                    {exercisesInComp.length} exercises
+                    {exercisesInComp.length} {exercisesInComp.length === 1 ? "exercise" : "exercises"}
                   </span>
                 </div>
               </div>
@@ -1902,17 +1916,18 @@ export default function ExerciseLibrary({
       {selected &&
         createPortal(
           <div
-            className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 backdrop-blur-xs sm:items-center sm:p-6"
+            data-overlay="true"
+            className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70 backdrop-blur-xs sm:items-center sm:p-6"
             onClick={() => setSelected(null)}
           >
             <div
-              className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-void p-4 text-ink shadow-2xl animate-fade-in sm:rounded-[28px] sm:p-5"
+              className="no-scrollbar max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-line bg-void px-4 pb-6 text-ink shadow-2xl animate-fade-in sm:rounded-[28px] sm:px-5"
               style={{ paddingBottom: "calc(var(--safe-b, 0px) + 24px)" }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-3">
+              <div className="sticky top-0 z-40 -mx-4 mb-3 flex items-center justify-between border-b border-line bg-void px-4 py-3 sm:-mx-5 sm:px-5">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-cyan-400">
+                  <span className="rounded-md border border-volt/30 bg-volt/10 px-2 py-0.5 text-[11px] font-black uppercase tracking-wider text-volt">
                     {selected.compartment}
                   </span>
                   <span
@@ -1931,8 +1946,8 @@ export default function ExerciseLibrary({
                     aria-label={speakingId === selected.id ? "Stop voice-over" : "Play voice-over"}
                     className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
                       speakingId === selected.id
-                        ? "bg-cyan-400 text-slate-950"
-                        : "bg-graphite text-white hover:bg-white/20"
+                        ? "bg-volt text-void"
+                        : "bg-graphite text-ink hover:border-line-strong border border-line"
                     }`}
                   >
                     {speakingId === selected.id ? <Square className="h-3.5 w-3.5 fill-current" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -1943,14 +1958,14 @@ export default function ExerciseLibrary({
                     className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
                       favorites.includes(selected.id)
                         ? "bg-amber-400 text-slate-950"
-                        : "bg-graphite text-white hover:bg-white/20"
+                        : "bg-graphite text-ink hover:border-line-strong border border-line"
                     }`}
                   >
                     <Star className={`h-4 w-4 ${favorites.includes(selected.id) ? "fill-current" : ""}`} />
                   </button>
                   <button
                     onClick={() => setSelected(null)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-graphite text-white/70 hover:bg-white/20"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
                     aria-label="Close"
                   >
                     <X className="h-4 w-4" />
@@ -1969,61 +1984,61 @@ export default function ExerciseLibrary({
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => onOpenFormScanner?.(selected.name)}
-                      className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow-md active:scale-95 transition-transform"
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-volt px-3.5 py-2 text-xs font-bold text-void transition active:scale-[0.98]"
                     >
-                      <Scan className="h-3.5 w-3.5" /> Form Check
+                      <Scan className="h-3.5 w-3.5" strokeWidth={1.5} /> Form Check
                     </button>
                     <button
                       onClick={() => onNavigateToLog?.(selected.name)}
-                      className="flex items-center gap-1 rounded-xl bg-graphite hover:bg-graphite px-3 py-2 text-xs font-bold text-ink transition active:scale-95"
+                      className="flex min-h-[44px] items-center gap-1 rounded-xl border border-line bg-graphite px-3 py-2 text-xs font-semibold text-ink transition active:scale-[0.98]"
                     >
-                      Log <ChevronRight className="h-3.5 w-3.5" />
+                      Log <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center gap-2 border-t border-white/5 pt-3">
+                <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
                   <button
                     onClick={() => setVideoEditorOpen(!videoEditorOpen)}
-                    className="flex items-center gap-1.5 rounded-lg bg-graphite px-2.5 py-1.5 text-[11px] font-bold text-ink-3 hover:text-ink hover:bg-graphite transition"
+                    className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-graphite px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 transition hover:text-ink"
                   >
-                    <Video className="h-3 w-3 text-cyan-400" />
+                    <Video className="h-3 w-3 text-volt" strokeWidth={1.5} />
                     {selected.videoUrl ? "Change Video" : "Add Video"}
                   </button>
                   <button
                     onClick={handleRegenerateAiImage}
                     disabled={imageRegenBusy}
-                    className="flex items-center gap-1.5 rounded-lg bg-graphite px-2.5 py-1.5 text-[11px] font-bold text-ink-3 hover:text-ink hover:bg-graphite transition disabled:opacity-50"
+                    className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-graphite px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 transition hover:text-ink disabled:opacity-50"
                   >
-                    <Sparkles className={`h-3 w-3 text-purple-400 ${imageRegenBusy ? "animate-spin" : ""}`} />
+                    <Sparkles className={`h-3 w-3 text-volt ${imageRegenBusy ? "animate-spin" : ""}`} strokeWidth={1.5} />
                     {imageRegenBusy ? "Generating..." : "AI Photo"}
                   </button>
                 </div>
 
                 {/* Status Toast when AI Image or Video changes */}
                 {imageRegenSuccess && (
-                  <div className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-2.5 text-center text-xs font-bold text-emerald-300 animate-fade-in">
-                    <Check className="h-3.5 w-3.5 shrink-0" />
+                  <div className="mt-3 flex items-center justify-center gap-1.5 rounded-xl border border-emerald/35 bg-emerald/10 p-2.5 text-center text-xs font-semibold text-emerald animate-fade-in">
+                    <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                     <span>{imageRegenSuccess}</span>
                   </div>
                 )}
 
                 {/* Collapsible Video Demonstration Manager */}
                 {videoEditorOpen && (
-                  <div className="mt-4 rounded-2xl border border-cyan-500/30 bg-carbon/90 p-4 shadow-xl animate-fade-in">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                        <Video className="h-4 w-4" /> Set Video Demonstration
+                  <div className="mt-4 rounded-2xl border border-line bg-carbon p-4 animate-fade-in">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-volt">
+                        <Video className="h-4 w-4" strokeWidth={1.5} /> Set Video Demonstration
                       </span>
                       <button
                         onClick={() => setVideoEditorOpen(false)}
-                        className="text-ink-3 hover:text-ink text-xs"
+                        className="text-xs text-ink-3 hover:text-ink"
                       >
                         Cancel
                       </button>
                     </div>
-                    <p className="text-[11px] text-ink-3 mb-3">
-                      Enter a local path (e.g. <code className="text-cyan-300">/videos/Classic pushup.mp4</code>) or any web video URL to demo this exercise:
+                    <p className="mb-3 text-[11px] text-ink-3">
+                      Enter a local path (e.g. <code className="text-volt">/videos/Classic pushup.mp4</code>) or any web video URL:
                     </p>
                     <div className="flex gap-2">
                       <input
@@ -2031,11 +2046,11 @@ export default function ExerciseLibrary({
                         value={customVideoInput}
                         onChange={(e) => setCustomVideoInput(e.target.value)}
                         placeholder="/videos/my-custom-video.mp4 or https://..."
-                        className="flex-1 rounded-xl border border-line bg-graphite px-3 py-2 text-xs text-ink placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                        className="min-h-[44px] flex-1 rounded-xl border border-line bg-graphite px-3 py-2 text-xs text-ink placeholder-ink-3 focus:border-volt focus:outline-none"
                       />
                       <button
                         onClick={() => handleSaveCustomVideo(customVideoInput)}
-                        className="rounded-xl bg-cyan-400 px-4 py-2 text-xs font-black text-slate-950 hover:bg-cyan-300 active:scale-95 transition"
+                        className="min-h-[44px] rounded-xl bg-volt px-4 py-2 text-xs font-bold text-void transition active:scale-[0.98]"
                       >
                         Save Video
                       </button>
@@ -2070,29 +2085,29 @@ export default function ExerciseLibrary({
                   </div>
                 )}
 
-                <p className="mt-4 text-sm leading-6 text-white/80">{selected.description}</p>
+                <p className="mt-4 text-sm leading-6 text-ink-2">{selected.description}</p>
 
                 {/* Coach Cues & Mistakes */}
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <div className="rounded-2xl border border-line bg-graphite p-4">
-                    <div className="flex items-center gap-2 text-emerald-400">
+                    <div className="flex items-center gap-2 text-emerald">
                       <CheckCircle2 className="h-4 w-4" />
                       <span className="text-[11px] font-black uppercase tracking-widest">Coach Cues</span>
                     </div>
                     {selected.keyPoints.map((x) => (
-                      <p key={x} className="mt-2 text-xs text-white/75">
+                      <p key={x} className="mt-2 text-xs text-ink-2">
                         • {x}
                       </p>
                     ))}
                   </div>
 
                   <div className="rounded-2xl border border-line bg-graphite p-4">
-                    <div className="flex items-center gap-2 text-rose-400">
+                    <div className="flex items-center gap-2 text-crimson">
                       <AlertTriangle className="h-4 w-4" />
                       <span className="text-[11px] font-black uppercase tracking-widest">Common Mistakes</span>
                     </div>
                     {selected.mistakes.map((x) => (
-                      <p key={x} className="mt-2 text-xs text-white/75">
+                      <p key={x} className="mt-2 text-xs text-ink-2">
                         • {x}
                       </p>
                     ))}
@@ -2101,20 +2116,20 @@ export default function ExerciseLibrary({
 
                 {/* Parameters */}
                 <div className="mt-3 grid grid-cols-3 gap-2">
-                  <div className="rounded-2xl bg-graphite p-3">
-                    <Timer className="h-4 w-4 text-white/60" />
-                    <p className="mt-1 text-[11px] uppercase text-white/60">Tempo</p>
-                    <p className="text-xs font-black">{selected.tempo}</p>
+                  <div className="rounded-2xl border border-line bg-graphite p-3">
+                    <Timer className="h-4 w-4 text-ink-3" />
+                    <p className="mt-1 text-[11px] uppercase text-ink-3">Tempo</p>
+                    <p className="text-xs font-black text-ink">{selected.tempo}</p>
                   </div>
-                  <div className="rounded-2xl bg-graphite p-3">
-                    <Dumbbell className="h-4 w-4 text-white/60" />
-                    <p className="mt-1 text-[11px] uppercase text-white/60">Equipment</p>
-                    <p className="text-xs font-black">{selected.equipment || "Bodyweight"}</p>
+                  <div className="rounded-2xl border border-line bg-graphite p-3">
+                    <Dumbbell className="h-4 w-4 text-ink-3" />
+                    <p className="mt-1 text-[11px] uppercase text-ink-3">Equipment</p>
+                    <p className="text-xs font-black text-ink">{selected.equipment || "Bodyweight"}</p>
                   </div>
-                  <div className="rounded-2xl bg-graphite p-3">
-                    <HeartPulse className="h-4 w-4 text-white/60" />
-                    <p className="mt-1 text-[11px] uppercase text-white/60">Compartment</p>
-                    <p className="text-xs font-black">{selected.compartment}</p>
+                  <div className="rounded-2xl border border-line bg-graphite p-3">
+                    <HeartPulse className="h-4 w-4 text-ink-3" />
+                    <p className="mt-1 text-[11px] uppercase text-ink-3">Focus Area</p>
+                    <p className="text-xs font-black text-ink">{selected.compartment}</p>
                   </div>
                 </div>
               </div>

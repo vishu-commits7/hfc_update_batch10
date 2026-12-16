@@ -24,6 +24,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
@@ -111,34 +112,85 @@ public class ApexNativePlugin extends Plugin {
                 new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override
                     public void onResult(GetCredentialResponse result) {
-                        Credential credential = result.getCredential();
-                        if (credential instanceof CustomCredential
-                            && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
-                            GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(credential.getData());
-                            JSObject ret = new JSObject();
-                            ret.put("idToken", google.getIdToken());
-                            ret.put("email", google.getId());
-                            ret.put("displayName", google.getDisplayName());
-                            Uri pic = google.getProfilePictureUri();
-                            ret.put("photoUrl", pic == null ? null : pic.toString());
-                            call.resolve(ret);
-                        } else {
-                            call.reject("unsupported-credential");
-                        }
+                        resolveGoogleCredential(call, result);
                     }
 
                     @Override
                     public void onError(GetCredentialException e) {
                         if (e instanceof GetCredentialCancellationException) {
-                            call.reject("cancelled");
-                        } else {
-                            call.reject(e.getType() + ": " + e.getMessage());
+                            String detail = e.getMessage() != null ? e.getMessage() : "";
+                            if (detail.toLowerCase().contains("temporarily blocked")) {
+                                call.reject("google-cooldown: " + detail);
+                            } else {
+                                call.reject("cancelled: " + detail);
+                            }
+                            return;
                         }
+                        // Fallback to GetGoogleIdOption (One Tap / general Google ID picker)
+                        tryGoogleIdFallback(call, manager, serverClientId, e);
                     }
                 }
             );
         } catch (Exception e) {
             call.reject("google-sign-in-failed: " + e.getMessage());
+        }
+    }
+
+    private void tryGoogleIdFallback(
+        final PluginCall call,
+        final CredentialManager manager,
+        final String serverClientId,
+        final GetCredentialException primaryError
+    ) {
+        try {
+            GetGoogleIdOption fallbackOption = new GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(serverClientId)
+                .setAutoSelectEnabled(false)
+                .build();
+            GetCredentialRequest fallbackRequest = new GetCredentialRequest.Builder()
+                .addCredentialOption(fallbackOption)
+                .build();
+            manager.getCredentialAsync(
+                getActivity(),
+                fallbackRequest,
+                null,
+                ContextCompat.getMainExecutor(getContext()),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        resolveGoogleCredential(call, result);
+                    }
+
+                    @Override
+                    public void onError(GetCredentialException fallbackErr) {
+                        if (fallbackErr instanceof GetCredentialCancellationException) {
+                            call.reject("cancelled: " + (fallbackErr.getMessage() != null ? fallbackErr.getMessage() : ""));
+                        } else {
+                            call.reject(primaryError.getType() + ": " + primaryError.getMessage());
+                        }
+                    }
+                }
+            );
+        } catch (Exception ex) {
+            call.reject(primaryError.getType() + ": " + primaryError.getMessage());
+        }
+    }
+
+    private void resolveGoogleCredential(final PluginCall call, final GetCredentialResponse result) {
+        Credential credential = result.getCredential();
+        if (credential instanceof CustomCredential
+            && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
+            GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(credential.getData());
+            JSObject ret = new JSObject();
+            ret.put("idToken", google.getIdToken());
+            ret.put("email", google.getId());
+            ret.put("displayName", google.getDisplayName());
+            Uri pic = google.getProfilePictureUri();
+            ret.put("photoUrl", pic == null ? null : pic.toString());
+            call.resolve(ret);
+        } else {
+            call.reject("unsupported-credential");
         }
     }
 
@@ -218,6 +270,18 @@ public class ApexNativePlugin extends Plugin {
                 } else if (voiceFocusRequest != null) {
                     am.abandonAudioFocusRequest(voiceFocusRequest);
                 }
+            }
+        } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    /** Syncs Android status/nav bar icon contrast with the active theme or full-screen Feed surface. */
+    @PluginMethod
+    public void setStatusBarStyle(PluginCall call) {
+        boolean lightIcons = Boolean.TRUE.equals(call.getBoolean("lightIcons", false));
+        try {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).applySystemBarStyle(lightIcons);
             }
         } catch (Exception ignored) { }
         call.resolve();

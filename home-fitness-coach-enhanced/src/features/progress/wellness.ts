@@ -77,6 +77,9 @@ export function lbToKg(lb: number): number {
 
 /* ---------------------------- Hydration helpers ---------------------------- */
 
+export const DAILY_WATER_GLASS_GOAL = 8;
+export const WATER_CHANGED_EVENT = "apex-water-changed";
+
 export function getTodayWaterGlasses(): number {
   if (typeof window === "undefined") return 0;
   try {
@@ -95,6 +98,7 @@ export function logWaterGlass(delta: number = 1): number {
     const current = getTodayWaterGlasses();
     const next = Math.max(0, current + delta);
     localStorage.setItem("kinetic_water_intake", JSON.stringify({ date: todayKey(), glasses: next }));
+    window.dispatchEvent(new CustomEvent(WATER_CHANGED_EVENT, { detail: next }));
     return next;
   } catch {}
   return 0;

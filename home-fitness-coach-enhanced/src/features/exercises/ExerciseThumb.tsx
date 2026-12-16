@@ -1,4 +1,4 @@
-import { useMemo, memo, useState } from "react";
+import { useEffect, useMemo, memo, useState } from "react";
 import type { FigureGender } from "./HumanFigure";
 import ExerciseAnimation from "./ExerciseAnimation";
 import type { DemoTone } from "./exercisePhotos.generated";
@@ -85,6 +85,11 @@ function ExerciseThumbInner({
   const [imgFailed, setImgFailed] = useState(false);
   const [fallbackSrc, setFallbackSrc] = useState<string | null>(null);
 
+  useEffect(() => {
+    setImgFailed(false);
+    setFallbackSrc(null);
+  }, [name]);
+
   // The real-human demo photograph for this exercise, in the single chosen
   // skin tone. This is what every card, list row and "next up" tile shows.
   const humanPhoto = useMemo(() => {
@@ -137,10 +142,6 @@ function ExerciseThumbInner({
       return `/thumbnails/${matchedId}.jpg`;
     }
 
-    const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-    if (slug) {
-      return `/thumbnails/${slug}.jpg`;
-    }
     return getAiGymSignaturePhoto(name, undefined, targetMuscle);
   }, [name, signaturePose, targetMuscle, fallbackSrc, humanPhoto]);
 
@@ -175,7 +176,7 @@ function ExerciseThumbInner({
 
     if (bare) {
       return (
-        <div className={`absolute inset-0 overflow-hidden bg-slate-950 ${className}`}>
+        <div className={`absolute inset-0 overflow-hidden bg-graphite ${className}`}>
           {imgContent}
         </div>
       );

@@ -1,128 +1,87 @@
-import { useEffect, useRef } from "react";
-import * as THREE from "three";
+import { motion, useReducedMotion } from "motion/react";
 
 /**
- * A genuine, real-time-rendered 3D dumbbell — built entirely from
- * procedural geometry (no external model/texture files, so it ships at
- * near-zero size and works fully offline). Uses actual WebGL depth,
- * lighting and perspective via three.js rather than a flat icon or CSS
- * approximation. Auto-rotates slowly; respects prefers-reduced-motion and
- * cleans up its GL context on unmount so mounting many of these (library
- * cards, onboarding, hero banners) never leaks memory.
+ * Lightweight animated metallic dumbbell illustration (replaces three.js
+ * ~509 KB WebGL bundle with crisp SVG shading and subtle GPU-composited motion).
  */
 export default function Dumbbell3D({
   size = 96,
-  accent = "#00e5a0",
+  accent = "#2D8A68",
   className = "",
 }: {
   size?: number;
   accent?: string;
   className?: string;
 }) {
-  const mountRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const safeAccent = accent.startsWith("var(") ? "#2D8A68" : accent;
 
-  useEffect(() => {
-    const mount = mountRef.current;
-    if (!mount) return;
-
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, 0.35, 5.2);
-
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    } catch {
-      return; // WebGL unavailable — the caller's fallback icon/markup stays visible.
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(size, size);
-    mount.appendChild(renderer.domElement);
-
-    // ---- Lighting: a soft key + rim light for a premium metallic look ----
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const key = new THREE.DirectionalLight(0xffffff, 1.1);
-    key.position.set(3, 4, 5);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(new THREE.Color(accent), 1.4);
-    rim.position.set(-4, -1, -3);
-    scene.add(rim);
-
-    // ---- Procedural dumbbell: bar + two hex-plate stacks ----
-    const group = new THREE.Group();
-    const barMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, metalness: 0.85, roughness: 0.25 });
-    const plateMat = new THREE.MeshStandardMaterial({ color: 0x14171c, metalness: 0.4, roughness: 0.45 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), metalness: 0.3, roughness: 0.35, emissive: new THREE.Color(accent), emissiveIntensity: 0.25 });
-
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.6, 24), barMat);
-    bar.rotation.z = Math.PI / 2;
-    group.add(bar);
-
-    const gripAccent = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.3, 24), accentMat);
-    gripAccent.rotation.z = Math.PI / 2;
-    group.add(gripAccent);
-
-    [-1, 1].forEach((side) => {
-      const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.34, 6), plateMat);
-      outer.rotation.z = Math.PI / 2;
-      outer.position.x = side * 1.28;
-      group.add(outer);
-
-      const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.4, 24), plateMat);
-      inner.rotation.z = Math.PI / 2;
-      inner.position.x = side * 0.95;
-      group.add(inner);
-    });
-
-    group.rotation.x = 0.15;
-    scene.add(group);
-
-    let raf = 0;
-    let angle = 0;
-    let isVisible = true;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        isVisible = entry.isIntersecting;
-      },
-      { threshold: 0.05 }
-    );
-    observer.observe(mount);
-
-    const animate = () => {
-      if (isVisible) {
-        if (!reduceMotion) {
-          angle += 0.012;
-          group.rotation.y = angle;
-          group.position.y = Math.sin(angle * 1.3) * 0.06;
+  return (
+    <div
+      className={`inline-flex shrink-0 items-center justify-center ${className}`}
+      style={{ width: size, height: size, perspective: 420 }}
+      aria-hidden="true"
+    >
+      <motion.svg
+        width={size}
+        height={size}
+        viewBox="0 0 96 96"
+        fill="none"
+        animate={
+          reduced
+            ? undefined
+            : {
+                rotateY: [-14, 14, -14],
+                y: [-1.5, 1.5, -1.5],
+              }
         }
-        renderer.render(scene, camera);
-      }
-      raf = requestAnimationFrame(animate);
-    };
-    animate();
-
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(raf);
-      try {
-        renderer.forceContextLoss();
-      } catch {}
-      renderer.dispose();
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-          else obj.material.dispose();
+        transition={
+          reduced
+            ? undefined
+            : {
+                duration: 4.5,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }
         }
-      });
-      if (renderer.domElement.parentElement === mount) {
-        mount.removeChild(renderer.domElement);
-      }
-    };
-  }, [size, accent]);
+        style={{ transformStyle: "preserve-3d" }}
+      >
+        <defs>
+          <linearGradient id="db-bar" x1="18" y1="44" x2="78" y2="52" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#94A3B8" />
+            <stop offset="50%" stopColor="#E2E8F0" />
+            <stop offset="100%" stopColor="#64748B" />
+          </linearGradient>
+          <linearGradient id="db-plate" x1="0" y1="22" x2="0" y2="74" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#27272A" />
+            <stop offset="55%" stopColor="#141416" />
+            <stop offset="100%" stopColor="#09090B" />
+          </linearGradient>
+        </defs>
 
-  return <div ref={mountRef} className={className} style={{ width: size, height: size, lineHeight: 0 }} aria-hidden="true" />;
+        {/* Ground contact shadow */}
+        <ellipse cx="48" cy="79" rx="28" ry="4" fill="currentColor" opacity="0.1" />
+
+        {/* Center steel bar */}
+        <rect x="20" y="44" width="56" height="8" rx="4" fill="url(#db-bar)" />
+
+        {/* Subtle accent collar */}
+        <rect x="43" y="43.5" width="10" height="9" rx="2.5" fill={safeAccent} opacity="0.92" />
+
+        {/* Left weight stack */}
+        <rect x="22" y="29" width="8" height="38" rx="3" fill="url(#db-plate)" stroke="#3F3F46" strokeWidth="1" />
+        <rect x="13" y="23" width="9" height="50" rx="3.5" fill="url(#db-plate)" stroke="#3F3F46" strokeWidth="1" />
+        <rect x="9" y="39" width="4" height="18" rx="2" fill="url(#db-bar)" />
+
+        {/* Right weight stack */}
+        <rect x="66" y="29" width="8" height="38" rx="3" fill="url(#db-plate)" stroke="#3F3F46" strokeWidth="1" />
+        <rect x="74" y="23" width="9" height="50" rx="3.5" fill="url(#db-plate)" stroke="#3F3F46" strokeWidth="1" />
+        <rect x="83" y="39" width="4" height="18" rx="2" fill="url(#db-bar)" />
+
+        {/* Specular highlight lines */}
+        <line x1="16" y1="27" x2="16" y2="41" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1="77" y1="27" x2="77" y2="41" stroke="#FFFFFF" strokeOpacity="0.22" strokeWidth="1.5" strokeLinecap="round" />
+      </motion.svg>
+    </div>
+  );
 }

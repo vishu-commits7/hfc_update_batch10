@@ -1,10 +1,11 @@
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   Dumbbell,
   Film,
-  Sparkles,
   Swords,
   UserRound,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { tapFeedback } from "../core/haptics";
@@ -13,7 +14,7 @@ import { SPRING_SNAP } from "../design/motion";
 export type HubNavTarget =
   | "dashboard"
   | "reels"
-  | "ai-generator"
+  | "community"
   | "beast-duels"
   | "profile-hub"
   | "exercise-library";
@@ -23,6 +24,8 @@ export interface HubCommandCenterProps {
   onNavigate: (view: HubNavTarget) => void;
   className?: string;
   unreadCount?: number;
+  avatarUrl?: string | null;
+  userName?: string;
 }
 
 interface HubTabConfig {
@@ -38,7 +41,7 @@ const HUB_TABS: HubTabConfig[] = [
   { view: "dashboard", label: "Train", icon: Dumbbell, subtext: "Today's Plan" },
   { view: "reels", label: "Feed", icon: Film, subtext: "Motivation" },
   { view: "beast-duels", label: "Arena", icon: Swords, subtext: "1v1 Showdown", isCenterHero: true },
-  { view: "ai-generator", label: "Coach", icon: Sparkles, subtext: "Smart Protocol" },
+  { view: "community", label: "Tribe", icon: Users, subtext: "Squads & Chat" },
   { view: "profile-hub", label: "Profile", icon: UserRound, subtext: "Records & PRs" },
 ];
 
@@ -55,16 +58,54 @@ export default function HubCommandCenter({
   currentView,
   onNavigate,
   className = "",
+  avatarUrl,
+  userName,
 }: HubCommandCenterProps) {
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => { setAvatarFailed(false); }, [avatarUrl]);
+  useEffect(() => {
+    const isEditable = (el: Element | null) =>
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      (el instanceof HTMLElement && el.isContentEditable);
+    const update = () => {
+      const vvShrink =
+        typeof window !== "undefined" &&
+        window.visualViewport != null &&
+        window.visualViewport.height < window.innerHeight * 0.78;
+      setKeyboardOpen(Boolean(vvShrink || isEditable(document.activeElement)));
+    };
+    const onBlur = () => setTimeout(update, 60);
+    window.addEventListener("focusin", update);
+    window.addEventListener("focusout", onBlur);
+    window.visualViewport?.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("focusin", update);
+      window.removeEventListener("focusout", onBlur);
+      window.visualViewport?.removeEventListener("resize", update);
+    };
+  }, []);
+  const isReels = currentView === "reels";
+  if (keyboardOpen) return null;
   return (
     <nav
       aria-label="Bottom Navigation Bar"
       style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 10px)" }}
-      className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t border-zinc-800/80 bg-[#0A0A0C]/95 backdrop-blur-xl ${className}`}
+      className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t transition-colors ${
+        isReels
+          ? "keep-dark border-white/10 bg-[#0A0B0F] text-white"
+          : "border-line bg-void shadow-[0_-4px_20px_rgba(0,0,0,0.05)]"
+      } ${className}`}
     >
       <div className="relative flex h-16 w-full max-w-lg items-center justify-around px-2">
         {HUB_TABS.map((tab) => {
-          const isActive = currentView === tab.view;
+          const isActive =
+            currentView === tab.view ||
+            (tab.view === "dashboard" &&
+              ["exercises", "workout-builder", "ai-generator", "programs"].includes(currentView)) ||
+            (tab.view === "profile-hub" &&
+              ["settings", "cloud-sync", "history-logs", "progress-tracker", "premium-hub", "privacy-policy"].includes(currentView));
           const Icon = tab.icon;
 
           if (tab.isCenterHero) {
@@ -78,23 +119,25 @@ export default function HubCommandCenter({
                 }}
                 transition={SPRING_SNAP}
                 aria-current={isActive ? "page" : undefined}
-                className="relative flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-end px-2 pb-1 focus:outline-none cursor-pointer select-none"
+                className="relative flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-2 py-1 focus:outline-none cursor-pointer select-none active:scale-[0.98]"
               >
                 <div
-                  className={`-mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-2xl border-4 border-[#0A0A0C] transition-colors duration-150 ${
+                  className={`flex h-9 w-11 items-center justify-center rounded-xl transition-colors duration-150 ${
                     isActive
-                      ? "bg-[#C8FF3D] text-black shadow-[0_0_18px_rgba(200,255,61,0.45)]"
-                      : "bg-[#7AA2FF] text-black"
+                      ? "bg-volt text-void"
+                      : isReels
+                        ? "border border-white/15 bg-white/10 text-white"
+                        : "bg-graphite text-volt border border-line"
                   }`}
                 >
                   <Icon
-                    style={{ width: "24px", height: "24px", flexShrink: 0 }}
-                    strokeWidth={isActive ? 2.5 : 2}
+                    style={{ width: "19px", height: "19px", flexShrink: 0 }}
+                    strokeWidth={1.5}
                   />
                 </div>
                 <span
-                  className={`mt-0.5 text-[11px] font-black uppercase tracking-wider transition-colors ${
-                    isActive ? "text-[#C8FF3D]" : "text-[#C4C4CC]"
+                  className={`text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                    isActive ? (isReels ? "text-white" : "text-volt") : isReels ? "text-white/60" : "text-ink-3"
                   }`}
                 >
                   {tab.label}
@@ -102,6 +145,8 @@ export default function HubCommandCenter({
               </motion.button>
             );
           }
+
+          const isProfileTab = tab.view === "profile-hub";
 
           return (
             <motion.button
@@ -113,27 +158,66 @@ export default function HubCommandCenter({
               }}
               transition={SPRING_SNAP}
               aria-current={isActive ? "page" : undefined}
-              className="relative flex min-h-[48px] min-w-[48px] flex-1 flex-col items-center justify-center px-2 py-1 focus:outline-none cursor-pointer select-none"
+              className="relative flex min-h-[48px] min-w-[48px] flex-1 flex-col items-center justify-center px-2 py-1 focus:outline-none cursor-pointer select-none active:scale-[0.98]"
             >
               {isActive && (
                 <motion.span
                   layoutId="hub-active-pill"
                   transition={SPRING_SNAP}
-                  className="absolute inset-x-2 inset-y-1 rounded-xl bg-[#141418] border border-zinc-800"
+                  className={`absolute inset-x-2 inset-y-1.5 rounded-xl border ${
+                    isReels ? "border-white/15 bg-white/[0.12]" : "border-line bg-graphite"
+                  }`}
                 />
               )}
 
               <div className="relative z-10 flex flex-col items-center gap-1">
-                <Icon
-                  style={{ width: "20px", height: "20px", flexShrink: 0 }}
-                  className={`transition-colors duration-150 ${
-                    isActive ? "text-[#7AA2FF]" : "text-[#9A9AA6] hover:text-[#C4C4CC]"
-                  }`}
-                  strokeWidth={isActive ? 2.5 : 1.9}
-                />
+                {isProfileTab && (avatarUrl || userName) ? (
+                  avatarUrl && !avatarFailed ? (
+                    <img
+                      src={avatarUrl}
+                      alt=""
+                      onError={() => setAvatarFailed(true)}
+                      className={`h-5 w-5 rounded-full object-cover border ${
+                        isActive ? (isReels ? "border-white" : "border-volt") : isReels ? "border-white/25" : "border-line-strong"
+                      }`}
+                    />
+                  ) : (
+                    <span
+                      className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold uppercase ${
+                        isActive
+                          ? "bg-volt text-void"
+                          : isReels
+                            ? "border border-white/20 bg-white/15 text-white"
+                            : "bg-graphite text-ink border border-line"
+                      }`}
+                    >
+                      {(userName || "A")[0]}
+                    </span>
+                  )
+                ) : (
+                  <Icon
+                    style={{ width: "19px", height: "19px", flexShrink: 0 }}
+                    className={`transition-colors duration-150 ${
+                      isActive
+                        ? isReels
+                          ? "text-white"
+                          : "text-volt"
+                        : isReels
+                          ? "text-white/60 hover:text-white/85"
+                          : "text-ink-3 hover:text-ink-2"
+                    }`}
+                    strokeWidth={1.5}
+                  />
+                )}
                 <span
-                  className={`text-[11px] font-bold uppercase tracking-wider transition-colors ${
-                    isActive ? "text-[#7AA2FF] font-black" : "text-[#9A9AA6]"
+                  className={`text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                    isActive
+                      ? isReels
+                        ? "text-white"
+                        : "text-volt"
+                      : isReels
+                        ? "text-white/60"
+                        : "text-ink-3"
                   }`}
                 >
                   {tab.label}

@@ -74,16 +74,22 @@ export function generateApexNeuralWorkout(options: ProceduralWorkoutOptions): Ge
   };
 
   // Select appropriate movement pools based on target area
-  let poolKey = "Upper Body";
+  let poolKey = "Full Body";
   const normArea = (targetArea || "Full Body").toLowerCase();
-  if (normArea.includes("lower") || normArea.includes("leg")) {
+  if (
+    normArea.includes("upper") ||
+    normArea.includes("chest") ||
+    normArea.includes("arm") ||
+    normArea.includes("shoulder") ||
+    normArea.includes("back")
+  ) {
+    poolKey = "Upper Body";
+  } else if (normArea.includes("lower") || normArea.includes("leg")) {
     poolKey = "Lower Body";
   } else if (normArea.includes("core") || normArea.includes("ab")) {
     poolKey = "Core / Abs";
   } else if (normArea.includes("cardio") || normArea.includes("hiit")) {
     poolKey = "Cardio Blitz";
-  } else {
-    poolKey = "Full Body";
   }
 
   let candidates: Array<{ name: string; description: string; targetMuscle: string; durationSeconds: number; reps: number; restSeconds: number }> = [];
@@ -99,15 +105,90 @@ export function generateApexNeuralWorkout(options: ProceduralWorkoutOptions): Ge
     candidates = [...(movementsByRegion[poolKey] || movementsByRegion["Upper Body"])];
   }
 
-  // Shuffle candidates to ensure variety
-  const shuffled = candidates.sort(() => 0.5 - Math.random());
+  const equipNorm = (equipment || []).join(" ").toLowerCase();
+  const equipmentMoves: Array<{ name: string; description: string; targetMuscle: string; durationSeconds: number; reps: number; restSeconds: number }> = [];
+  if (equipNorm.includes("dumbbell")) {
+    if (poolKey === "Upper Body" || poolKey === "Full Body") {
+      equipmentMoves.push(
+        {
+          name: "Dumbbell Floor Press",
+          description: "Drive dumbbells up from a 45° elbow tuck with triceps lightly touching the floor on each eccentric rep.",
+          targetMuscle: "Pectoralis Major & Triceps",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 10,
+          restSeconds: 30,
+        },
+        {
+          name: "Dumbbell Bent-Over Row",
+          description: "Hinge hips to 45°, flat back, squeeze dumbbells toward lower ribs engaging rhomboids and lats.",
+          targetMuscle: "Latissimus Dorsi & Rhomboids",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 12,
+          restSeconds: 30,
+        },
+        {
+          name: "Dumbbell Seated Overhead Press",
+          description: "Press dumbbells overhead with ribcage stacked over pelvis and zero lumbar flare.",
+          targetMuscle: "Anterior Deltoids & Triceps",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 14 : 10,
+          restSeconds: 30,
+        },
+      );
+    }
+    if (poolKey === "Lower Body" || poolKey === "Full Body") {
+      equipmentMoves.push(
+        {
+          name: "Dumbbell Goblet Squat",
+          description: "Hold a dumbbell vertically at chest height, keep elbows tucked, descend past parallel and drive through heels.",
+          targetMuscle: "Quadriceps, Glutes & Core",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 12,
+          restSeconds: 30,
+        },
+        {
+          name: "Dumbbell Romanian Deadlift",
+          description: "Slide dumbbells down the shins with soft knees and flat lumbar spine until hamstring tension peaks.",
+          targetMuscle: "Hamstrings & Gluteus Maximus",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 12,
+          restSeconds: 30,
+        },
+      );
+    }
+    if (poolKey === "Core / Abs") {
+      equipmentMoves.push({
+        name: "Dumbbell Russian Twist",
+        description: "Brace core in a tall V-sit and rotate ribs side to side holding one dumbbell cleanly at sternum height.",
+        targetMuscle: "Obliques & Transverse Abdominis",
+        durationSeconds: 0,
+        reps: fitnessLevel === "Advanced" ? 20 : 14,
+        restSeconds: 20,
+      });
+    }
+    if (poolKey === "Cardio Blitz") {
+      equipmentMoves.push({
+        name: "Dumbbell Thruster",
+        description: "Drop into a goblet squat and drive legs powerfully into a smooth overhead press.",
+        targetMuscle: "Full Body Conditioning",
+        durationSeconds: 0,
+        reps: fitnessLevel === "Advanced" ? 14 : 10,
+        restSeconds: 25,
+      });
+    }
+  }
+
+  // Shuffle within priority equipment moves and region pool so selected equipment is guaranteed
+  const shuffledEquip = [...equipmentMoves].sort(() => 0.5 - Math.random());
+  const shuffledBase = [...candidates].sort(() => 0.5 - Math.random());
+  const ordered = [...shuffledEquip, ...shuffledBase];
   const safeDuration = Number(duration) || 15;
   // Starter mode (3 minutes or less): three simple moves, one set each, short rests, about two minutes in total.
   const quick = safeDuration <= 3;
   const STARTER = ["Bodyweight Squats", "Classic Push-ups", "Glute Bridges"];
   const exerciseCount = quick ? 3 : Math.min(6, Math.max(4, Math.round(safeDuration / 3)));
   const starters = quick ? STARTER.map(n => candidates.find(c => c.name === n)).filter(Boolean) as typeof candidates : [];
-  const selected = quick && starters.length === 3 ? starters : shuffled.slice(0, exerciseCount);
+  const selected = quick && starters.length === 3 ? starters : ordered.slice(0, exerciseCount);
 
   const exercises: GeneratedExercise[] = selected.map((ex) => quick ? ({
     ...ex,

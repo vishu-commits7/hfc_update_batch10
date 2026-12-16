@@ -33,6 +33,36 @@ const istDayKey = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slic
 export function seedDemoStorage() {
   if (!DEMO) return;
   try {
+    const existingTracker = localStorage.getItem("kinetic_progress_tracker_logs");
+    if (!existingTracker || existingTracker === "[]") {
+      const trackerLogs = [0, 3, 6, 9].map((offsetDays, idx) => {
+        const d = new Date(Date.now() - (9 - offsetDays) * DAY);
+        return {
+          id: `demo-prog-${idx}`,
+          date: dayKey(d),
+          workoutTitle: ["Push Progression", "Strength Baseline", "Upper Power", "Volume Peak"][idx],
+          exercises: [
+            {
+              exerciseName: "Classic Push-ups",
+              sets: [
+                { reps: 14 + idx * 2, weight: idx * 5 },
+                { reps: 12 + idx * 2, weight: idx * 5 },
+              ],
+            },
+            {
+              exerciseName: "Bodyweight Squats",
+              sets: [
+                { reps: 18 + idx * 2, weight: 10 + idx * 5 },
+                { reps: 16 + idx * 2, weight: 10 + idx * 5 },
+              ],
+            },
+          ],
+          feeling: "Energetic",
+          notes: "Controlled tempo and clean lockout.",
+        };
+      });
+      localStorage.setItem("kinetic_progress_tracker_logs", JSON.stringify(trackerLogs));
+    }
     if (localStorage.getItem("kinetic_logs") && localStorage.getItem("ap_demo_seeded")) return;
     const areas = ["Upper Body", "Lower Body", "Core / Abs", "Full Body", "Cardio Blitz"];
     const titles = ["Push Day Builder", "Leg Strength Circuit", "Core Burner", "Full Body Reset", "Cardio Blitz"];

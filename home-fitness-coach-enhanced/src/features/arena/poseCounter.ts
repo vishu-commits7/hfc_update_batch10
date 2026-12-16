@@ -57,8 +57,12 @@ function loadLandmarker(): Promise<any> {
     landmarkerP = (async () => {
       const build = async (local: boolean) => {
         const base = local ? LOCAL : CDN;
-        // the bundled copy is named .js (not .mjs) so every WebView serves it with a JavaScript MIME type
-        const mod: any = await import(/* @vite-ignore */ `${base}/vision_bundle.${local ? "js" : "mjs"}`);
+        // the bundled copy is named .js (not .mjs) so every WebView serves it with a JavaScript MIME type.
+        // Use a runtime Function import so Vite dev mode does not rewrite /public URLs with `?import`.
+        const bundleUrl = `${base}/vision_bundle.${local ? "js" : "mjs"}`;
+        const resolvedUrl = local && typeof window !== "undefined" ? new URL(bundleUrl, window.location.href).href : bundleUrl;
+        const runtimeImport = new Function("u", "return import(u)") as (u: string) => Promise<any>;
+        const mod: any = await runtimeImport(resolvedUrl);
         const fileset = await mod.FilesetResolver.forVisionTasks(`${base}/wasm`);
         const modelAssetPath = local ? `${LOCAL}/pose_landmarker_lite.task` : CDN_MODEL;
         const make = (delegate: "GPU" | "CPU") => mod.PoseLandmarker.createFromOptions(fileset, {

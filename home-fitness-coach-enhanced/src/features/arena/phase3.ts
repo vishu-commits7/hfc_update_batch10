@@ -4,6 +4,7 @@ import {
   addDoc, collection, doc, documentId, getDocs, limit as fsLimit, onSnapshot, orderBy, query, serverTimestamp, where,
 } from "firebase/firestore";
 import { db } from "../../core/firebase";
+import { DEMO } from "../../core/demo";
 import { callFn } from "../../core/functions";
 
 const toMs = (v: any) => (v?.toMillis ? v.toMillis() : typeof v === "number" ? v : 0);
@@ -32,6 +33,7 @@ export function useFriendsBoard(meUid: string, friendUids: string[]) {
   const [tryN, setTryN] = useState(0);
   const key = friendUids.join(",");
   useEffect(() => {
+    if (DEMO) { setRows([]); setFailed(false); return; }
     let alive = true;
     setFailed(false);
     const ids = [meUid, ...friendUids.slice(0, 59)];
@@ -70,6 +72,7 @@ export interface Challenge {
 export function useChallenges(meUid: string) {
   const [list, setList] = useState<Challenge[] | null>(null);
   useEffect(() => {
+    if (DEMO) { setList([]); return; }
     return onSnapshot(
       query(collection(db, "challenges"), where("members", "array-contains", meUid), fsLimit(30)),
       snap => setList(snap.docs.map(d => {
@@ -100,6 +103,7 @@ export function useCrewId(meUid: string) {
   const [failed, setFailed] = useState(false);
   const [tryN, setTryN] = useState(0);
   useEffect(() => {
+    if (DEMO) { setFailed(false); setId(null); return; }
     setFailed(false);
     return onSnapshot(doc(db, "users", meUid), s => { setFailed(false); setId((s.data()?.crewId as string) || null); }, () => setFailed(true));
   }, [meUid, tryN]);
@@ -115,7 +119,7 @@ export function useCrew(crewId: string | null | undefined) {
   const [tryN, setTryN] = useState(0);
   useEffect(() => {
     setFailed(false); setSideFailed(false);
-    if (!crewId) { setCrew(null); setMembers([]); setMsgs([]); return; }
+    if (DEMO || !crewId) { setCrew(null); setMembers([]); setMsgs([]); return; }
     const un = [
       onSnapshot(doc(db, "crews", crewId), s => {
         const x = s.data();

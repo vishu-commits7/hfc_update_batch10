@@ -79,28 +79,28 @@ export default function HistoryLogs({ logs, onBack, onClearLogs, onDeleteLog }: 
       </div>
  
       {/* Motivational Hero Banner */}
-      <div className="relative mb-8 overflow-hidden rounded-[24px] bg-slate-950 border border-slate-800 shadow-lg">
+      <div className="relative mb-6 overflow-hidden rounded-[24px] border border-line bg-carbon">
         <div className="absolute inset-0">
-          <img src={gymHeroImg} alt="Motivational Gym" className="h-full w-full object-cover object-[70%_25%] opacity-80" draggable={false} />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950 0%, color-mix(in srgb, var(--carbon) 70%, transparent) 55%, transparent 100%" />
+          <img src={gymHeroImg} alt="Motivational Gym" className="h-full w-full object-cover object-[70%_25%] opacity-85" draggable={false} />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#141416]/90 via-[#141416]/65 to-transparent" />
         </div>
-        <div className="relative z-10 max-w-[70%] px-5 py-6 sm:max-w-[60%] sm:px-7 sm:py-7">
-          <span className="text-[11px] font-black uppercase tracking-widest text-emerald-400">Consistency Ledger</span>
-          <h2 className="mt-1 font-display text-xl font-black tracking-tight text-white sm:text-2xl">Every Rep Builds The Legend</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-300">
+        <div data-overlay="true" className="relative z-10 max-w-[72%] px-5 py-6 sm:max-w-[60%] sm:px-7 sm:py-7">
+          <span className="keep-white text-[11px] font-semibold uppercase tracking-widest text-[#7DE0BA]">Consistency Ledger</span>
+          <h2 className="keep-white font-display mt-1 text-xl font-bold tracking-tight text-white sm:text-2xl">Every Rep Counts</h2>
+          <p className="keep-white mt-1 text-xs leading-5 text-white/80">
             {logs.length > 0 
-              ? `${logs.length} sessions logged into your athletic legacy. Keep the momentum alive.`
-              : "Complete your first workout to stamp your mark on your fitness journey."}
+              ? `${logs.length} sessions logged.`
+              : "Complete your first workout to log stats."}
           </p>
         </div>
       </div>
 
       {logs.length === 0 ? (
-        <div className="rounded-[32px] border border-slate-100 bg-white p-12 text-center max-w-xl mx-auto shadow-xs">
-          <Calendar className="mx-auto h-12 w-12 text-slate-300 mb-4" />
-          <h3 className="text-xl font-bold text-slate-900 tracking-wide uppercase">No Logged Sessions Found</h3>
-          <p className="text-sm text-slate-500 mt-2 leading-relaxed">
-            Every completed home workout session you save will be recorded here with active stats, physical notes, and calorie logs.
+        <div className="mx-auto max-w-xl rounded-[24px] border border-line bg-carbon p-10 text-center">
+          <Calendar className="mx-auto mb-3 h-10 w-10 text-ink-3" strokeWidth={1.5} />
+          <h3 className="font-display text-lg font-bold tracking-tight text-ink">No Logged Sessions Yet</h3>
+          <p className="mt-2 text-xs leading-relaxed text-ink-2">
+            Completed sessions appear here with duration, calorie burn, and notes.
           </p>
           <button
             onClick={onBack}

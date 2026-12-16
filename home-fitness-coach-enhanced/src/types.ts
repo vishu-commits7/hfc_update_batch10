@@ -57,7 +57,7 @@ export interface UserProfile {
   heightCm?: number;
   weightKg?: number;
   age?: number;
-  gender?: "male" | "other";
+  gender?: "male" | "female" | "other";
   // Which model demonstrates the (small, growing) set of real-photo
   // exercise demos — purely a display preference for the Academy /
   // in-workout demo cards, never used for anything else.

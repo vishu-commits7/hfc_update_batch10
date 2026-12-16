@@ -1,19 +1,30 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Droplets, Minus, Plus, CheckCircle2 } from "lucide-react";
-import { getTodayWaterGlasses, logWaterGlass } from "../progress/wellness";
+import {
+  DAILY_WATER_GLASS_GOAL,
+  WATER_CHANGED_EVENT,
+  getTodayWaterGlasses,
+  logWaterGlass,
+} from "../progress/wellness";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import { SPRING_SNAP } from "../../design/motion";
 
-const DAILY_GLASS_GOAL = 8;
+const DAILY_GLASS_GOAL = DAILY_WATER_GLASS_GOAL;
 
 /**
  * Compact 1-tap hydration tracker for the Dashboard.
- * Reads/writes the same `kinetic_water_intake` key used by PremiumHub
+ * Reads/writes the shared `kinetic_water_intake` key and listens to updates
  * so counts stay in sync across the app.
  */
 export default function HydrationTrackerCard() {
   const [glasses, setGlasses] = useState<number>(() => getTodayWaterGlasses());
+
+  useEffect(() => {
+    const onSync = () => setGlasses(getTodayWaterGlasses());
+    window.addEventListener(WATER_CHANGED_EVENT, onSync);
+    return () => window.removeEventListener(WATER_CHANGED_EVENT, onSync);
+  }, []);
 
   const pct = Math.min(100, Math.round((glasses / DAILY_GLASS_GOAL) * 100));
   const goalReached = glasses >= DAILY_GLASS_GOAL;
@@ -29,87 +40,67 @@ export default function HydrationTrackerCard() {
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-800/80 bg-[#12141C] p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-              goalReached
-                ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-400"
-                : "border-cyan-400/25 bg-cyan-500/10 text-cyan-400"
-            }`}
-          >
-            {goalReached ? (
-              <CheckCircle2 className="h-5 w-5" />
-            ) : (
-              <Droplets className="h-5 w-5" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-white">
-                Hydration
-              </p>
-              {goalReached && (
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                  Goal Hit
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              <span className="font-bold text-white">{glasses}</span> / {DAILY_GLASS_GOAL} glasses
-              <span className="text-zinc-500"> · {glasses * 250} ml</span>
-            </p>
-          </div>
-        </div>
+    <div className="flex h-full flex-col justify-between rounded-[24px] border border-line bg-carbon p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+          Hydration
+        </span>
+        {goalReached ? (
+          <CheckCircle2 className="h-4 w-4 text-emerald" strokeWidth={1.5} />
+        ) : (
+          <Droplets className="h-4 w-4 text-volt" strokeWidth={1.5} />
+        )}
+      </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+      <div className="my-2.5">
+        <p className="font-numeric text-2xl font-bold leading-none text-ink tabular-nums">
+          {glasses}
+          <span className="text-sm font-medium text-ink-3">/{DAILY_GLASS_GOAL}</span>
+        </p>
+        <div className="mt-2.5 grid grid-cols-8 gap-1" aria-label={`Hydration progress ${pct}%`}>
+          {Array.from({ length: DAILY_GLASS_GOAL }).map((_, i) => (
+            <div
+              key={i}
+              className={`h-1.5 rounded-full transition-colors duration-200 ${
+                i < glasses ? (goalReached ? "bg-emerald" : "bg-volt") : "border border-line bg-graphite"
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-1.5 pt-1">
+        <span className="font-numeric text-[11px] font-medium text-ink-3 tabular-nums">
+          {glasses * 250} ml
+        </span>
+        <div className="flex items-center gap-1.5">
           <motion.button
             type="button"
-            whileTap={{ scale: 0.92 }}
+            whileTap={{ scale: 0.94 }}
             transition={SPRING_SNAP}
             disabled={glasses <= 0}
             onClick={() => adjust(-1)}
             aria-label="Remove one glass of water"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 transition-colors hover:text-white disabled:opacity-35 cursor-pointer"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:text-ink disabled:opacity-35"
           >
-            <Minus className="h-3.5 w-3.5" />
+            <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
           </motion.button>
           <motion.button
             type="button"
-            whileTap={{ scale: 0.92 }}
+            whileTap={{ scale: 0.94 }}
             transition={SPRING_SNAP}
             onClick={() => adjust(1)}
             aria-label="Add one glass of water"
-            className={`flex h-9 items-center gap-1 rounded-xl border px-3 text-xs font-extrabold transition-colors cursor-pointer ${
+            className={`flex h-9 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-semibold transition ${
               goalReached
-                ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
-                : "border-cyan-400/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25"
+                ? "border border-emerald/30 bg-emerald/15 text-emerald"
+                : "bg-volt/15 text-volt hover:bg-volt/25"
             }`}
           >
-            <Plus className="h-3.5 w-3.5" />
-            1 Glass
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span className="font-numeric tabular-nums">1</span>
           </motion.button>
         </div>
-      </div>
-
-      {/* 8-segment droplet bar */}
-      <div className="mt-3 grid grid-cols-8 gap-1.5" aria-label={`Hydration progress ${pct}%`}>
-        {Array.from({ length: DAILY_GLASS_GOAL }).map((_, i) => {
-          const filled = i < glasses;
-          return (
-            <div
-              key={i}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                filled
-                  ? goalReached
-                    ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.45)]"
-                    : "bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.4)]"
-                  : "bg-zinc-800"
-              }`}
-            />
-          );
-        })}
       </div>
     </div>
   );

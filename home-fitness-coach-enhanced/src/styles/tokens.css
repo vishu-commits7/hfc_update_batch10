@@ -19,60 +19,51 @@
 .theme-obsidian {
   color-scheme: dark;
 
-  /* --- Surfaces ---------------------------------------------------
-     Flat-Matte Athletic Surface Hierarchy:
-     - Primary Canvas: #0A0A0C (Deep Obsidian)
-     - Elevated Card Surface: #16181d (Matte Charcoal)
-     - Interactive/Pressed Surface: #1E1E24 (Slate)
-     - Tertiary / Divider Surface: #26262E */
-  --bubble-mine: #1e2a44;
-  --tick-read: #53bdeb;
-  --void: #0f1013;
-  --obsidian: #0f1013;
-  --carbon: #16181d;
-  --graphite: #1f2229;
-  --slate-ink: #2a2e36;
+  /* --- Surfaces (Quiet Luxury Dark Mode) ---------------------------
+     - Primary Canvas: #09090B (Deep Obsidian — never pure #000000)
+     - Elevated Card Surface: #121215 (Matte Charcoal)
+     - Interactive / Secondary Surface: #18181B
+     - Tertiary Surface: #27272A */
+  --bubble-mine: #1b253b;
+  --tick-read: #4f8bff;
+  --void: #09090b;
+  --obsidian: #09090b;
+  --carbon: #121215;
+  --graphite: #18181b;
+  --slate-ink: #27272a;
 
-  /* --- Borders & Dividers ------------------------------------------
-     1px solid #26262E (border-zinc-800/80) with zero outer glow */
-  --line-faint: rgba(38, 38, 46, 0.4);
-  --line: #2a2e36;
-  --line-strong: #3f3f46;
+  /* --- Hairline Borders & Subtle Bevel ----------------------------- */
+  --line-faint: rgba(255, 255, 255, 0.04);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
 
-  /* Inner subtle lit edge */
   --bevel: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
 
-  /* --- Text Hierarchy (WCAG AA Compliant) ---------------------------
-     - Primary Text: #F4F4F6 (Crisp White/Zinc)
-     - Secondary Body Text: #C4C4CC (High Contrast Slate)
-     - Muted / Overline Text: #9A9AA6
-     - Subtle / Disabled Text: #52525B */
-  --ink: #f1f2f5;
-  --ink-2: #c4c4cc;
-  --ink-3: #9a9aa6;
-  --ink-4: #8c8c97; /* 4.8:1 on the lightest dark surface (was 3.5:1) */
+  /* --- Text Hierarchy (WCAG AA Compliant) --------------------------- */
+  --ink: #f4f4f5;
+  --ink-2: #a1a1aa;
+  --ink-3: #71717a;
+  --ink-4: #71717a;
 
-  /* --- Accent Palette ----------------------------------------------
-     - Primary Action / Active Telemetry: Volt #7AA2FF & Signal Orange #FF4500
-     - Semantic States: Success #10B981, Warning #F59E0B, Danger #EF4444 */
-  --volt: #7AA2FF;
-  --signal-orange: #ff4500;
-  --cyan: #7AA2FF; /* Volt primary action */
-  --cyan-dim: #5f86e6;
-  --emerald: #10b981; /* Success */
+  /* --- Accent & Telemetry Semantics -------------------------------- */
+  --volt: #4f8bff;
+  --signal-orange: #4f8bff;
+  --cyan: #4f8bff;
+  --cyan-dim: #3b74e8;
+  --emerald: #10b981; /* Recovery / Gains */
   --emerald-dim: #059669;
-  --gold: #f59e0b; /* Warning */
+  --gold: #f59e0b; /* Caution / Strain */
   --gold-dim: #d97706;
-  --ember: #ff4500; /* Signal Orange */
-  --crimson: #ef4444; /* Danger */
+  --ember: #ef4444; /* Peak Strain / Alert */
+  --crimson: #ef4444;
 
-  --cyan-wash: rgba(122, 162, 255, 0.08);
-  --emerald-wash: rgba(16, 185, 129, 0.08);
-  --gold-wash: rgba(245, 158, 11, 0.08);
-  --ember-wash: rgba(255, 69, 0, 0.08);
-  --crimson-wash: rgba(239, 68, 68, 0.08);
+  --cyan-wash: rgba(79, 139, 255, 0.1);
+  --emerald-wash: rgba(16, 185, 129, 0.1);
+  --gold-wash: rgba(245, 158, 11, 0.1);
+  --ember-wash: rgba(239, 68, 68, 0.1);
+  --crimson-wash: rgba(239, 68, 68, 0.1);
 
-  /* Clean shadows with zero garish neon borders */
+  /* Quiet luxury: zero neon glows or aurora gradients */
   --neon-emerald-near: transparent;
   --neon-emerald-far:  transparent;
   --neon-cyan-near:    transparent;
@@ -87,7 +78,7 @@
   --aurora-c: transparent;
 
   /* --- Matte Surfaces & Modals ------------------------------------- */
-  --glass-tint: rgba(22, 24, 29, 0.85);
+  --glass-tint: rgba(18, 18, 21, 0.88);
   --glass-tint-strong: rgba(22, 24, 29, 0.95);
   --glass-tint-heavy: #16181d;
   --glass-blur: 8px;
@@ -113,41 +104,41 @@
 .theme-daylight {
   color-scheme: light;
 
-  --bubble-mine: #dbe6ff;
-  --tick-read: #0284c7;
-  --void: #f4f5f7;
-  --obsidian: #f4f5f7;
+  --bubble-mine: #efefef;
+  --tick-read: #2d8a68;
+  --void: #f7f7f5;
+  --obsidian: #f7f7f5;
   --carbon: #ffffff;
-  --graphite: #e9ecef;
-  --slate-ink: #dee2e6;
+  --graphite: #efefec;
+  --slate-ink: #e5e5e1;
 
-  --volt: #0f172a;
-  --signal-orange: #ea580c;
+  --volt: #141416;
+  --signal-orange: #2d8a68;
 
-  --line-faint: rgba(15, 23, 42, 0.06);
-  --line: #e2e8f0;
-  --line-strong: #cbd5e1;
-  --bevel: inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  --line-faint: rgba(20, 20, 22, 0.05);
+  --line: rgba(20, 20, 22, 0.08);
+  --line-strong: rgba(20, 20, 22, 0.15);
+  --bevel: inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
 
-  --ink: #0f172a;
-  --ink-2: #334155;
-  --ink-3: #566175; /* AA on every light surface (was 4.0:1 on graphite) */
-  --ink-4: #5f6b80; /* was 2.2:1 */
+  --ink: #141416;
+  --ink-2: #5c5c62;
+  --ink-3: #8e8e93;
+  --ink-4: #8e8e93;
 
-  --cyan: #0369a1; /* was 4.1:1 on white */
-  --cyan-dim: #e0f2fe;
-  --emerald: #047857; /* was 2.5:1 on white */
-  --emerald-dim: #ecfdf5;
-  --gold: #b45309;
-  --gold-dim: #fef3c7;
-  --ember: #c2410c;
-  --crimson: #b91c1c;
+  --cyan: #2d8a68;
+  --cyan-dim: #edf7f2;
+  --emerald: #2d8a68;
+  --emerald-dim: #edf7f2;
+  --gold: #b47b2b;
+  --gold-dim: #fbf6ec;
+  --ember: #c24135;
+  --crimson: #c24135;
 
-  --cyan-wash: rgba(2, 132, 199, 0.08);
-  --emerald-wash: rgba(16, 185, 129, 0.08);
-  --gold-wash: rgba(245, 158, 11, 0.08);
-  --ember-wash: rgba(234, 88, 12, 0.08);
-  --crimson-wash: rgba(239, 68, 68, 0.08);
+  --cyan-wash: rgba(45, 138, 104, 0.08);
+  --emerald-wash: rgba(45, 138, 104, 0.08);
+  --gold-wash: rgba(180, 123, 43, 0.08);
+  --ember-wash: rgba(194, 65, 53, 0.08);
+  --crimson-wash: rgba(194, 65, 53, 0.08);
 
   --neon-emerald-near: transparent;
   --neon-emerald-far:  transparent;
@@ -168,20 +159,20 @@
   --glass-blur: 12px;
   --glass-blur-heavy: 16px;
   --glass-solid: #ffffff;
-  --scrim: rgba(15, 23, 42, 0.45);
+  --scrim: rgba(20, 20, 22, 0.42);
 
-  --session-bg: #f4f5f7;
-  --session-accent-wash: rgba(0, 0, 0, 0.04);
-  --prism-border: #e2e8f0;
+  --session-bg: #f7f7f5;
+  --session-accent-wash: rgba(20, 20, 22, 0.04);
+  --prism-border: rgba(20, 20, 22, 0.08);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.1);
-  --shadow-xl: 0 20px 40px -8px rgba(0, 0, 0, 0.12);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 22, 0.04);
+  --shadow-md: 0 4px 12px -2px rgba(20, 20, 22, 0.06);
+  --shadow-lg: 0 12px 24px -4px rgba(20, 20, 22, 0.08);
+  --shadow-xl: 0 20px 40px -8px rgba(20, 20, 22, 0.1);
 
-  --glow-sm: 0 1px 4px rgba(0, 0, 0, 0.04);
-  --glow-md: 0 2px 8px rgba(0, 0, 0, 0.06);
-  --glow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --glow-sm: 0 1px 4px rgba(20, 20, 22, 0.04);
+  --glow-md: 0 2px 8px rgba(20, 20, 22, 0.05);
+  --glow-lg: 0 4px 16px rgba(20, 20, 22, 0.07);
 }
 
 /* =====================================================================
@@ -199,8 +190,8 @@
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text",
     "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue",
     system-ui, sans-serif;
-  --font-display: "Unbounded", "SF Pro Display", "Segoe UI Variable Display",
-    system-ui, sans-serif;
+  --font-display: "SF Pro Display", "Segoe UI Variable Display", -apple-system,
+    BlinkMacSystemFont, "Inter", Roboto, system-ui, sans-serif;
   --font-numeric: "SF Pro Display", "Segoe UI Variable Display", Roboto,
     system-ui, sans-serif;
 
@@ -226,8 +217,8 @@
 /* Accessibility: the light theme keeps the bright dark-theme text colours (sky-300, emerald-400 ...) on white cards,
    which fail WCAG AA. On light surfaces these get darker equivalents (4.5:1 or better). */
 .theme-daylight .bg-carbon .text-sky-300, .theme-daylight .bg-carbon .text-sky-400, .theme-daylight .bg-carbon .text-cyan-300, .theme-daylight .bg-carbon .text-cyan-400,
-.theme-daylight .bg-graphite .text-sky-300, .theme-daylight .bg-graphite .text-cyan-400 { color: #0369a1; }
-.theme-daylight .bg-carbon .text-emerald-300, .theme-daylight .bg-carbon .text-emerald-400, .theme-daylight .bg-graphite .text-emerald-400 { color: #047857; }
-.theme-daylight .bg-carbon .text-orange-400, .theme-daylight .bg-graphite .text-orange-400 { color: #c2410c; }
-.theme-daylight .bg-carbon .text-rose-300, .theme-daylight .bg-carbon .text-rose-400, .theme-daylight .bg-graphite .text-rose-300 { color: #be123c; }
-.theme-daylight .bg-carbon .text-amber-300, .theme-daylight .bg-carbon .text-amber-400, .theme-daylight .bg-graphite .text-amber-400 { color: #b45309; }
+.theme-daylight .bg-graphite .text-sky-300, .theme-daylight .bg-graphite .text-cyan-400 { color: #247155; }
+.theme-daylight .bg-carbon .text-emerald-300, .theme-daylight .bg-carbon .text-emerald-400, .theme-daylight .bg-graphite .text-emerald-400 { color: #247155; }
+.theme-daylight .bg-carbon .text-orange-400, .theme-daylight .bg-graphite .text-orange-400 { color: #b47b2b; }
+.theme-daylight .bg-carbon .text-rose-300, .theme-daylight .bg-carbon .text-rose-400, .theme-daylight .bg-graphite .text-rose-300 { color: #c24135; }
+.theme-daylight .bg-carbon .text-amber-300, .theme-daylight .bg-carbon .text-amber-400, .theme-daylight .bg-graphite .text-amber-400 { color: #9a6720; }

@@ -1,10 +1,7 @@
 import React, { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Dumbbell, Play, Sparkles, Timer, Trash2 } from "lucide-react";
+import { Pencil, Play, Trash2 } from "lucide-react";
 import type { Workout } from "../../types";
-import { useMagnetic } from "../../hooks/useMagnetic";
-import ExerciseThumb from "../exercises/ExerciseThumb";
-import { accent, accentVars, type Accent } from "../../design/accents";
 import { SPRING_SNAP, SPRING_WEIGHTED, staggerChild } from "../../design/motion";
 import { pluralize } from "../../design/format";
 
@@ -20,6 +17,7 @@ interface WorkoutCardProps {
   workout: Workout;
   onSelect: (workout: Workout) => void;
   onDelete?: (id: string) => void;
+  onEdit?: (workout: Workout) => void;
   /** Compact variant for dense rails and the desktop sidebar. */
   dense?: boolean;
 }
@@ -65,16 +63,6 @@ function resolveCoverPhoto(workout: Workout) {
   return { photo: coverAiWorkout, coach: "Apex Coach" };
 }
 
-/** Target area drives the accent, so the grid is colour-coded by focus. */
-function toneForArea(area: string): Accent {
-  const a = area.toLowerCase();
-  if (a.includes("cardio")) return "ember";
-  if (a.includes("core") || a.includes("abs")) return "cyan";
-  if (a.includes("lower")) return "emerald";
-  if (a.includes("upper")) return "gold";
-  return "cyan";
-}
-
 /**
  * Workout card.
  *
@@ -95,28 +83,20 @@ function WorkoutCardComponent({
   workout,
   onSelect,
   onDelete,
+  onEdit,
   dense = false,
 }: WorkoutCardProps) {
   const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
   const isCurated = workout.id.startsWith("curated_");
   const media = resolveCoverPhoto(workout);
-  const tone = toneForArea(workout.targetArea);
-  const t = accent(tone);
-
-  const m = useMagnetic({ strength: 6, radius: 130, strengthY: 4 });
+  const primaryEquip = workout.equipmentNeeded[0] || "Bodyweight";
 
   return (
     <motion.article
       variants={staggerChild}
-      ref={m.ref as React.Ref<HTMLElement>}
-      onPointerMove={m.onPointerMove}
-      onPointerLeave={() => {
-        m.onPointerLeave();
-        setHovered(false);
-      }}
+      onPointerLeave={() => setHovered(false)}
       onPointerEnter={() => setHovered(true)}
-      style={{ ...accentVars(tone), x: m.x, y: m.y }}
       className="group relative"
     >
       <motion.button
@@ -124,11 +104,11 @@ function WorkoutCardComponent({
         onClick={() => onSelect(workout)}
         transition={SPRING_WEIGHTED}
         aria-label={`Start ${workout.workoutTitle}`}
-        className="block w-full overflow-hidden rounded-2xl border border-line bg-carbon text-left transition-colors hover:border-line-strong cursor-pointer"
+        className="block w-full cursor-pointer overflow-hidden rounded-2xl border border-line bg-carbon text-left transition-colors hover:border-line-strong active:scale-[0.98]"
       >
         <div
-          className={`relative w-full shrink-0 overflow-hidden bg-carbon ${
-            dense ? "h-28" : "aspect-video"
+          className={`relative w-full shrink-0 overflow-hidden bg-graphite ${
+            dense ? "h-28" : "aspect-[16/9]"
           }`}
         >
           <motion.img
@@ -136,168 +116,63 @@ function WorkoutCardComponent({
             alt=""
             draggable={false}
             className="absolute inset-0 h-full w-full object-cover object-[center_20%]"
-            // Over-scaled at rest so the parallax translate never exposes an edge.
             initial={false}
-            animate={
-              reduced
-                ? { scale: 1.06 }
-                : { scale: hovered ? 1.14 : 1.06, y: hovered ? -6 : 0 }
-            }
-            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+            animate={{ scale: !reduced && hovered ? 1.03 : 1 }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
           />
-
-          {/* Smooth bottom gradient scrim for text readability while leaving the gym photo crisp and clear */}
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(to top, var(--carbon) 0%, color-mix(in srgb, var(--carbon) 70%, transparent) 26%, transparent 65%)`,
-            }}
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 mix-blend-color opacity-10 pointer-events-none"
-            style={{ background: t.color }}
-          />
-
-          <span
-            className="absolute left-3.5 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em] bg-black/85"
-            style={{
-              color: t.color,
-              boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.14)",
-            }}
-          >
-            {isCurated ? "Coach Curated" : "Smart Protocol"}
-          </span>
-
-          <span className="absolute bottom-3 left-3.5 text-[11px] font-extrabold uppercase tracking-wider text-ink drop-shadow">
-            {media.coach}
-          </span>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
         </div>
 
-        <div className="p-4">
-          <div className="flex items-start justify-between gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
-              style={{ background: t.wash, color: t.color }}
-            >
-              <Timer className="h-3 w-3" strokeWidth={2.6} />
-              <span className="font-numeric tabular-nums">{workout.totalDurationMinutes} min</span>
-            </span>
-
-            <div className="flex shrink-0 items-center gap-1">
-              {!isCurated && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em]"
-                  style={{
-                    background: "rgba(255, 255, 255, 0.08)",
-                    color: "var(--ink-2)",
-                  }}
-                >
-                  <Sparkles className="h-2.5 w-2.5 text-cyan-400" />
-                  SMART
-                </span>
-              )}
-
-              {onDelete && !isCurated && (
-                <motion.span
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Delete ${workout.workoutTitle}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete(workout.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onDelete(workout.id);
-                    }
-                  }}
-                  whileHover={{ scale: 1.12 }}
-                  transition={SPRING_SNAP}
-                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-full text-ink-4 transition-colors hover:text-crimson-glow"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </motion.span>
-              )}
-            </div>
+        <div className="flex items-center justify-between gap-3 p-4">
+          <div className="min-w-0 flex-1">
+            <h3 className="line-clamp-2 text-sm font-bold leading-snug tracking-tight text-ink sm:text-base">
+              {workout.workoutTitle}
+            </h3>
+            <p className="font-numeric mt-1 truncate text-xs font-medium text-ink-2 tabular-nums">
+              {workout.totalDurationMinutes} min · {pluralize(workout.exercises.length, "move")} · {primaryEquip}
+            </p>
           </div>
 
-          <h3 className="font-display mt-3 text-base font-extrabold leading-snug tracking-tight text-ink">
-            {workout.workoutTitle}
-          </h3>
-
-          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-3">
-            {workout.workoutDescription}
-          </p>
-
-          {/* Clean circular exercise thumbnails */}
-          {workout.exercises.length > 0 && (
-            <div className="mt-3.5 flex items-center gap-2">
-              <div className="flex -space-x-2 overflow-hidden">
-                {workout.exercises.slice(0, 3).map((ex, i) => (
-                  <div
-                    key={`${ex.name}-${i}`}
-                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 border-[#12141c] bg-[#1a1d28] shadow-sm"
-                  >
-                    <ExerciseThumb
-                      name={ex.name}
-                      targetMuscle={ex.targetMuscle}
-                      tone={tone}
-                      size={40}
-                      still
-                      bare
-                    />
-                  </div>
-                ))}
-              </div>
-              {workout.exercises.length > 3 && (
-                <span className="font-numeric text-[11px] font-semibold text-ink-3">
-                  +{workout.exercises.length - 3} moves
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="mt-4 flex flex-col gap-2.5 border-t border-line pt-3.5">
-            {/* Equipment badge pills with 56px right padding so they never collide with Play button */}
-            <div className="flex flex-wrap items-center gap-1.5 pr-14">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-ink-4 mr-0.5">
-                <Dumbbell className="h-3 w-3" />
-              </span>
-              {(workout.equipmentNeeded.length > 0 ? workout.equipmentNeeded : ["Bodyweight"]).map((item, idx) => (
-                <span
-                  key={idx}
-                  className="inline-flex items-center rounded-md border border-line bg-graphite px-2 py-0.5 text-[11px] font-medium text-ink-3"
-                >
-                  {item}
-                </span>
-              ))}
-            </div>
-
-            {/* Bottom row in card flow: Moves count and aligned Play action */}
-            <div className="flex items-center justify-between gap-3 pt-0.5">
-              <span className="font-numeric text-[11px] font-bold text-ink-4">
-                {pluralize(workout.exercises.length, "move")}
-              </span>
-
-              {/* Affordance inside card flow — advances on hover */}
-              <motion.span
-                aria-hidden
-                className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-wider shadow-sm"
-                style={{ background: t.color, color: "var(--void)" }}
-                animate={{ scale: hovered ? 1.05 : 1, x: hovered ? 2 : 0 }}
-                transition={SPRING_SNAP}
-              >
-                <span>Start</span>
-                <Play className="h-3 w-3 fill-current translate-x-px" />
-              </motion.span>
-            </div>
-          </div>
+          <motion.span
+            aria-hidden
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-volt text-void"
+            animate={{ scale: hovered ? 1.04 : 1 }}
+            transition={SPRING_SNAP}
+          >
+            <Play className="h-4 w-4 translate-x-px fill-current" strokeWidth={1.5} />
+          </motion.span>
         </div>
       </motion.button>
+      {!isCurated && (onEdit || onDelete) && (
+        <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5">
+          {onEdit && (
+            <button
+              type="button"
+              aria-label={`Edit ${workout.workoutTitle}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(workout);
+              }}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line bg-void/85 text-ink-2 shadow-sm transition hover:text-ink active:scale-95"
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              aria-label={`Delete ${workout.workoutTitle}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(workout.id);
+              }}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line bg-void/85 text-ink-2 shadow-sm transition hover:text-ember active:scale-95"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
+      )}
     </motion.article>
   );
 }

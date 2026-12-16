@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { X } from "lucide-react";
+import { useBackClose } from "../../core/backStack";
 import {
   drawerVariants,
   scrimVariants,
@@ -51,6 +53,8 @@ export function Drawer({
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
+
+  useBackClose(open, onClose);
 
   /* --- Focus management ------------------------------------------- */
   useEffect(() => {
@@ -107,18 +111,17 @@ export function Drawer({
     };
   }, [open]);
 
-  return (
+  const content = (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100]" onKeyDown={onKeyDown}>
+        <div className="fixed inset-0 z-[120]" onKeyDown={onKeyDown}>
           <motion.div
             variants={scrimVariants}
             initial="initial"
             animate="animate"
             exit="exit"
             onClick={onClose}
-            className="absolute inset-0 backdrop-blur-[3px]"
-            style={{ background: "var(--scrim)" }}
+            className="absolute inset-0 bg-black/65 backdrop-blur-[3px]"
           />
 
           <motion.div
@@ -139,7 +142,7 @@ export function Drawer({
               if (info.offset.y > 120 || info.velocity.y > 640) onClose();
             }}
             className={[
-              "glass absolute flex flex-col outline-none",
+              "absolute flex flex-col border border-line shadow-2xl outline-none",
               isTablet
                 ? "right-0 top-0 h-full rounded-l-2xl2 border-y-0 border-r-0"
                 : "inset-x-0 bottom-0 max-h-[88vh] rounded-t-2xl2 border-x-0 border-b-0",
@@ -153,14 +156,17 @@ export function Drawer({
             {/* Grab handle — the affordance that tells a thumb the sheet
                 is draggable before it tries. */}
             {!isTablet && (
-              <div className="flex justify-center pb-1 pt-3">
+              <div className="flex shrink-0 justify-center pb-1 pt-3" style={{ background: "var(--carbon)" }}>
                 <span className="h-1 w-10 rounded-full bg-[var(--line-strong)]" />
               </div>
             )}
 
             <header
               className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4"
-              style={{ paddingTop: isTablet ? "calc(var(--safe-t) + 18px)" : undefined }}
+              style={{
+                background: "var(--carbon)",
+                paddingTop: isTablet ? "calc(var(--safe-t) + 18px)" : undefined,
+              }}
             >
               <div className="min-w-0">
                 <h2
@@ -195,6 +201,8 @@ export function Drawer({
       )}
     </AnimatePresence>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }
 
 export default Drawer;

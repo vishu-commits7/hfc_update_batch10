@@ -25,23 +25,13 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 // server.ts
 var import_express = __toESM(require("express"), 1);
 var import_path = __toESM(require("path"), 1);
+var import_crypto = __toESM(require("crypto"), 1);
 var import_genai = require("@google/genai");
 var import_dotenv = __toESM(require("dotenv"), 1);
-import_dotenv.default.config();
-var app = (0, import_express.default)();
-app.use(import_express.default.json({ limit: "1mb" }));
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-gemini-key, x-app-secret");
-  if (req.method === "OPTIONS") {
-    return res.sendStatus(200);
-  }
-  next();
-});
-var PORT = 3e3;
+
+// src/features/workout/proceduralWorkout.ts
 function generateApexNeuralWorkout(options) {
-  const { fitnessLevel, goal, duration, targetArea, equipment, healthNotes: _healthNotes } = options;
+  const { fitnessLevel, goal, duration, targetArea, equipment } = options;
   const movementsByRegion = {
     "Upper Body": [
       { name: "Classic Push-ups", description: "Standard shoulder-width press, maintaining rigid core alignment and full scapular retraction on the descent.", targetMuscle: "Pectoralis Major & Triceps Brachii", durationSeconds: 0, reps: fitnessLevel === "Advanced" ? 22 : fitnessLevel === "Intermediate" ? 14 : 8, restSeconds: 25 },
@@ -76,16 +66,16 @@ function generateApexNeuralWorkout(options) {
       { name: "High Knee Sprint Matrix", description: "Rapid piston knee drive to hip height with aggressive arm pump driving VO2 max stimulation.", targetMuscle: "Cardiopulmonary & Hip Flexors", durationSeconds: 30, reps: 0, restSeconds: 20 }
     ]
   };
-  let poolKey = "Upper Body";
-  const normArea = targetArea.toLowerCase();
-  if (normArea.includes("lower") || normArea.includes("leg")) {
+  let poolKey = "Full Body";
+  const normArea = (targetArea || "Full Body").toLowerCase();
+  if (normArea.includes("upper") || normArea.includes("chest") || normArea.includes("arm") || normArea.includes("shoulder") || normArea.includes("back")) {
+    poolKey = "Upper Body";
+  } else if (normArea.includes("lower") || normArea.includes("leg")) {
     poolKey = "Lower Body";
   } else if (normArea.includes("core") || normArea.includes("ab")) {
     poolKey = "Core / Abs";
   } else if (normArea.includes("cardio") || normArea.includes("hiit")) {
     poolKey = "Cardio Blitz";
-  } else {
-    poolKey = "Full Body";
   }
   let candidates = [];
   if (poolKey === "Full Body") {
@@ -96,21 +86,108 @@ function generateApexNeuralWorkout(options) {
       ...movementsByRegion["Cardio Blitz"]
     ];
   } else {
-    candidates = [...movementsByRegion[poolKey]];
+    candidates = [...movementsByRegion[poolKey] || movementsByRegion["Upper Body"]];
   }
-  const shuffled = candidates.sort(() => 0.5 - Math.random());
-  const exerciseCount = Math.min(6, Math.max(4, Math.round(duration / 3)));
-  const selected = shuffled.slice(0, exerciseCount);
-  const exercises = selected.map((ex) => ({
+  const equipNorm = (equipment || []).join(" ").toLowerCase();
+  const equipmentMoves = [];
+  if (equipNorm.includes("dumbbell")) {
+    if (poolKey === "Upper Body" || poolKey === "Full Body") {
+      equipmentMoves.push(
+        {
+          name: "Dumbbell Floor Press",
+          description: "Drive dumbbells up from a 45\xB0 elbow tuck with triceps lightly touching the floor on each eccentric rep.",
+          targetMuscle: "Pectoralis Major & Triceps",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 10,
+          restSeconds: 30
+        },
+        {
+          name: "Dumbbell Bent-Over Row",
+          description: "Hinge hips to 45\xB0, flat back, squeeze dumbbells toward lower ribs engaging rhomboids and lats.",
+          targetMuscle: "Latissimus Dorsi & Rhomboids",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 12,
+          restSeconds: 30
+        },
+        {
+          name: "Dumbbell Seated Overhead Press",
+          description: "Press dumbbells overhead with ribcage stacked over pelvis and zero lumbar flare.",
+          targetMuscle: "Anterior Deltoids & Triceps",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 14 : 10,
+          restSeconds: 30
+        }
+      );
+    }
+    if (poolKey === "Lower Body" || poolKey === "Full Body") {
+      equipmentMoves.push(
+        {
+          name: "Dumbbell Goblet Squat",
+          description: "Hold a dumbbell vertically at chest height, keep elbows tucked, descend past parallel and drive through heels.",
+          targetMuscle: "Quadriceps, Glutes & Core",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 12,
+          restSeconds: 30
+        },
+        {
+          name: "Dumbbell Romanian Deadlift",
+          description: "Slide dumbbells down the shins with soft knees and flat lumbar spine until hamstring tension peaks.",
+          targetMuscle: "Hamstrings & Gluteus Maximus",
+          durationSeconds: 0,
+          reps: fitnessLevel === "Advanced" ? 15 : 12,
+          restSeconds: 30
+        }
+      );
+    }
+    if (poolKey === "Core / Abs") {
+      equipmentMoves.push({
+        name: "Dumbbell Russian Twist",
+        description: "Brace core in a tall V-sit and rotate ribs side to side holding one dumbbell cleanly at sternum height.",
+        targetMuscle: "Obliques & Transverse Abdominis",
+        durationSeconds: 0,
+        reps: fitnessLevel === "Advanced" ? 20 : 14,
+        restSeconds: 20
+      });
+    }
+    if (poolKey === "Cardio Blitz") {
+      equipmentMoves.push({
+        name: "Dumbbell Thruster",
+        description: "Drop into a goblet squat and drive legs powerfully into a smooth overhead press.",
+        targetMuscle: "Full Body Conditioning",
+        durationSeconds: 0,
+        reps: fitnessLevel === "Advanced" ? 14 : 10,
+        restSeconds: 25
+      });
+    }
+  }
+  const shuffledEquip = [...equipmentMoves].sort(() => 0.5 - Math.random());
+  const shuffledBase = [...candidates].sort(() => 0.5 - Math.random());
+  const ordered = [...shuffledEquip, ...shuffledBase];
+  const safeDuration = Number(duration) || 15;
+  const quick = safeDuration <= 3;
+  const STARTER = ["Bodyweight Squats", "Classic Push-ups", "Glute Bridges"];
+  const exerciseCount = quick ? 3 : Math.min(6, Math.max(4, Math.round(safeDuration / 3)));
+  const starters = quick ? STARTER.map((n) => candidates.find((c) => c.name === n)).filter(Boolean) : [];
+  const selected = quick && starters.length === 3 ? starters : ordered.slice(0, exerciseCount);
+  const exercises = selected.map((ex) => quick ? {
+    ...ex,
+    reps: ex.reps ? Math.min(ex.reps, 8) : 0,
+    durationSeconds: ex.durationSeconds ? Math.min(ex.durationSeconds, 30) : 0,
+    restSeconds: 10,
+    sets: 1
+  } : {
     ...ex,
     sets: fitnessLevel === "Advanced" ? 4 : fitnessLevel === "Intermediate" ? 3 : 2
-  }));
+  });
+  const safeTarget = targetArea || "Full Body";
+  const safeLevel = fitnessLevel || "Beginner";
+  const safeGoal = goal || "General Health";
   return {
-    workoutTitle: `${duration}-Min ${targetArea} Protocol`,
-    workoutDescription: `Biomechanical protocol customized for ${fitnessLevel.toLowerCase()} conditioning targeting ${targetArea.toLowerCase()} for ${goal.toLowerCase()}.`,
-    totalDurationMinutes: duration,
-    targetArea,
-    equipmentNeeded: equipment.length > 0 ? equipment : ["Bodyweight"],
+    workoutTitle: quick ? "2-Minute Starter" : `${safeDuration}-Min ${safeTarget} Protocol`,
+    workoutDescription: `Biomechanical protocol customized for ${safeLevel.toLowerCase()} conditioning targeting ${safeTarget.toLowerCase()} for ${safeGoal.toLowerCase()}.`,
+    totalDurationMinutes: quick ? 2 : safeDuration,
+    targetArea: safeTarget,
+    equipmentNeeded: equipment && equipment.length > 0 ? equipment : ["Bodyweight"],
     exercises,
     coachingTips: [
       "Maintain a 2-second eccentric phase on every repetition for muscular hypertrophy.",
@@ -121,6 +198,82 @@ function generateApexNeuralWorkout(options) {
     isRealGemini: false
   };
 }
+
+// server.ts
+import_dotenv.default.config();
+var app = (0, import_express.default)();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use(import_express.default.json({ limit: "512kb" }));
+app.use((err, _req, res, next) => {
+  if (err?.type === "entity.parse.failed" || err instanceof SyntaxError) {
+    return res.status(400).json({ error: "Invalid JSON payload" });
+  }
+  next(err);
+});
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  next();
+});
+var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
+  "capacitor://localhost",
+  "http://localhost",
+  "https://localhost",
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "https://hfc-update-batch10.onrender.com",
+  ...(process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean)
+]);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.header("Access-Control-Allow-Origin", origin);
+    res.header("Vary", "Origin");
+  } else if (!origin) {
+    res.header("Access-Control-Allow-Origin", "*");
+  }
+  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-gemini-key, x-app-secret");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+function createRateLimiter(maxRequests, windowMs) {
+  const hits = /* @__PURE__ */ new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits.entries()) {
+      if (v.resetAt <= now) hits.delete(k);
+    }
+  }, Math.max(3e4, windowMs)).unref();
+  return (req, res, next) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const entry = hits.get(ip);
+    if (!entry || entry.resetAt <= now) {
+      hits.set(ip, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (entry.count >= maxRequests) {
+      res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1e3)));
+      return res.status(429).json({ error: "Too many requests. Please slow down." });
+    }
+    entry.count += 1;
+    return next();
+  };
+}
+var aiRateLimit = createRateLimiter(20, 6e4);
+var duelRateLimit = createRateLimiter(60, 6e4);
+app.use("/api/workouts/generate", aiRateLimit);
+app.use("/api/gemini/validate", aiRateLimit);
+app.use("/api/generate-exercise-photo", aiRateLimit);
+app.use("/api/duel", duelRateLimit);
+var PORT = 3e3;
 var ANDROID_PACKAGE = "com.homefitnesscoach.app";
 var PLAY_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`;
 app.get("/.well-known/assetlinks.json", (_req, res) => {
@@ -206,6 +359,35 @@ h2{color:#c8ff3d;font-size:17px;margin:26px 0 8px}p,li{color:#a1a1aa}
 <p>You can export your data, switch your profile to private, or permanently delete your account and associated data at any time from <strong>Settings &rarr; Delete Account</strong> inside the app.</p>
 <h2>5. Contact</h2>
 <p>For privacy questions or deletion requests, contact the developer through the Google Play Store support email listed on our app page.</p>
+</main></body></html>`);
+});
+app.get("/delete-account", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=3600").type("html").send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete Account \xB7 Apex Pulse</title>
+<meta name="theme-color" content="#0a0a0c">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0c;color:#e4e4e7;font:15px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px 20px}
+main{max-width:720px;margin:0 auto}h1{color:#fff;font-size:28px;margin:0 0 6px}
+h2{color:#c8ff3d;font-size:17px;margin:26px 0 8px}p,li{color:#a1a1aa}
+.meta{font-size:13px;color:#71717a;margin-bottom:24px}a{color:#7aa2ff}
+</style></head><body><main>
+<h1>Delete Your Account \u2014 Apex Pulse</h1>
+<p class="meta">App: Apex Pulse (com.homefitnesscoach.app) \xB7 Developer: Vishnu Ranjan</p>
+<p>You can permanently delete your Apex Pulse account and associated cloud data at any time.</p>
+<h2>How to Delete Your Account</h2>
+<ol>
+  <li>Open the <strong>Apex Pulse</strong> app on your Android device and sign in.</li>
+  <li>Tap your <strong>Profile</strong> tab in the bottom bar, then tap the <strong>Settings</strong> (gear) icon.</li>
+  <li>Scroll down and tap <strong>Delete Account</strong>, then confirm the deletion prompt.</li>
+</ol>
+<p>If you no longer have access to the app, you may also request account deletion by emailing the developer support address listed on the Apex Pulse Google Play Store page from your registered email address.</p>
+<h2>Data Deleted vs. Kept</h2>
+<ul>
+  <li><strong>Deleted immediately:</strong> Your Firebase Authentication account, email address, display name, profile bio, avatar, workout cloud backups, community posts/reels, and chat messages.</li>
+  <li><strong>Local device data:</strong> Uninstalling the app removes all local workout logs and preferences stored on your device.</li>
+  <li><strong>Retention period:</strong> Backups and server logs, if any, are purged within 30 days. No personal fitness data is retained after deletion unless required by law.</li>
+</ul>
 </main></body></html>`);
 });
 app.get("/api/health", (_req, res) => {
@@ -420,6 +602,20 @@ BIOMECHANICAL DESIGN INSTRUCTIONS:
 });
 var activeRooms = /* @__PURE__ */ new Map();
 var waitingQueue = /* @__PURE__ */ new Map();
+var MAX_ACTIVE_ROOMS = 1e3;
+var MAX_WAITING_QUEUE = 500;
+function sanitizeParticipant(raw) {
+  if (!raw || typeof raw.id !== "string") return null;
+  const id = raw.id.trim().slice(0, 80);
+  if (!id) return null;
+  const name = typeof raw.name === "string" ? raw.name.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 48) : "Athlete";
+  const avatar = typeof raw.avatar === "string" ? raw.avatar.trim().slice(0, 300) : "";
+  const reps = Number.isFinite(Number(raw.reps)) ? Math.max(0, Math.min(5e3, Math.round(Number(raw.reps)))) : 0;
+  return { id, name: name || "Athlete", avatar, reps, ready: Boolean(raw.ready) };
+}
+function secureId(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${import_crypto.default.randomBytes(5).toString("hex")}`;
+}
 setInterval(() => {
   const now = Date.now();
   for (const [id, ticket] of waitingQueue.entries()) {
@@ -429,14 +625,24 @@ setInterval(() => {
     if (now - room.createdAt > 60 * 60 * 1e3) activeRooms.delete(id);
   }
 }, 5 * 60 * 1e3).unref();
+app.use("/api/duel", (_req, res, next) => {
+  res.setHeader("Deprecation", "true");
+  next();
+});
 app.post("/api/duel/queue/join", (req, res) => {
-  const { user, exerciseName, format, targetValue } = req.body;
-  if (!user || !user.id || !exerciseName) {
+  const user = sanitizeParticipant(req.body?.user);
+  const rawExercise = typeof req.body?.exerciseName === "string" ? req.body.exerciseName.trim().slice(0, 80) : "";
+  const format = req.body?.format === "rep_race" ? "rep_race" : "time_blitz";
+  const targetValue = Number.isFinite(Number(req.body?.targetValue)) ? Math.max(5, Math.min(300, Math.round(Number(req.body.targetValue)))) : 45;
+  if (!user || !rawExercise) {
     return res.status(400).json({ error: "Missing required matchmaking parameters" });
   }
+  if (waitingQueue.size >= MAX_WAITING_QUEUE || activeRooms.size >= MAX_ACTIVE_ROOMS) {
+    return res.status(503).json({ error: "Matchmaking busy, please retry in a moment" });
+  }
   for (const [otherTicketId, otherTicket] of waitingQueue.entries()) {
-    if (otherTicket.user.id !== user.id && otherTicket.exerciseName.toLowerCase() === exerciseName.toLowerCase() && otherTicket.format === format && !otherTicket.matchedRoomId) {
-      const roomId = `room_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+    if (otherTicket.user.id !== user.id && otherTicket.exerciseName.toLowerCase() === rawExercise.toLowerCase() && otherTicket.format === format && !otherTicket.matchedRoomId) {
+      const roomId = secureId("room");
       const videoMap = {
         "Classic Push-ups": "/videos/Classic pushup.mp4",
         "Jump Squats": "/videos/jumpsquat.mp4",
@@ -447,12 +653,12 @@ app.post("/api/duel/queue/join", (req, res) => {
       };
       const room = {
         id: roomId,
-        exerciseName,
+        exerciseName: rawExercise,
         format,
         targetValue: targetValue || otherTicket.targetValue,
         timeSeconds: format === "time_blitz" ? targetValue || 45 : 60,
         targetReps: format === "rep_race" ? targetValue || 35 : 30,
-        videoDemoUrl: videoMap[exerciseName] || "/videos/Classic pushup.mp4",
+        videoDemoUrl: videoMap[rawExercise] || "/videos/Classic pushup.mp4",
         host: otherTicket.user,
         guest: user,
         status: "active",
@@ -471,13 +677,13 @@ app.post("/api/duel/queue/join", (req, res) => {
       });
     }
   }
-  const ticketId = `ticket_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+  const ticketId = secureId("ticket");
   const ticket = {
     ticketId,
     user,
-    exerciseName,
-    format: format || "time_blitz",
-    targetValue: targetValue || 45,
+    exerciseName: rawExercise,
+    format,
+    targetValue,
     createdAt: Date.now()
   };
   waitingQueue.set(ticketId, ticket);
@@ -511,11 +717,19 @@ app.post("/api/duel/queue/leave", (req, res) => {
   return res.json({ ok: true });
 });
 app.post("/api/duel/room/create", (req, res) => {
-  const { host, exerciseName, format, targetValue, timeSeconds, targetReps } = req.body;
+  const host = sanitizeParticipant(req.body?.host);
+  const exerciseName = typeof req.body?.exerciseName === "string" ? req.body.exerciseName.trim().slice(0, 80) : "";
+  const format = req.body?.format === "rep_race" ? "rep_race" : "time_blitz";
+  const targetValue = Number.isFinite(Number(req.body?.targetValue)) ? Math.max(5, Math.min(300, Math.round(Number(req.body.targetValue)))) : 45;
+  const timeSeconds = Number.isFinite(Number(req.body?.timeSeconds)) ? Math.max(5, Math.min(600, Math.round(Number(req.body.timeSeconds)))) : format === "time_blitz" ? targetValue : 60;
+  const targetReps = Number.isFinite(Number(req.body?.targetReps)) ? Math.max(1, Math.min(500, Math.round(Number(req.body.targetReps)))) : format === "rep_race" ? targetValue : 30;
   if (!host || !exerciseName) {
     return res.status(400).json({ error: "Missing required parameters" });
   }
-  const roomId = `duel_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
+  if (activeRooms.size >= MAX_ACTIVE_ROOMS) {
+    return res.status(503).json({ error: "Server room capacity reached, please try again shortly" });
+  }
+  const roomId = secureId("duel");
   const videoMap = {
     "Classic Push-ups": "/videos/Classic pushup.mp4",
     "Jump Squats": "/videos/jumpsquat.mp4",
@@ -527,10 +741,10 @@ app.post("/api/duel/room/create", (req, res) => {
   const room = {
     id: roomId,
     exerciseName,
-    format: format || "time_blitz",
-    targetValue: targetValue || 45,
-    timeSeconds: timeSeconds || (format === "time_blitz" ? targetValue : 60),
-    targetReps: targetReps || (format === "rep_race" ? targetValue : 30),
+    format,
+    targetValue,
+    timeSeconds,
+    targetReps,
     videoDemoUrl: videoMap[exerciseName] || "/videos/Classic pushup.mp4",
     host,
     guest: null,
@@ -552,12 +766,15 @@ app.post("/api/duel/room/:id/join", (req, res) => {
   if (!room) {
     return res.status(404).json({ error: "Room not found or expired" });
   }
-  const { guest } = req.body;
-  if (!guest || !guest.id) {
+  const guest = sanitizeParticipant(req.body?.guest);
+  if (!guest) {
     return res.status(400).json({ error: "Guest profile required" });
   }
   if (room.host.id === guest.id) {
     return res.json({ ok: true, room, isHost: true });
+  }
+  if (room.guest && room.guest.id !== guest.id) {
+    return res.status(409).json({ error: "Room is already full" });
   }
   room.guest = guest;
   room.status = "active";

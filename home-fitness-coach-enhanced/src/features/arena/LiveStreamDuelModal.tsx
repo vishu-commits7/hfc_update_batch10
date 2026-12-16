@@ -327,26 +327,26 @@ export default function LiveStreamDuelModal({
         </div>
 
         {/* Movement Banner & Biological Target */}
-        <div className="px-4 py-1.5 bg-gradient-to-r from-cyan-950/80 via-black to-amber-950/80 border-b border-white/10 flex items-center justify-between text-xs z-20">
+        <div className="z-20 flex items-center justify-between border-b border-line bg-carbon px-4 py-2 text-xs">
           <div>
-            <div className="text-[11px] font-black text-white flex items-center gap-1">
-              <Zap className="h-3 w-3 text-amber-400 fill-amber-400" />
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+              <Zap className="h-3 w-3 text-volt" strokeWidth={1.5} />
               <span>{exerciseName}</span>
             </div>
-            <p className="text-[11px] text-cyan-300 font-semibold truncate max-w-[280px]">
+            <p className="max-w-[280px] truncate text-[11px] font-medium text-ink-2">
               {opponent?.targetMuscle || "Muscular Endurance"} · {opponent?.scientificMetric || "Dynamic Cadence"}
             </p>
           </div>
 
           <div className="text-right">
-            <span className="text-[11px] font-bold text-white/50 uppercase">Form Target</span>
-            <p className="text-[11px] font-black text-emerald-400">{jointAngle}° Flexion</p>
+            <span className="text-[11px] font-semibold uppercase text-ink-3">Form Target</span>
+            <p className="font-numeric text-[11px] font-bold text-emerald tabular-nums">{jointAngle}° Flexion</p>
           </div>
         </div>
 
         {/* ----------------- CAMERA / LIVE STREAM VIEW ----------------- */}
         {isSoloPractice ? (
-          <div className="relative flex-1 rounded-2xl overflow-hidden bg-zinc-950 border border-cyan-500/30 flex items-center justify-center m-1">
+          <div className="relative m-1 flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-line bg-void">
             {/* Live Camera Feed */}
             <video
               ref={userVideoRef}
@@ -359,42 +359,42 @@ export default function LiveStreamDuelModal({
             />
 
             {!cameraActive && (
-              <div className="relative h-full w-full flex flex-col items-center justify-center bg-slate-950 p-4 text-center">
+              <div className="relative flex h-full w-full flex-col items-center justify-center bg-void p-4 text-center">
                 <img
                   src="/assets/ui/gym-beast-squat.jpg"
                   alt="Telemetry fallback"
                   className="absolute inset-0 h-full w-full object-cover opacity-35"
                 />
-                <div className="relative z-10 space-y-1">
-                  <Camera className="h-8 w-8 text-cyan-400 mx-auto animate-bounce" />
-                  <p className="text-xs font-black text-white">Neural Pose Tracker Ready</p>
-                  <p className="text-[11px] text-cyan-200">
-                    Camera preview inactive. Tap screen to log manual reps.
+                <div className="relative z-10 space-y-1.5">
+                  <Camera className="mx-auto h-7 w-7 text-volt" strokeWidth={1.5} />
+                  <p className="text-xs font-bold text-ink">Pose Tracker Ready</p>
+                  <p className="text-[11px] text-ink-2">
+                    Tap screen to log manual reps.
                   </p>
                 </div>
               </div>
             )}
 
             {/* Computer Vision Wireframe Overlay */}
-            <div className="absolute inset-0 pointer-events-none">
-              <div className="absolute inset-x-8 top-1/4 bottom-1/4 border-2 border-dashed border-cyan-400/40 rounded-3xl animate-pulse" />
-              <div className="absolute top-3 left-3 bg-black/60 backdrop-blur rounded-lg px-2.5 py-1 text-[11px] font-mono text-cyan-300 border border-cyan-500/20">
-                CAM POSE: {jointAngle}° | REAL-TIME REP TRACKING
+            <div className="pointer-events-none absolute inset-0">
+              <div className="absolute inset-x-8 bottom-1/4 top-1/4 rounded-3xl border border-dashed border-volt/40" />
+              <div className="font-numeric absolute left-3 top-3 rounded-lg border border-line bg-carbon/85 px-2.5 py-1 text-[11px] font-medium text-volt tabular-nums backdrop-blur">
+                CAM POSE: {jointAngle}°
               </div>
             </div>
 
             {/* Big Rep Counter HUD */}
-            <div className="absolute bottom-4 right-4 z-10 flex flex-col items-end bg-black/75 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-cyan-500/30 shadow-xl">
-              <span className="text-[11px] font-black uppercase text-cyan-300">Target: {targetReps} reps</span>
-              <div className="text-4xl font-black text-cyan-400 tracking-tight drop-shadow-md">
-                {userReps} <span className="text-sm font-bold text-white/50">/ {targetReps}</span>
+            <div className="absolute bottom-4 right-4 z-10 flex flex-col items-end rounded-2xl border border-line bg-carbon/90 px-4 py-2.5 backdrop-blur-md">
+              <span className="text-[11px] font-semibold uppercase text-ink-3">Target: {targetReps} reps</span>
+              <div className="font-numeric text-4xl font-bold tracking-tight text-volt tabular-nums">
+                {userReps} <span className="text-sm font-medium text-ink-3">/ {targetReps}</span>
               </div>
             </div>
 
             {/* Last Rep Cue Pill */}
             {lastRepFeedback && (
               <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 z-20 flex justify-center pointer-events-none animate-bounce">
-                <span className="rounded-full bg-cyan-500 text-slate-950 font-black px-4 py-2 text-sm shadow-lg shadow-cyan-500/40">
+                <span className="rounded-full bg-volt text-void font-black px-4 py-2 text-sm shadow-lg">
                   {lastRepFeedback}
                 </span>
               </div>
@@ -478,42 +478,42 @@ export default function LiveStreamDuelModal({
 
             {/* Fallback Scanner if camera blocked */}
             {!cameraActive && (
-              <div className="relative h-full w-full flex flex-col items-center justify-center bg-slate-950 p-4 text-center">
+              <div className="relative flex h-full w-full flex-col items-center justify-center bg-void p-4 text-center">
                 <img
                   src="/assets/ui/gym-beast-squat.jpg"
                   alt="Telemetry fallback"
                   className="absolute inset-0 h-full w-full object-cover opacity-35"
                 />
-                <div className="relative z-10 space-y-1">
-                  <Camera className="h-8 w-8 text-cyan-400 mx-auto animate-bounce" />
-                  <p className="text-xs font-black text-white">Neural Pose Tracker Ready</p>
-                  <p className="text-[11px] text-cyan-200">
-                    Camera preview inactive. Tap screen to log manual reps.
+                <div className="relative z-10 space-y-1.5">
+                  <Camera className="mx-auto h-7 w-7 text-volt" strokeWidth={1.5} />
+                  <p className="text-xs font-bold text-ink">Pose Tracker Ready</p>
+                  <p className="text-[11px] text-ink-2">
+                    Tap screen to log manual reps.
                   </p>
                 </div>
               </div>
             )}
 
             {/* Computer Vision Wireframe Overlay & Telemetry */}
-            <div className="absolute inset-0 pointer-events-none">
-              <div className="absolute inset-x-8 top-1/4 bottom-1/4 border-2 border-dashed border-cyan-400/40 rounded-3xl animate-pulse" />
-              <div className="absolute top-2.5 right-2.5 bg-black/75 backdrop-blur-md rounded-lg px-2.5 py-1 text-[11px] font-mono text-cyan-300 border border-cyan-500/30 shadow-md">
-                CAM POSE: {jointAngle}° | DEPTH: 98%
+            <div className="pointer-events-none absolute inset-0">
+              <div className="absolute inset-x-8 bottom-1/4 top-1/4 rounded-3xl border border-dashed border-volt/40" />
+              <div className="font-numeric absolute right-2.5 top-2.5 rounded-lg border border-line bg-carbon/85 px-2.5 py-1 text-[11px] font-medium text-volt tabular-nums backdrop-blur-md">
+                CAM POSE: {jointAngle}° | 98%
               </div>
             </div>
 
             {/* User Rep Counter HUD */}
-            <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col items-end">
-              <span className="text-[11px] font-black uppercase text-cyan-300">Your Score</span>
-              <div className="text-3xl font-black text-cyan-400 tracking-tight drop-shadow-md">
-                {userReps} <span className="text-xs font-bold text-white/50">reps</span>
+            <div className="absolute bottom-2.5 right-2.5 z-10 flex flex-col items-end rounded-xl border border-line bg-carbon/90 px-3 py-1.5 backdrop-blur-md">
+              <span className="text-[11px] font-semibold uppercase text-ink-3">Your Score</span>
+              <div className="font-numeric text-3xl font-bold tracking-tight text-volt tabular-nums">
+                {userReps} <span className="text-xs font-medium text-ink-3">reps</span>
               </div>
             </div>
 
             {/* Last Rep Cue Pill */}
             {lastRepFeedback && (
-              <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 z-20 flex justify-center pointer-events-none animate-bounce">
-                <span className="rounded-full bg-cyan-500 text-slate-950 font-black px-4 py-1.5 text-xs shadow-lg shadow-cyan-500/40">
+              <div className="pointer-events-none absolute inset-x-4 top-1/2 z-20 flex -translate-y-1/2 justify-center">
+                <span className="rounded-full bg-volt px-4 py-1.5 text-xs font-bold text-void">
                   {lastRepFeedback}
                 </span>
               </div>
@@ -597,20 +597,20 @@ export default function LiveStreamDuelModal({
               </div>
 
               {/* Scientific Telemetry Stats */}
-              <div className="border-t border-white/10 pt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-                <div className="rounded-xl bg-black/40 p-2 border border-white/5">
-                  <span className="text-white/60 block">Pacing</span>
-                  <span className="font-black text-cyan-300">
+              <div className="grid grid-cols-3 gap-2 border-t border-line pt-3 text-center text-[11px]">
+                <div className="rounded-xl border border-line bg-graphite p-2">
+                  <span className="block text-ink-3">Pacing</span>
+                  <span className="font-numeric font-bold text-volt tabular-nums">
                     {((userReps / durationSeconds) * 60).toFixed(0)} rpm
                   </span>
                 </div>
-                <div className="rounded-xl bg-black/40 p-2 border border-white/5">
-                  <span className="text-white/60 block">Depth Accuracy</span>
-                  <span className="font-black text-emerald-400">96.8%</span>
+                <div className="rounded-xl border border-line bg-graphite p-2">
+                  <span className="block text-ink-3">Depth Accuracy</span>
+                  <span className="font-numeric font-bold text-emerald tabular-nums">96.8%</span>
                 </div>
-                <div className="rounded-xl bg-black/40 p-2 border border-white/5">
-                  <span className="text-white/60 block">ELO Delta</span>
-                  <span className={`font-black ${userWon ? "text-amber-400" : "text-rose-400"}`}>
+                <div className="rounded-xl border border-line bg-graphite p-2">
+                  <span className="block text-ink-3">ELO Delta</span>
+                  <span className={`font-numeric font-bold tabular-nums ${userWon ? "text-gold" : "text-ember"}`}>
                     {userWon ? "+26 ELO" : "-12 ELO"}
                   </span>
                 </div>

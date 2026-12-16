@@ -13,8 +13,17 @@
  * etc.) instead. Set it in `.env` before running `npm run build` — Vite
  * bakes it into the compiled app at build time.
  */
+import { Capacitor } from "@capacitor/core";
+
 export const DEFAULT_BACKEND_URL = "https://hfc-update-batch10.onrender.com";
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_BACKEND_URL).replace(/\/+$/, "");
+const rawEnvBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+const isLocalWebHost =
+  typeof window !== "undefined" &&
+  !Capacitor.isNativePlatform() &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+export const API_BASE_URL = isLocalWebHost
+  ? ""
+  : (rawEnvBase || (Capacitor.isNativePlatform() ? DEFAULT_BACKEND_URL : ""));
 
 // Sent alongside API requests when the backend has API_SHARED_SECRET
 // configured — see the comment on `checkSharedSecret` in server.ts for what

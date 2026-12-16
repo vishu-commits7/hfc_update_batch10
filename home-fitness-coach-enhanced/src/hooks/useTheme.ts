@@ -7,7 +7,7 @@ const MODE_KEY = "hfc_theme_mode";
 const LEGACY_KEY = "hfc_theme";
 
 function systemTheme(): Theme {
-  if (typeof window === "undefined" || !window.matchMedia) return "obsidian";
+  if (typeof window === "undefined" || !window.matchMedia) return "daylight";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "obsidian" : "daylight";
 }
 
@@ -18,10 +18,7 @@ function readMode(): ThemeMode {
   } catch {
     /* storage unavailable */
   }
-  // Follow the phone's appearance by default. (Earlier builds stored an
-  // explicit choice under a different key; that is deliberately not carried
-  // over, since most people never picked it and ended up stuck in light.)
-  return "system";
+  return "light";
 }
 
 function resolve(mode: ThemeMode): Theme {
@@ -56,7 +53,7 @@ export function useTheme(): [Theme, (next?: unknown) => void, ThemeMode, (mode: 
     root.classList.remove("theme-obsidian", "theme-daylight");
     root.classList.add(`theme-${theme}`);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "daylight" ? "#f4f5f7" : "#0a0a0c");
+    if (meta) meta.setAttribute("content", theme === "daylight" ? "#f7f7f5" : "#09090b");
     try {
       localStorage.setItem(LEGACY_KEY, theme);
     } catch {

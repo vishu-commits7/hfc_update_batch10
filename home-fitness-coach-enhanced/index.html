@@ -10,7 +10,7 @@
       name="description"
       content="APEX PULSE — Elite Fitness & Biomechanics: Workouts, Training Analytics, and Movement Coaching."
     />
-    <meta name="theme-color" content="#f4f4f7" />
+    <meta name="theme-color" content="#f7f7f5" />
     <meta name="color-scheme" content="light dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -24,7 +24,7 @@
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem("hfc_theme_mode") || "system";
+          var mode = localStorage.getItem("hfc_theme_mode") || "light";
           var dark = mode === "dark" ||
             (mode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
           var theme = dark ? "obsidian" : "daylight";
@@ -32,7 +32,7 @@
           root.classList.remove("theme-obsidian", "theme-daylight");
           root.classList.add("theme-" + theme);
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", dark ? "#0a0a0c" : "#f4f4f7");
+          if (meta) meta.setAttribute("content", dark ? "#09090b" : "#f7f7f5");
         } catch (e) {
           /* storage disabled */
         }
@@ -61,11 +61,11 @@
   <body>
     <!-- Shown the instant the app opens, while the code loads. React replaces it. -->
     <style>
-      #boot{position:fixed;inset:0;display:grid;place-items:center;background:#f4f4f7;color:#0a0a0c;font:800 15px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.18em}
-      .theme-obsidian #boot{background:#0a0a0c;color:#f3f6fb}
-      #boot img{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 14px}
-      #boot i{display:block;width:120px;height:3px;margin:16px auto 0;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden}
-      #boot i::after{content:"";display:block;width:40%;height:100%;border-radius:3px;background:#7aa2ff;animation:boot 1s ease-in-out infinite alternate}
+      #boot{position:fixed;inset:0;display:grid;place-items:center;background:#09090b;color:#f4f4f5;font:700 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.18em}
+      .theme-daylight #boot{background:#f7f7f5;color:#141416}
+      #boot img{width:64px;height:64px;border-radius:16px;display:block;margin:0 auto 14px}
+      #boot i{display:block;width:112px;height:2px;margin:16px auto 0;border-radius:2px;background:rgba(20,20,22,.1);overflow:hidden}
+      #boot i::after{content:"";display:block;width:40%;height:100%;border-radius:2px;background:#141416;animation:boot 1s ease-in-out infinite alternate}
       @keyframes boot{from{transform:translateX(-20%)}to{transform:translateX(170%)}}
       @media (prefers-reduced-motion:reduce){#boot i::after{animation:none}}
     </style>

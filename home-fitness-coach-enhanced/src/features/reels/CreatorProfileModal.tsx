@@ -58,24 +58,24 @@ function CreatorProfileModalInner({
   };
 
   return (
-    <div className="fixed inset-0 z-[255] flex items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4 animate-fade-in select-none">
-      <div className="relative h-full w-full max-w-[480px] bg-zinc-950 flex flex-col justify-between overflow-hidden sm:rounded-[36px] border sm:border-white/15 shadow-2xl">
+    <div className="fixed inset-0 z-[255] flex items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4 animate-fade-in select-none">
+      <div className="relative h-full w-full max-w-[480px] bg-carbon text-ink flex flex-col justify-between overflow-hidden sm:rounded-[36px] border border-line shadow-2xl">
         {/* Top Navigation Bar */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-black/60 backdrop-blur sticky top-0 z-20">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-line bg-carbon/90 backdrop-blur sticky top-0 z-20">
           <button
             onClick={() => {
               tapFeedback();
               onClose();
             }}
-            className="p-1.5 rounded-full bg-white/10 text-white/80 hover:text-white"
+            className="p-1.5 rounded-full bg-graphite text-ink-2 hover:text-ink"
             aria-label="Back"
           >
             <X className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-black text-white">{creator.handle}</span>
+            <span className="text-sm font-black text-ink">{creator.handle}</span>
             {creator.verified && (
-              <CheckCircle2 className="h-4 w-4 fill-cyan-400 text-black" />
+              <CheckCircle2 className="h-4 w-4 fill-emerald text-white" />
             )}
           </div>
           <button
@@ -86,7 +86,7 @@ function CreatorProfileModalInner({
                 text: `Check out ${creator.name} on Apex Pulse.`,
               });
             }}
-            className="p-1.5 rounded-full bg-white/10 text-white/80 hover:text-white"
+            className="p-1.5 rounded-full bg-graphite text-ink-2 hover:text-ink"
             aria-label="Share creator profile"
           >
             <Share2 className="h-4 w-4" />
@@ -98,10 +98,10 @@ function CreatorProfileModalInner({
           {/* Header Stats Block */}
           <div className="p-4 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              {/* Avatar with Story Glow */}
+              {/* Avatar */}
               <div className="relative shrink-0">
-                <div className="h-20 w-20 rounded-full p-[2.5px] bg-gradient-to-tr from-cyan-400 via-amber-400 to-rose-500 shadow-lg">
-                  <div className="h-full w-full rounded-full overflow-hidden bg-black border-2 border-black">
+                <div className="h-20 w-20 rounded-full bg-volt p-[2px]">
+                  <div className="h-full w-full overflow-hidden rounded-full border-2 border-carbon bg-void">
                     <img
                       src={creator.avatar}
                       alt={creator.name}
@@ -112,24 +112,24 @@ function CreatorProfileModalInner({
                     />
                   </div>
                 </div>
-                <div className="absolute -bottom-1 -right-1 rounded-full bg-black/80 px-1.5 py-0.5 text-[11px] font-black text-cyan-300 border border-cyan-400/40 backdrop-blur">
+                <div className="font-numeric absolute -bottom-1 -right-1 rounded-full border border-line bg-carbon px-2 py-0.5 text-[10px] font-bold text-volt tabular-nums">
                   {creator.ratingElo} ELO
                 </div>
               </div>
 
               {/* 3 Metric Columns */}
-              <div className="flex-1 flex justify-around items-center text-center">
+              <div className="flex flex-1 items-center justify-around text-center">
                 <div>
-                  <p className="text-base font-black text-white">{newReels.length + oldReels.length}</p>
-                  <p className="text-[11px] uppercase font-bold text-white/50">Reels</p>
+                  <p className="font-numeric text-base font-bold text-ink tabular-nums">{newReels.length + oldReels.length}</p>
+                  <p className="text-[11px] font-semibold uppercase text-ink-3">Reels</p>
                 </div>
                 <div>
-                  <p className="text-base font-black text-white">{formatNumber(displayFollowers)}</p>
-                  <p className="text-[11px] uppercase font-bold text-white/50">Followers</p>
+                  <p className="font-numeric text-base font-bold text-ink tabular-nums">{formatNumber(displayFollowers)}</p>
+                  <p className="text-[11px] font-semibold uppercase text-ink-3">Followers</p>
                 </div>
                 <div>
-                  <p className="text-base font-black text-white">{creator.following}</p>
-                  <p className="text-[11px] uppercase font-bold text-white/50">Following</p>
+                  <p className="font-numeric text-base font-bold text-ink tabular-nums">{creator.following}</p>
+                  <p className="text-[11px] font-semibold uppercase text-ink-3">Following</p>
                 </div>
               </div>
             </div>
@@ -137,24 +137,24 @@ function CreatorProfileModalInner({
             {/* Bio & Details */}
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-black text-white">{creator.name}</h2>
-                <span className="rounded-full bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 text-[11px] font-black text-cyan-300">
+                <h2 className="font-display text-base font-bold text-ink">{creator.name}</h2>
+                <span className="rounded-full border border-volt/25 bg-volt/10 px-2 py-0.5 text-[11px] font-semibold text-volt">
                   {creator.tier}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed font-normal">
+              <p className="text-xs font-normal leading-relaxed text-ink-2">
                 {creator.bio}
               </p>
 
               {/* Specialty & Biomechanics Card */}
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 mt-2 space-y-1">
-                <div className="flex items-center gap-1.5 text-cyan-400 text-[11px] font-black uppercase tracking-wider">
-                  <Zap className="h-3 w-3" /> Signature Specialty: {creator.specialtyExercise}
+              <div className="mt-2 space-y-1 rounded-2xl border border-line bg-graphite p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-volt">
+                  <Zap className="h-3 w-3" strokeWidth={1.5} /> Specialty: {creator.specialtyExercise}
                 </div>
-                <p className="text-[11px] text-white/80 font-medium">
+                <p className="text-[11px] text-ink-2 font-medium">
                   Target: {creator.targetMuscle}
                 </p>
-                <p className="text-xs text-white/50 font-normal leading-relaxed">
+                <p className="text-xs text-ink-3 font-normal leading-relaxed">
                   {creator.scientificFocus}
                 </p>
               </div>
@@ -168,8 +168,8 @@ function CreatorProfileModalInner({
                   onClick={handleFollowToggle}
                   className={`flex items-center justify-center gap-1.5 py-2.5 rounded-2xl text-xs font-black transition active:scale-95 ${
                     isFollowing
-                      ? "bg-white/10 border border-white/20 text-white"
-                      : "bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20 hover:bg-cyan-400"
+                      ? "bg-graphite border border-line text-ink"
+                      : "bg-volt text-void shadow-sm"
                   }`}
                 >
                   {isFollowing ? "Following" : "+ Follow"}
@@ -182,9 +182,9 @@ function CreatorProfileModalInner({
                     tapFeedback();
                     if (onOpenChat) onOpenChat(creator.id);
                   }}
-                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-2xl text-xs font-black bg-white/10 border border-white/15 text-white hover:bg-white/20 active:scale-95 transition"
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-2xl text-xs font-black bg-graphite border border-line text-ink hover:border-line-strong active:scale-95 transition"
                 >
-                  <MessageCircle className="h-4 w-4 text-cyan-400" />
+                  <MessageCircle className="h-4 w-4 text-emerald" />
                   <span>Message</span>
                 </button>
                 )}
@@ -197,24 +197,24 @@ function CreatorProfileModalInner({
                   tapFeedback();
                   onStartLiveChallenge(creator, newReels[0]);
                 }}
-                className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-400 via-rose-500 to-amber-500 text-slate-950 shadow-lg shadow-rose-500/25 active:scale-95 transition hover:brightness-110 uppercase tracking-wider"
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-xs font-black bg-volt text-void shadow-sm active:scale-95 transition uppercase tracking-wider"
               >
-                <Swords className="h-4 w-4 fill-slate-950" />
+                <Swords className="h-4 w-4" />
                 <span>Challenge in Arena</span>
               </button>
             </div>
           </div>
 
           {/* Reels Tabs (Latest Reels vs Vault Old Reels) */}
-          <div className="border-t border-white/10 mt-2">
-            <div className="flex border-b border-white/10">
+          <div className="border-t border-line mt-2">
+            <div className="flex border-b border-line">
               <button
                 type="button"
                 onClick={() => setActiveTab("new")}
                 className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-black border-b-2 transition ${
                   activeTab === "new"
-                    ? "border-cyan-400 text-cyan-400"
-                    : "border-transparent text-white/50 hover:text-white"
+                    ? "border-volt text-volt"
+                    : "border-transparent text-ink-3 hover:text-ink"
                 }`}
               >
                 <Film className="h-4 w-4" />
@@ -225,8 +225,8 @@ function CreatorProfileModalInner({
                 onClick={() => setActiveTab("old")}
                 className={`flex-1 flex items-center justify-center gap-2 py-3 text-xs font-black border-b-2 transition ${
                   activeTab === "old"
-                    ? "border-amber-400 text-amber-400"
-                    : "border-transparent text-white/50 hover:text-white"
+                    ? "border-gold text-gold"
+                    : "border-transparent text-ink-3 hover:text-ink"
                 }`}
               >
                 <Archive className="h-4 w-4" />
@@ -235,7 +235,7 @@ function CreatorProfileModalInner({
             </div>
 
             {/* Reels Grid (3 columns, 9:16 aspect preview) */}
-            <div className="grid grid-cols-3 gap-1 p-1 bg-black">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-void">
               {(activeTab === "new" ? newReels : oldReels).map((reel) => (
                 <div
                   key={reel.id}

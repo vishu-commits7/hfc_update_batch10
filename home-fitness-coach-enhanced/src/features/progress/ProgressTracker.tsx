@@ -22,9 +22,7 @@ import {
   Bar, 
   XAxis, 
   YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend 
+  Tooltip 
 } from "recharts";
 
 // 10 bodyweight list from ExerciseLibrary for dropdown
@@ -284,26 +282,24 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
   }, [progLogs]);
 
   return (
-    <div className="max-w-6xl mx-auto animate-fade-in text-slate-800 pb-12" id="progress-tracker-view">
+    <div className="mx-auto max-w-6xl animate-fade-in pb-12 text-ink" id="progress-tracker-view">
 
-      {/* Real-photo hero banner — a dark, moody header to open the numbers
-          with the same "this is a real person training" energy as the
-          Academy, before the page turns into charts and tables. */}
-      <div className="relative mb-6 overflow-hidden rounded-[24px] bg-slate-950 border border-slate-800 shadow-lg">
+      {/* Real-photo hero banner */}
+      <div className="relative mb-6 overflow-hidden rounded-[24px] border border-line bg-carbon">
         <div className="absolute inset-0">
-          <img src={gymWorkoutVictory} alt="Progress Athlete" className="h-full w-full object-cover object-[50%_25%] opacity-80" draggable={false} />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950 0%, color-mix(in srgb, var(--carbon) 70%, transparent) 55%, transparent 100%" />
+          <img src={gymWorkoutVictory} alt="Progress Athlete" className="h-full w-full object-cover object-[50%_25%] opacity-85" draggable={false} />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#141416]/90 via-[#141416]/65 to-transparent" />
         </div>
-        <div className="relative z-10 max-w-[70%] px-5 py-6 sm:max-w-[60%] sm:px-7 sm:py-8">
-          <span className="text-[11px] font-black uppercase tracking-widest text-blue-300">Your journey</span>
-          <h2 className="mt-1 font-display text-xl font-black tracking-tight text-white sm:text-2xl">Progress that compounds</h2>
-          <p className="mt-1.5 text-xs leading-5 text-white/60 sm:text-sm">Every logged set adds to the story. Track it here.</p>
+        <div data-overlay="true" className="relative z-10 max-w-[72%] px-5 py-6 sm:max-w-[60%] sm:px-7 sm:py-8">
+          <span className="keep-white text-[11px] font-semibold uppercase tracking-widest text-[#7DE0BA]">Your journey</span>
+          <h2 className="keep-white font-display mt-1 text-xl font-bold tracking-tight text-white sm:text-2xl">Progress that compounds</h2>
+          <p className="keep-white mt-1.5 text-xs leading-5 text-white/80 sm:text-sm">Every logged set adds to the story. Track it here.</p>
         </div>
       </div>
 
       {/* Tab Selectors Row */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-6 border-b border-slate-100">
-        <div className="flex gap-2 bg-slate-100/80 border border-slate-200/50 p-1 rounded-2xl w-full sm:w-auto">
+      <div className="mb-8 flex flex-col items-start justify-between gap-4 border-b border-line pb-6 sm:flex-row sm:items-center">
+        <div className="flex w-full gap-1.5 rounded-2xl border border-line bg-carbon p-1 sm:w-auto">
           <button
             onClick={() => setActiveTab("analytics")}
             className={`flex-1 sm:flex-initial py-2.5 px-5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
@@ -389,10 +385,10 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                     <select
                       value={chartExName}
                       onChange={(e) => setChartExName(e.target.value)}
-                      className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-800 focus:outline-hidden focus:border-blue-500 cursor-pointer shadow-xs"
+                      className="min-h-[44px] cursor-pointer rounded-xl border border-line bg-graphite px-4 py-2.5 text-xs font-semibold text-ink focus:border-volt focus:outline-none"
                     >
                       {uniqueLoggedExercises.map(name => (
-                        <option key={name} value={name} className="bg-white text-slate-800">
+                        <option key={name} value={name} className="bg-carbon text-ink">
                           {name}
                         </option>
                       ))}
@@ -401,62 +397,91 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                 </div>
 
                 {chartData.length < 2 ? (
-                  <div className="h-72 flex flex-col items-center justify-center text-center p-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                    <Sparkles className="h-8 w-8 text-blue-500/50 animate-pulse mb-2" />
-                    <p className="text-xs text-slate-700 font-bold uppercase">Awaiting Progressive Entries</p>
-                    <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
-                      We need at least 2 distinct date entries for <strong className="font-bold text-slate-700">{chartExName}</strong> to trace a progression line. Keep training!
+                  <div className="flex h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-graphite/60 p-8 text-center">
+                    <Sparkles className="mb-2.5 h-7 w-7 text-volt" strokeWidth={1.5} />
+                    <p className="text-xs font-semibold uppercase tracking-wider text-ink">Awaiting Progressive Entries</p>
+                    <p className="mt-1.5 max-w-xs text-[11px] leading-relaxed text-ink-3">
+                      Log at least <span className="font-numeric tabular-nums">2</span> distinct date entries for <strong className="font-semibold text-ink">{chartExName}</strong> to plot a progression curve.
                     </p>
                   </div>
                 ) : (
-                  <div className="h-72 w-full font-sans text-[11px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" />
-                        <XAxis dataKey="date" stroke="rgba(15,23,42,0.5)" fontStyle="bold" />
-                        <YAxis stroke="rgba(15,23,42,0.5)" fontStyle="bold" label={{ value: "Load / Reps", angle: -90, position: "insideLeft", fill: "rgba(15,23,42,0.4)" }} />
-                        <Tooltip 
-                          contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#F1F5F9", borderRadius: "12px", color: "#0F172A", boxShadow: "0 4px 12px rgba(0,0,0,0.04)" }} 
-                          itemStyle={{ color: "#2563EB" }}
-                        />
-                        <Legend wrapperStyle={{ color: "rgba(15,23,42,0.6)" }} />
-                        <Line 
-                          type="monotone" 
-                          dataKey="maxWeight" 
-                          name="Peak Load (lbs)" 
-                          stroke="#2563EB" 
-                          strokeWidth={3}
-                          activeDot={{ r: 8 }} 
-                        />
-                        <Line 
-                          type="monotone" 
-                          dataKey="maxReps" 
-                          name="Max Reps" 
-                          stroke="#06B6D4" 
-                          strokeWidth={2} 
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-end gap-4 text-[11px] font-medium text-ink-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-volt" /> Peak Load (lbs)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full bg-emerald" /> Max Reps
+                      </span>
+                    </div>
+                    <div className="h-72 w-full font-sans text-[11px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={chartData} margin={{ top: 10, right: 10, left: -16, bottom: 5 }}>
+                          <XAxis
+                            dataKey="date"
+                            stroke="var(--ink-3)"
+                            tick={{ fill: "var(--ink-3)", fontSize: 11 }}
+                            axisLine={{ stroke: "var(--line)" }}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            stroke="var(--ink-3)"
+                            tick={{ fill: "var(--ink-3)", fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: "var(--carbon)",
+                              borderColor: "var(--line)",
+                              borderRadius: "12px",
+                              color: "var(--ink)",
+                              boxShadow: "var(--shadow-lg)",
+                            }}
+                            labelStyle={{ color: "var(--ink-2)", marginBottom: "4px" }}
+                            itemStyle={{ color: "var(--ink)" }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="maxWeight"
+                            name="Peak Load (lbs)"
+                            stroke="var(--volt)"
+                            strokeWidth={2}
+                            dot={false}
+                            activeDot={{ r: 5, fill: "var(--volt)", strokeWidth: 0 }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="maxReps"
+                            name="Max Reps"
+                            stroke="var(--emerald)"
+                            strokeWidth={1.75}
+                            dot={false}
+                            activeDot={{ r: 4, fill: "var(--emerald)", strokeWidth: 0 }}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
                 )}
                 
                 {/* Stats brief for selected ex */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-100 text-xs text-slate-500">
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    <span className="text-[11px] uppercase text-slate-500 font-extrabold block">First Logged Load</span>
-                    <span className="text-sm font-black text-slate-800 mt-1 block">
+                <div className="grid grid-cols-1 gap-3 border-t border-line pt-4 text-xs text-ink-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-line bg-graphite p-3.5">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-3">First Logged Load</span>
+                    <span className="font-numeric mt-1 block text-sm font-bold text-ink tabular-nums">
                       {chartData[0]?.maxWeight ?? 0} lbs ({chartData[0]?.maxReps ?? 0} reps)
                     </span>
                   </div>
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    <span className="text-[11px] uppercase text-slate-500 font-extrabold block">Personal Record (PR)</span>
-                    <span className="text-sm font-black text-blue-600 mt-1 block">
+                  <div className="rounded-xl border border-line bg-graphite p-3.5">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-3">Personal Record (PR)</span>
+                    <span className="font-numeric mt-1 block text-sm font-bold text-emerald tabular-nums">
                       {Math.max(...chartData.map(d => d.maxWeight), 0)} lbs
                     </span>
                   </div>
-                  <div className="bg-blue-50/50 p-3 rounded-xl border border-blue-100/50">
-                    <span className="text-[11px] uppercase text-blue-600 font-extrabold block">Total Rep Volume</span>
-                    <span className="text-sm font-black text-slate-800 mt-1 block">
+                  <div className="rounded-xl border border-line bg-graphite p-3.5">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-volt">Total Rep Volume</span>
+                    <span className="font-numeric mt-1 block text-sm font-bold text-ink tabular-nums">
                       {chartData.reduce((acc, d) => acc + d.totalVolume, 0)} total rep-lbs
                     </span>
                   </div>
@@ -464,58 +489,76 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
               </div>
 
               {/* Training Frequency & Consistency */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
                 
                 {/* Frequency chart container */}
-                <div className="md:col-span-7 rounded-[32px] border border-slate-100 bg-white p-5 shadow-xs space-y-6">
+                <div className="space-y-6 rounded-[24px] border border-line bg-carbon p-5 md:col-span-7">
                   <div>
-                    <span className="text-[11px] uppercase tracking-widest text-blue-600 font-extrabold block">Weekly Consistency</span>
-                    <h2 className="text-lg font-black text-slate-900 uppercase mt-0.5">Workout Frequency</h2>
+                    <span className="block text-[11px] font-semibold uppercase tracking-widest text-volt">Weekly Consistency</span>
+                    <h2 className="font-display mt-0.5 text-lg font-bold tracking-tight text-ink">Workout Frequency</h2>
                   </div>
 
                   <div className="h-56 w-full font-sans text-[11px]">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={freqData} margin={{ top: 5, right: 5, left: -30, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.03)" />
-                        <XAxis dataKey="date" stroke="rgba(15,23,42,0.5)" />
-                        <YAxis stroke="rgba(15,23,42,0.5)" allowDecimals={false} />
-                        <Tooltip 
-                          contentStyle={{ backgroundColor: "#FFFFFF", borderColor: "#F1F5F9", borderRadius: "12px", color: "#0F172A", boxShadow: "0 4px 12px rgba(0,0,0,0.04)" }} 
+                      <BarChart data={freqData} margin={{ top: 5, right: 5, left: -24, bottom: 5 }}>
+                        <XAxis
+                          dataKey="date"
+                          stroke="var(--ink-3)"
+                          tick={{ fill: "var(--ink-3)", fontSize: 11 }}
+                          axisLine={{ stroke: "var(--line)" }}
+                          tickLine={false}
                         />
-                        <Bar dataKey="Sessions" name="Completed Sessions" fill="#3B82F6" radius={[4, 4, 0, 0]} />
+                        <YAxis
+                          stroke="var(--ink-3)"
+                          tick={{ fill: "var(--ink-3)", fontSize: 11 }}
+                          axisLine={false}
+                          tickLine={false}
+                          allowDecimals={false}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "var(--carbon)",
+                            borderColor: "var(--line)",
+                            borderRadius: "12px",
+                            color: "var(--ink)",
+                            boxShadow: "var(--shadow-lg)",
+                          }}
+                          cursor={{ fill: "var(--line-faint)" }}
+                        />
+                        <Bar dataKey="Sessions" name="Completed Sessions" fill="var(--volt)" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
 
-                  <p className="text-[11px] leading-relaxed text-slate-500 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    Training consistency generates active muscle remodeling. Keep logging your sessions to maintain a high performance frequency!
+                  <p className="rounded-xl border border-line bg-graphite p-3.5 text-[11px] leading-relaxed text-ink-2">
+                    Training consistency generates active muscle remodeling. Keep logging your sessions to maintain a high performance frequency.
                   </p>
                 </div>
 
                 {/* Core insights metrics panel */}
-                <div className="md:col-span-5 rounded-[32px] border border-slate-100 bg-white p-6 flex flex-col justify-between shadow-xs">
+                <div className="flex flex-col justify-between rounded-[24px] border border-line bg-carbon p-6 md:col-span-5">
                   <div>
-                    <span className="text-[11px] uppercase tracking-widest text-slate-500 font-extrabold block">Insights</span>
-                    <h3 className="text-lg font-black text-slate-900 uppercase mt-0.5 mb-4">Consolidated Metrics</h3>
+                    <span className="block text-[11px] font-semibold uppercase tracking-widest text-ink-3">Insights</span>
+                    <h3 className="font-display mb-4 mt-0.5 text-lg font-bold tracking-tight text-ink">Consolidated Metrics</h3>
                     <div className="space-y-4">
-                      <div className="flex justify-between items-center text-xs pb-3 border-b border-slate-100">
-                        <span className="text-slate-500 font-bold">Total Registered Entries</span>
-                        <span className="font-extrabold text-slate-800">{progLogs.length} Sessions</span>
+                      <div className="flex items-center justify-between border-b border-line pb-3 text-xs">
+                        <span className="font-medium text-ink-2">Total Registered Entries</span>
+                        <span className="font-numeric font-bold text-ink tabular-nums">{progLogs.length} Sessions</span>
                       </div>
-                      <div className="flex justify-between items-center text-xs pb-3 border-b border-slate-100">
-                        <span className="text-slate-500 font-bold">Unique Movements Loaded</span>
-                        <span className="font-extrabold text-slate-800">{uniqueLoggedExercises.length} Movements</span>
+                      <div className="flex items-center justify-between border-b border-line pb-3 text-xs">
+                        <span className="font-medium text-ink-2">Unique Movements Loaded</span>
+                        <span className="font-numeric font-bold text-ink tabular-nums">{uniqueLoggedExercises.length} Movements</span>
                       </div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-500 font-bold">Most Active Day</span>
-                        <span className="font-extrabold text-blue-600 uppercase">Sunday</span>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-ink-2">Most Active Day</span>
+                        <span className="font-semibold uppercase text-volt">Sunday</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-6 p-4 rounded-2xl bg-blue-50 border border-blue-100 flex gap-3 items-start">
-                    <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-blue-800 leading-relaxed">
+                  <div className="mt-6 flex items-start gap-3 rounded-2xl border border-line bg-graphite p-4">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-volt" strokeWidth={1.5} />
+                    <p className="text-[11px] leading-relaxed text-ink-2">
                       All your progress logs reside strictly in local client storage, completely isolated and safe on your device.
                     </p>
                   </div>
@@ -530,53 +573,51 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
 
       {/* --- Tab 2: WORKOUT LOGGER FORM --- */}
       {activeTab === "log" && (
-        <div className="max-w-3xl mx-auto rounded-[32px] border border-slate-100 bg-white p-6 sm:p-8 shadow-xs relative overflow-hidden animate-fade-in">
-          <div className="absolute right-0 top-0 -mr-24 -mt-24 h-64 w-64 bg-blue-500/5 rounded-full blur-3xl" />
-          
+        <div className="mx-auto max-w-3xl overflow-hidden rounded-[24px] border border-line bg-carbon p-6 sm:p-8 animate-fade-in">
           <div className="mb-6">
-            <span className="text-[11px] uppercase tracking-widest text-blue-600 font-extrabold">New Performance Log</span>
-            <h2 className="text-xl font-black text-slate-900 uppercase mt-0.5">Manual Entry Console</h2>
-            <p className="text-xs text-slate-500 mt-1">Record dates, movements, sets, and loads to lock in precise strength progress charts.</p>
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-volt">New Performance Log</span>
+            <h2 className="font-display mt-0.5 text-xl font-bold tracking-tight text-ink">Manual Entry Console</h2>
+            <p className="mt-1 text-xs text-ink-2">Record dates, movements, sets, and loads to lock in precise strength progress charts.</p>
           </div>
 
           <form onSubmit={handleFormSubmit} className="space-y-6">
             
             {/* Meta Row: Date & Title */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Workout Date</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Workout Date</label>
                 <input
                   type="date"
                   required
                   value={logDate}
                   onChange={(e) => setLogDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="font-numeric min-h-[44px] w-full rounded-xl border border-line bg-graphite px-4 py-2.5 text-sm text-ink tabular-nums focus:border-volt focus:outline-none"
                 />
               </div>
 
               <div className="space-y-2">
-                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Workout Name / Block</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Workout Name / Block</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Upper Body Power, Squat PR day..."
                   value={logTitle}
                   onChange={(e) => setLogTitle(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="min-h-[44px] w-full rounded-xl border border-line bg-graphite px-4 py-2.5 text-sm text-ink placeholder-ink-3 focus:border-volt focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Dynamic Exercise Logs stack */}
-            <div className="space-y-4 pt-4 border-t border-slate-100">
+            <div className="space-y-4 border-t border-line pt-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500">Exercises & Sets performed</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-ink-3">Exercises & Sets performed</h3>
                 <button
                   type="button"
                   onClick={handleAddFormExercise}
-                  className="inline-flex items-center gap-1 text-xs font-extrabold text-blue-600 hover:underline"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-volt transition hover:bg-volt/10 active:scale-[0.98]"
                 >
-                  <PlusCircle className="h-3.5 w-3.5" />
+                  <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Add Exercise
                 </button>
               </div>
@@ -585,42 +626,42 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                 {formExercises.map((ex, exIdx) => (
                   <div 
                     key={exIdx}
-                    className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 relative"
+                    className="relative space-y-4 rounded-2xl border border-line bg-graphite p-4 sm:p-5"
                   >
                     {/* Delete exercise button */}
                     {formExercises.length > 1 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveFormExercise(exIdx)}
-                        className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-300 hover:bg-rose-50 hover:text-rose-500"
+                        className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-xl text-ink-3 transition hover:bg-ember/10 hover:text-ember"
                         title="Remove Exercise"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                       </button>
                     )}
 
                     {/* Ex Selection */}
-                    <div className="w-full sm:max-w-md space-y-2">
-                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Select Exercise</label>
+                    <div className="w-full space-y-2 sm:max-w-md">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Select Exercise</label>
                       <select
                         value={ex.exerciseName}
                         onChange={(e) => handleFormExNameChange(exIdx, e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-blue-500 shadow-xs"
+                        className="min-h-[44px] w-full rounded-xl border border-line bg-carbon px-3 py-2.5 text-xs font-semibold text-ink focus:border-volt focus:outline-none"
                       >
                         {DEFAULT_DEMOS.map(name => (
-                          <option key={name} value={name}>{name}</option>
+                          <option key={name} value={name} className="bg-carbon text-ink">{name}</option>
                         ))}
                         {/* Custom types supported */}
-                        <option value="Dumbbell Bicep Curls">Dumbbell Bicep Curls</option>
-                        <option value="Dumbbell Shoulder Press">Dumbbell Shoulder Press</option>
-                        <option value="Bodyweight Pull-ups">Bodyweight Pull-ups</option>
-                        <option value="Kettlebell Swings">Kettlebell Swings</option>
+                        <option value="Dumbbell Bicep Curls" className="bg-carbon text-ink">Dumbbell Bicep Curls</option>
+                        <option value="Dumbbell Shoulder Press" className="bg-carbon text-ink">Dumbbell Shoulder Press</option>
+                        <option value="Bodyweight Pull-ups" className="bg-carbon text-ink">Bodyweight Pull-ups</option>
+                        <option value="Kettlebell Swings" className="bg-carbon text-ink">Kettlebell Swings</option>
                       </select>
                     </div>
 
                     {/* Sets headers and rows */}
-                    <div className="space-y-2 pt-2 border-t border-slate-200">
-                      <div className="grid grid-cols-12 gap-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 px-1">
+                    <div className="space-y-2 border-t border-line pt-3">
+                      <div className="grid grid-cols-12 gap-3 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
                         <div className="col-span-2">Set</div>
                         <div className="col-span-4">Reps Done</div>
                         <div className="col-span-4">Weight (lbs)</div>
@@ -632,9 +673,9 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                         {ex.sets.map((set, setIdx) => (
                           <div 
                             key={setIdx}
-                            className="grid grid-cols-12 gap-3 items-center"
+                            className="grid grid-cols-12 items-center gap-3"
                           >
-                            <div className="col-span-2 text-xs font-bold text-slate-700 font-mono pl-1">
+                            <div className="col-span-2 pl-1 font-numeric text-xs font-semibold text-ink-2 tabular-nums">
                               #{setIdx + 1}
                             </div>
                             
@@ -645,7 +686,7 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                                 min="0"
                                 value={set.reps}
                                 onChange={(e) => handleFormSetChange(exIdx, setIdx, "reps", parseInt(e.target.value) || 0)}
-                                className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-3 text-xs text-slate-800 font-semibold focus:outline-hidden focus:border-blue-500 shadow-xs"
+                                className="font-numeric min-h-[40px] w-full rounded-lg border border-line bg-carbon px-3 py-1.5 text-xs font-semibold text-ink tabular-nums focus:border-volt focus:outline-none"
                               />
                             </div>
 
@@ -657,7 +698,7 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                                 placeholder="0 for bodyweight"
                                 value={set.weight}
                                 onChange={(e) => handleFormSetChange(exIdx, setIdx, "weight", parseFloat(e.target.value) || 0)}
-                                className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-3 text-xs text-slate-800 font-semibold focus:outline-hidden focus:border-blue-500 shadow-xs"
+                                className="font-numeric min-h-[40px] w-full rounded-lg border border-line bg-carbon px-3 py-1.5 text-xs font-semibold text-ink tabular-nums focus:border-volt focus:outline-none"
                               />
                             </div>
 
@@ -666,9 +707,9 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                                 type="button"
                                 disabled={ex.sets.length <= 1}
                                 onClick={() => handleRemoveFormSet(exIdx, setIdx)}
-                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-slate-500 hover:text-rose-500 hover:bg-rose-50 disabled:opacity-20 disabled:cursor-not-allowed"
+                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-3 transition hover:bg-ember/10 hover:text-ember disabled:cursor-not-allowed disabled:opacity-20"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </button>
                             </div>
                           </div>
@@ -678,9 +719,9 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                       <button
                         type="button"
                         onClick={() => handleAddFormSet(exIdx)}
-                        className="text-[11px] font-extrabold text-blue-600 hover:underline flex items-center gap-1 mt-1 pl-1"
+                        className="mt-1 flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-volt transition hover:bg-volt/10"
                       >
-                        <Plus className="h-3 w-3" /> Add Set
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.5} /> Add Set
                       </button>
                     </div>
 
@@ -690,19 +731,19 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
             </div>
 
             {/* Feelings & Notes */}
-            <div className="space-y-4 pt-4 border-t border-slate-100">
+            <div className="space-y-4 border-t border-line pt-4">
               <div className="space-y-2">
-                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Session Feel</label>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Session Feel</label>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   {(["Energetic", "Tired", "Satisfied", "Sore", "Exhausted"] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setLogFeeling(opt)}
-                      className={`py-2 px-1 rounded-xl border text-xs font-bold text-center transition-all ${
+                      className={`min-h-[44px] rounded-xl border px-2 py-2 text-center text-xs font-semibold transition active:scale-[0.98] ${
                         logFeeling === opt
-                          ? "border-blue-600 bg-blue-50/50 text-slate-900 shadow-xs"
-                          : "border-slate-100 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                          ? "border-volt bg-volt/15 text-ink"
+                          : "border-line bg-graphite text-ink-2 hover:border-line-strong"
                       }`}
                     >
                       {opt}
@@ -712,13 +753,13 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
               </div>
 
               <div className="space-y-2">
-                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Training Notes (Optional)</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Training Notes (Optional)</label>
                 <textarea
                   value={logNotes}
                   onChange={(e) => setLogNotes(e.target.value)}
                   placeholder="Record settings, barbell speed, recovery state, or physical performance details..."
                   rows={2}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-hidden"
+                  className="w-full rounded-xl border border-line bg-graphite p-3 text-xs text-ink placeholder-ink-3 focus:border-volt focus:outline-none"
                 />
               </div>
             </div>
@@ -726,10 +767,10 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
             {/* Submit */}
             <button
               type="submit"
-              className="w-full py-4 bg-slate-900 text-white font-black rounded-2xl text-xs uppercase tracking-widest hover:bg-slate-800 transition-all text-center shadow-md"
+              className="min-h-[48px] w-full rounded-2xl bg-volt py-3.5 text-center text-xs font-bold uppercase tracking-widest text-void transition hover:brightness-110 active:scale-[0.98]"
               id="btn-log-session-submit"
             >
-              COMMIT SESSION LOG TO REGISTRY
+              Commit Session Log
             </button>
 
           </form>
@@ -739,10 +780,12 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
       {/* --- Tab 3: SESSION HISTORY LIST --- */}
       {activeTab === "history" && (
         <div className="space-y-4 animate-fade-in">
-          <h2 className="text-xs font-bold uppercase tracking-widest text-slate-500">Detailed Sessions registry ({progLogs.length})</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-ink-3">
+            Detailed Sessions Registry (<span className="font-numeric tabular-nums">{progLogs.length}</span>)
+          </h2>
           
           {progLogs.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 bg-white border border-slate-100 rounded-2xl shadow-xs">
+            <div className="rounded-2xl border border-line bg-carbon p-8 text-center text-sm text-ink-2">
               No sessions tracked yet. Create one above!
             </div>
           ) : (
@@ -752,78 +795,78 @@ export default function ProgressTracker({ preselectedExercise }: { preselectedEx
                 return (
                   <div 
                     key={log.id}
-                    className={`rounded-2xl border transition-all shadow-xs bg-white ${
+                    className={`rounded-2xl border bg-carbon transition ${
                       isExpanded 
-                        ? "border-blue-600 ring-1 ring-blue-600/10" 
-                        : "border-slate-100 hover:border-slate-200"
+                        ? "border-volt/50" 
+                        : "border-line hover:border-line-strong"
                     }`}
                   >
                     
                     {/* Collapsed Header Bar */}
                     <div 
                       onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
-                      className="p-5 flex items-center justify-between gap-4 cursor-pointer select-none"
+                      className="flex cursor-pointer select-none items-center justify-between gap-4 p-5"
                     >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-bold text-slate-900 text-sm sm:text-base tracking-tight truncate max-w-xs sm:max-w-md">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="max-w-xs truncate text-sm font-bold tracking-tight text-ink sm:max-w-md sm:text-base">
                             {log.workoutTitle}
                           </h3>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-600 uppercase">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-volt/25 bg-volt/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-volt">
                             {log.feeling}
                           </span>
                         </div>
                         
-                        <div className="flex items-center gap-2.5 text-xs text-slate-500 font-semibold">
-                          <span>{new Date(log.date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
+                        <div className="flex items-center gap-2.5 text-xs font-medium text-ink-3">
+                          <span className="font-numeric tabular-nums">{new Date(log.date).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
                           <span>•</span>
-                          <span>{log.exercises.length} Movements Logged</span>
+                          <span className="font-numeric tabular-nums">{log.exercises.length} Movements Logged</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDeleteLog(log.id);
                           }}
-                          className="p-2 rounded-lg text-slate-300 hover:bg-rose-50 hover:text-rose-500 transition-all"
+                          className="flex h-11 w-11 items-center justify-center rounded-xl text-ink-3 transition hover:bg-ember/10 hover:text-ember"
                           title="Delete entry"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                         </button>
                         
-                        <div className="text-slate-500">
-                          {isExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                        <div className="text-ink-2">
+                          {isExpanded ? <ChevronUp className="h-5 w-5" strokeWidth={1.5} /> : <ChevronDown className="h-5 w-5" strokeWidth={1.5} />}
                         </div>
                       </div>
                     </div>
 
                     {/* Expanded Detail area */}
                     {isExpanded && (
-                      <div className="px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+                      <div className="space-y-4 border-t border-line px-5 pb-5 pt-4">
                         
                         {log.notes && (
-                          <div className="text-xs text-slate-600 bg-slate-50 rounded-xl p-3.5 border border-slate-150 italic">
+                          <div className="rounded-xl border border-line bg-graphite p-3.5 text-xs italic text-ink-2">
                             &ldquo;{log.notes}&rdquo;
                           </div>
                         )}
 
                         <div className="space-y-3">
-                          <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Movement Loadouts</h4>
+                          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Movement Loadouts</h4>
                           
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             {log.exercises.map((ex, exIdx) => (
-                              <div key={exIdx} className="bg-slate-50 p-4 rounded-xl border border-slate-150 space-y-2">
-                                <span className="text-xs font-extrabold text-slate-800 block pb-1 border-b border-slate-200">
+                              <div key={exIdx} className="space-y-2 rounded-xl border border-line bg-graphite p-4">
+                                <span className="block border-b border-line pb-1.5 text-xs font-bold text-ink">
                                   {ex.exerciseName}
                                 </span>
                                 
-                                <div className="space-y-1 text-xs">
+                                <div className="space-y-1.5 text-xs">
                                   {ex.sets.map((set, setIdx) => (
-                                    <div key={setIdx} className="flex justify-between items-center text-slate-500 font-mono text-[11px]">
+                                    <div key={setIdx} className="flex items-center justify-between font-numeric text-[11px] text-ink-3 tabular-nums">
                                       <span>Set #{setIdx + 1}</span>
-                                      <span className="font-bold text-slate-800">
+                                      <span className="font-semibold text-ink">
                                         {set.reps} reps {set.weight > 0 ? `@ ${set.weight} lbs` : "• Bodyweight"}
                                       </span>
                                     </div>

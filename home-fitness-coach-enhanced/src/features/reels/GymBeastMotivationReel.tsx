@@ -6,7 +6,6 @@ import {
   X,
   Flame,
   Volume2,
-  VolumeX,
   Share2,
   Download,
   Zap,
@@ -322,7 +321,7 @@ export default function GymBeastMotivationReel({
         onTouchEnd={handleResume}
       >
         {/* Mobile Story Frame */}
-        <div className="relative h-full w-full max-w-md overflow-hidden bg-black flex flex-col justify-between sm:h-[92vh] sm:rounded-[36px] sm:border sm:border-white/10 sm:shadow-2xl">
+        <div data-overlay="true" className="keep-dark relative h-full w-full max-w-md overflow-hidden bg-black flex flex-col justify-between sm:h-[92vh] sm:rounded-[36px] sm:border sm:border-white/10 sm:shadow-2xl">
           {/* Background Image with Ken Burns zoom animation */}
           <AnimatePresence mode="wait">
             <motion.div
@@ -358,7 +357,7 @@ export default function GymBeastMotivationReel({
           <div
             className="relative z-20 px-4"
             style={{
-              paddingTop: "max(env(safe-area-inset-top, 28px), 24px)",
+              paddingTop: "max(env(safe-area-inset-top, 0px), 38px)",
             }}
           >
             <div className="flex gap-1.5 items-center">
@@ -464,7 +463,10 @@ export default function GymBeastMotivationReel({
           </div>
 
           {/* Bottom Card Content */}
-          <div className="relative z-20 px-5 pb-6 pt-4 flex flex-col gap-3.5">
+          <div
+            className="relative z-20 flex flex-col gap-3.5 px-5 pt-4"
+            style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 20px)" }}
+          >
             {/* Motivational Quote Glass Pill */}
             <motion.div
               key={`quote-${activeStory.id}`}
@@ -515,11 +517,12 @@ export default function GymBeastMotivationReel({
               <button
                 type="button"
                 onClick={handleVoiceQuote}
-                className="h-11 w-11 rounded-xl bg-white/10 hover:bg-white/20 active:scale-90 border border-white/15 backdrop-blur-md flex items-center justify-center text-white transition-all"
-                title="Hear Coach Voice"
+                aria-label={speaking ? "Stop coach voice" : "Hear coach voice"}
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white backdrop-blur-md transition-all hover:bg-white/20 active:scale-90"
+                title={speaking ? "Stop voice" : "Hear Coach Voice"}
               >
                 {speaking ? (
-                  <VolumeX className="h-4 w-4 text-amber-400 animate-pulse" />
+                  <Volume2 className="h-4 w-4 text-emerald-400 animate-pulse" />
                 ) : (
                   <Volume2 className="h-4 w-4" />
                 )}

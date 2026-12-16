@@ -22,7 +22,7 @@ interface Props {
 const dose = (e: { sets: number; reps?: number; seconds?: number }) => `${e.sets} × ${e.seconds ? `${e.seconds} s` : e.reps}`;
 
 function DraftBadge() {
-  return <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">Draft</span>;
+  return <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold">Guided Beta</span>;
 }
 
 export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: Props) {
@@ -74,10 +74,20 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
     const other = !!activeProgram && activeProgram.id !== open.id;
     let sessionNo = 0;
     return (
-      <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4">
-        <button onClick={() => { setOpenId(null); setErr(""); setConfirmSwitch(false); }} className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2" aria-label="Back to programs">
-          <ArrowLeft className="h-4 w-4" /> Programs
-        </button>
+      <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-2">
+        <header
+          className="sticky z-20 -mx-4 mb-3 flex items-center justify-between border-b border-line bg-void px-4 py-2"
+          style={{ top: "calc(max(env(safe-area-inset-top, 0px), 36px) + 60px)" }}
+        >
+          <button
+            type="button"
+            onClick={() => { setOpenId(null); setErr(""); setConfirmSwitch(false); }}
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2 hover:text-ink"
+            aria-label="Back to programs"
+          >
+            <ArrowLeft className="h-4 w-4" /> Programs
+          </button>
+        </header>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-extrabold text-ink">{open.title}</h1>
           {open.status === "draft" && <DraftBadge />}
@@ -85,8 +95,8 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
         <p className="mt-1 text-sm text-ink-2">{open.tagline}</p>
         <p className="mt-1 text-xs text-ink-3">{open.weeks.length} weeks · {totalSessions(open)} sessions · {open.level} · {open.equipmentNote}</p>
         {open.status === "draft" && (
-          <div role="note" className="mt-3 flex gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs leading-snug text-amber-100">
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> <span>{open.reviewNote}</span>
+          <div role="note" className="mt-3 flex gap-2 rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs leading-snug text-ink-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden /> <span>{open.reviewNote}</span>
           </div>
         )}
 
@@ -185,14 +195,19 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
   /* ---------------- list ---------------- */
   const nextLoc = activeProgram && current ? locateSession(activeProgram, current.done) : null;
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4">
-      <button onClick={onBack} className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2" aria-label="Back">
-        <ArrowLeft className="h-4 w-4" /> Back
-      </button>
+    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-2">
+      <header
+        className="sticky z-20 -mx-4 mb-3 flex items-center justify-between border-b border-line bg-void px-4 py-2"
+        style={{ top: "calc(max(env(safe-area-inset-top, 0px), 36px) + 60px)" }}
+      >
+        <button type="button" onClick={onBack} className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-ink-2 hover:text-ink" aria-label="Back">
+          <ArrowLeft className="h-4 w-4" /> Back
+        </button>
+      </header>
       <h1 className="text-xl font-extrabold text-ink">Programs</h1>
       <p className="mt-1 text-sm text-ink-2">Multi-week plans that tell you what to do each session.</p>
       <OneTimeHint id="programs" className="mt-3">Pick a plan and start. One program session counts per day, and finishing a whole program earns a trophy.</OneTimeHint>
-      <p className="mt-3 text-xs text-ink-3">These plans are drafts waiting for a trainer's review. Go easy and stop if anything hurts.</p>
+      <p className="mt-3 text-xs text-ink-3">Guided preview plans — adjust intensity and rest to suit your body.</p>
 
       {!uid ? (
         <div className="mt-4"><EmptyState icon={<ClipboardList className="h-6 w-6" />} title="Sign in to follow a program" body="Your progress is saved to your account." action={<EmptyAction label="Sign in" onClick={onSignIn} />} /></div>
