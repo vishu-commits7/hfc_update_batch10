@@ -156,10 +156,13 @@ function DashboardInner({
     savedWorkouts.length > 0 ? "custom" : "curated",
   );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
-  const { uid: instantUid, instants: userInstants, addInstant, updateInstant, removeInstant } = useUserInstants();
+  const { uid: instantUid, instants: userInstants, lastSyncError, clearSyncError, addInstant, updateInstant, removeInstant, retryInstantSync } = useUserInstants();
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
+  const liveViewingInstant = viewingInstant
+    ? (userInstants.find((x) => x.id === viewingInstant.id) ?? viewingInstant)
+    : null;
   const [resumeCp, setResumeCp] = useState<WorkoutCheckpoint | null>(() => readWorkoutCheckpoint());
   const resumeWorkout = useMemo(
     () =>
@@ -455,17 +458,16 @@ function DashboardInner({
                   }}
                   className="group flex shrink-0 cursor-pointer flex-col items-center gap-1 transition-transform active:scale-[0.98]"
                 >
-                  <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
-                    <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
+          <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
+                    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
+                      <span className="text-xs font-bold tracking-wider text-ink">
+                        {(label || "IN").trim().slice(0, 2).toUpperCase()}
+                      </span>
                       {inst.photo ? (
-                        <img src={inst.photo} alt={label || "Instant"} className="h-full w-full object-cover" />
+                        <img src={inst.photo} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
                       ) : !own && inst.ownerAvatar ? (
-                        <img src={inst.ownerAvatar} alt={label || "Instant"} className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="text-xs font-bold tracking-wider text-ink">
-                          {(label || "IN").trim().slice(0, 2).toUpperCase()}
-                        </span>
-                      )}
+                        <img src={inst.ownerAvatar} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                      ) : null}
                     </div>
                     {inst.musicTrack && (
                       <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-carbon bg-volt text-void">
@@ -488,6 +490,18 @@ function DashboardInner({
             </div>
           )}
         </div>
+        {lastSyncError && (
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-3 py-1.5 text-[11px] text-ink">
+            <span className="min-w-0 flex-1 truncate">{lastSyncError}</span>
+            <button
+              type="button"
+              onClick={clearSyncError}
+              className="shrink-0 font-bold text-ink-2 hover:text-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
       </motion.div>
 
       {/* ===================== QUICK STUDIO STRIP (1 WORD EACH) ===================== */}
@@ -762,9 +776,10 @@ function DashboardInner({
       />
 
       <InstantViewerModal
-        instant={viewingInstant}
+        instant={liveViewingInstant}
         currentUid={instantUid}
         onClose={() => setViewingInstant(null)}
+        onRetrySync={retryInstantSync}
         onEdit={(inst) => {
           setViewingInstant(null);
           setEditingInstant(inst);

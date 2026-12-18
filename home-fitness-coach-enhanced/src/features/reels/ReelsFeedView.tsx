@@ -515,7 +515,10 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
-  const { uid: instantUid, instants, addInstant, updateInstant, removeInstant } = useUserInstants();
+  const { uid: instantUid, instants, lastSyncError, clearSyncError, addInstant, updateInstant, removeInstant, retryInstantSync } = useUserInstants();
+  const liveViewingInstant = viewingInstant
+    ? (instants.find((x) => x.id === viewingInstant.id) ?? viewingInstant)
+    : null;
   const [musicOpen, setMusicOpen] = useState(false);
 
   useBackClose(instantsOpen, () => setInstantsOpen(false));
@@ -753,23 +756,22 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     className="group flex shrink-0 flex-col items-center gap-1"
                   >
                     <span className="block h-12 w-12 rounded-full border-2 border-white/75 p-[2px]">
-                      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[9px] font-bold text-white">
+                      <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[9px] font-bold text-white">
+                        <span className="text-[11px] font-bold tracking-wider">
+                          {(label || "IN").trim().slice(0, 2).toUpperCase()}
+                        </span>
                         {inst.photo ? (
-                          <img src={inst.photo} alt="" className="h-full w-full object-cover" />
+                          <img src={inst.photo} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
                         ) : !own && inst.ownerAvatar ? (
-                          <img src={inst.ownerAvatar} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                          <span className="text-[11px] font-bold tracking-wider">
-                            {(label || "IN").trim().slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
+                          <img src={inst.ownerAvatar} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                        ) : null}
                       </span>
                     </span>
                     <span className="max-w-[80px] truncate text-center text-[10px] font-semibold text-white/90">
                       {label}
                     </span>
                     {inst.musicTrack && (
-                      <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/65">
+                      <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/85">
                         <Music className="h-2.5 w-2.5 shrink-0" />
                         <span className="truncate">{inst.musicTrack.split(" - ")[0]}</span>
                       </span>
@@ -778,6 +780,18 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                   );
                 })}
             </div>
+            {lastSyncError && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
+                <span className="min-w-0 flex-1 truncate">{lastSyncError}</span>
+                <button
+                  type="button"
+                  onClick={clearSyncError}
+                  className="shrink-0 font-bold text-white"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -993,10 +1007,11 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
       />
 
       <InstantViewerModal
-        instant={viewingInstant}
+        instant={liveViewingInstant}
         currentUid={instantUid}
         darkSurface
         onClose={() => setViewingInstant(null)}
+        onRetrySync={retryInstantSync}
         onEdit={(inst) => {
           setViewingInstant(null);
           setEditingInstant(inst);

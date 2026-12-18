@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Flag, ImagePlus, Music, Pause, Pencil, Play, Tag, Trash2, X } from "lucide-react";
+import { Check, Flag, Globe, ImagePlus, Lock, Music, Pause, Pencil, Play, RefreshCw, Tag, Trash2, X } from "lucide-react";
 import { useBackClose } from "../../core/backStack";
 import { compressImageToDataUrl } from "../../core/imageCompress";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
-import { isInstantOwner, type UserInstant } from "./instantsStore";
+import { isInstantOwner, type InstantAudience, type UserInstant } from "./instantsStore";
 
 const OPTIONAL_TAGS = ["PR", "Form", "Sweat", "Focus"] as const;
 
@@ -15,7 +15,7 @@ interface InstantComposerModalProps {
   initial?: UserInstant | null;
   darkSurface?: boolean;
   onClose: () => void;
-  onSave: (data: { vibe?: string; quote: string; photo?: string; musicTrack?: string }) => void;
+  onSave: (data: { vibe?: string; quote: string; photo?: string; musicTrack?: string; audience: InstantAudience }) => void;
 }
 
 export function InstantComposerModal({
@@ -30,6 +30,7 @@ export function InstantComposerModal({
   const [vibe, setVibe] = useState<string>("");
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [musicTrack, setMusicTrack] = useState<string | undefined>(undefined);
+  const [audience, setAudience] = useState<InstantAudience>("public");
   const [showTags, setShowTags] = useState(false);
   const [showMusic, setShowMusic] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export function InstantComposerModal({
     setVibe(initial?.vibe ?? "");
     setPhoto(initial?.photo);
     setMusicTrack(initial?.musicTrack);
+    setAudience(initial?.audience === "followers" ? "followers" : "public");
     setShowTags(Boolean(initial?.vibe));
     setShowMusic(false);
     return stopAudio;
@@ -98,6 +100,7 @@ export function InstantComposerModal({
       quote: clean,
       photo,
       musicTrack,
+      audience,
     });
   };
 
@@ -252,6 +255,34 @@ export function InstantComposerModal({
           </div>
         )}
 
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div role="radiogroup" aria-label="Audience" className="grid w-full grid-cols-2 rounded-2xl border border-line bg-graphite p-1">
+            {(
+              [
+                ["public", "Everyone", Globe],
+                ["followers", "Followers", Lock],
+              ] as const
+            ).map(([val, label, Icon]) => {
+              const active = audience === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => { tapFeedback(); setAudience(val); }}
+                  className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
+                    active ? "bg-carbon text-ink shadow-xs" : "text-ink-3 hover:text-ink"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <button
           type="submit"
           disabled={!caption.trim() && !photo}
@@ -272,6 +303,7 @@ interface InstantViewerModalProps {
   onClose: () => void;
   onEdit: (instant: UserInstant) => void;
   onDelete: (id: string) => void;
+  onRetrySync?: (id: string) => void;
 }
 
 export function InstantViewerModal({
@@ -281,6 +313,7 @@ export function InstantViewerModal({
   onClose,
   onEdit,
   onDelete,
+  onRetrySync,
 }: InstantViewerModalProps) {
   useBackClose(Boolean(instant), onClose);
   const [playing, setPlaying] = useState(false);
@@ -334,6 +367,12 @@ export function InstantViewerModal({
             {instant.vibe && (
               <span className="rounded-full bg-volt/15 px-3 py-1 text-[11px] font-semibold uppercase text-volt">
                 {instant.vibe}
+              </span>
+            )}
+            {canManage && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-semibold text-ink-2">
+                {instant.audience === "followers" ? <Lock className="h-3 w-3" strokeWidth={1.5} /> : <Globe className="h-3 w-3" strokeWidth={1.5} />}
+                <span>{instant.audience === "followers" ? "Followers" : "Everyone"}</span>
               </span>
             )}
             <span className="text-xs text-ink-3">{instant.createdAt}</span>
@@ -392,6 +431,24 @@ export function InstantViewerModal({
               {playing ? "Playing" : "Play"}
             </span>
           </button>
+        )}
+
+        {canManage && (instant.syncError || instant.synced === false) && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/12 px-3 py-2 text-left text-[11px] text-ink">
+            <span className="min-w-0 flex-1 truncate">
+              {instant.syncError || "Not synced to cloud yet."}
+            </span>
+            {onRetrySync && currentUid && (
+              <button
+                type="button"
+                onClick={() => { tapFeedback(); onRetrySync(instant.id); }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-graphite px-2.5 py-1 font-bold text-ink active:scale-95"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Retry</span>
+              </button>
+            )}
+          </div>
         )}
 
         {canManage ? (
