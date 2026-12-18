@@ -45,24 +45,15 @@ function OrbField() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       <motion.div
-        className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(163,230,53,0.22),transparent)]"
-        animate={{ x: [0, 40, -10, 0], y: [0, 30, -20, 0] }}
-        transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(79,139,255,0.12),transparent)]"
+        animate={{ x: [0, 32, -10, 0], y: [0, 24, -16, 0] }}
+        transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
       />
       <motion.div
-        className="absolute -right-20 top-10 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(59,130,246,0.25),transparent)]"
-        animate={{ x: [0, -30, 20, 0], y: [0, -25, 15, 0] }}
-        transition={{ duration: 17, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute -right-20 bottom-10 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(16,185,129,0.08),transparent)]"
+        animate={{ x: [0, -24, 16, 0], y: [0, -20, 12, 0] }}
+        transition={{ duration: 19, repeat: Infinity, ease: "easeInOut" }}
       />
-      <motion.div
-        className="absolute -bottom-24 left-1/4 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(217,70,239,0.12),transparent)]"
-        animate={{ x: [0, 25, -25, 0], y: [0, -15, 10, 0] }}
-        transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <div className="absolute inset-0 opacity-[0.04]" style={{
-        backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
-        backgroundSize: "34px 34px"
-      }} />
     </div>
   );
 }
@@ -113,7 +104,7 @@ function GenderCard({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       className={`relative flex flex-1 flex-col items-center gap-3 overflow-hidden rounded-[26px] border p-4 pt-5 transition-colors ${
-        active ? "border-white/30 bg-white/10" : "border-white/10 bg-white/[0.04] hover:bg-white/[0.07]"
+        active ? "border-volt/50 bg-volt/10" : "border-line bg-carbon hover:border-line-strong"
       }`}
     >
       {active && (
@@ -131,11 +122,11 @@ function GenderCard({
         className="relative h-20 w-20"
       >
         <GlowRing active={active} colors={ringColors} />
-        <div className={`absolute inset-[3px] overflow-hidden rounded-full border-2 ${active ? "border-white/80" : "border-slate-950"} bg-slate-800`}>
+        <div className={`absolute inset-[3px] overflow-hidden rounded-full border-2 ${active ? "border-volt" : "border-carbon"} bg-graphite`}>
           {photo ? (
             <img src={photo} alt="" className="h-full w-full object-cover object-top" draggable={false} />
           ) : (
-            <div className={`flex h-full w-full items-center justify-center ${active ? "bg-white text-slate-950" : "bg-white/10 text-white/70"}`}>
+            <div className={`flex h-full w-full items-center justify-center ${active ? "bg-volt text-void" : "bg-graphite text-ink-2"}`}>
               {Icon && <Icon className="h-8 w-8" />}
             </div>
           )}
@@ -175,9 +166,9 @@ function NumberStepper({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -14, opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="text-7xl font-black tracking-tighter text-white tabular-nums"
+          className="text-7xl font-black tracking-tighter text-ink tabular-nums"
         >
-          {value}<span className="ml-1 text-2xl font-bold text-white/60">{suffix}</span>
+          {value}<span className="ml-1 text-2xl font-bold text-ink-2">{suffix}</span>
         </motion.div>
       </AnimatePresence>
 
@@ -185,7 +176,7 @@ function NumberStepper({
         <motion.button
           onClick={() => onChange(Math.max(min, value - step))}
           aria-label="Decrease"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/15"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-line bg-carbon text-ink hover:border-line-strong"
         >
           <Minus className="h-5 w-5" />
         </motion.button>
@@ -197,13 +188,13 @@ function NumberStepper({
           step={step}
           value={value}
           onChange={e => onChange(parseFloat(e.target.value))}
-          className="h-1.5 w-full flex-1 cursor-pointer appearance-none rounded-full bg-white/15 accent-lime-300"
+          className="h-1.5 w-full flex-1 cursor-pointer appearance-none rounded-full bg-graphite accent-[var(--volt)]"
         />
 
         <motion.button
           onClick={() => onChange(Math.min(max, value + step))}
           aria-label="Increase"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/15"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-line bg-carbon text-ink hover:border-line-strong"
         >
           <Plus className="h-5 w-5" />
         </motion.button>
@@ -290,8 +281,8 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
   }, [step]);
 
   const content = (
-    <div data-overlay="true" className="keep-dark fixed inset-0 z-[120] flex items-center justify-center bg-[#05070c] p-0 sm:p-6">
-      <div className="relative flex h-full w-full max-w-lg flex-col overflow-hidden bg-[#05070c] shadow-2xl sm:h-[min(880px,92vh)] sm:rounded-[36px] sm:border sm:border-white/10">
+    <div data-overlay="true" className="fixed inset-0 z-[120] flex items-center justify-center bg-void text-ink p-0 sm:p-6">
+      <div className="relative flex h-full w-full max-w-lg flex-col overflow-hidden bg-void shadow-2xl sm:h-[min(880px,92vh)] sm:rounded-[36px] sm:border sm:border-line">
         <OrbField />
 
         {/* Top bar: progress + close/skip */}
@@ -300,7 +291,7 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
           style={{ paddingTop: "max(1.5rem, calc(env(safe-area-inset-top, 0px) + 12px))" }}
         >
           {step !== "choice" && stepIndex > 0 && (
-            <button aria-label="Previous step" onClick={() => go(-1)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70 hover:bg-white/15">
+            <button aria-label="Previous step" onClick={() => go(-1)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 hover:text-ink">
               <ChevronLeft className="h-4 w-4" />
             </button>
           )}
@@ -308,9 +299,9 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
           {questionPosition >= 0 && (
             <div className="flex flex-1 items-center gap-1.5">
               {questionSteps.map((_, i) => (
-                <div key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+                <div key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-graphite">
                   {i <= questionPosition && (
-                    <motion.div layoutId={`fill-${i}`} className="h-full rounded-full bg-lime-300" initial={{ width: 0 }} animate={{ width: "100%" }} transition={springTransition} />
+                    <motion.div layoutId={`fill-${i}`} className="h-full rounded-full bg-volt" initial={{ width: 0 }} animate={{ width: "100%" }} transition={springTransition} />
                   )}
                 </div>
               ))}
@@ -320,12 +311,12 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
           {(step === "choice" || step === "summary") && <div className="flex-1" />}
 
           {mode === "edit" && (
-            <button onClick={onClose} aria-label="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/15">
+            <button onClick={onClose} aria-label="Close" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 hover:text-ink">
               <X className="h-4 w-4" />
             </button>
           )}
           {mode !== "edit" && questionPosition >= 0 && (
-            <button onClick={() => go(1)} className="flex shrink-0 items-center gap-1 rounded-full bg-white/5 px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-white/60 hover:text-white/70">
+            <button onClick={() => go(1)} className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-carbon px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-2 hover:text-ink">
               Skip <SkipForward className="h-3 w-3" />
             </button>
           )}
@@ -352,7 +343,7 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
                     setStepIndex(targetIdx);
                   }}
                   className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
-                    active ? "bg-lime-300 text-black" : "bg-white/10 text-white/75 hover:bg-white/15 hover:text-white"
+                    active ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2 hover:text-ink"
                   }`}
                 >
                   {item.label}
@@ -377,20 +368,19 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
             >
               {step === "choice" && (
                 <div className="text-center">
-                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-white/10">
+                  <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border border-line bg-carbon">
                     <Dumbbell3D size={72} />
                   </div>
-                  <h1 className="font-display mt-6 text-3xl font-black leading-tight tracking-tight text-white">Let's personalize<br/>your plan</h1>
-                  <p className="font-script mt-1 text-lg text-lime-300/90">crafted around you</p>
-                  <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/50">
-                    Four quick questions — gender, age, height and weight — help the AI coach tailor a plan to you. Totally optional.
+                  <h1 className="font-display mt-6 text-3xl font-black leading-tight tracking-tight text-ink">Let's personalize<br/>your plan</h1>
+                  <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-ink-2">
+                    Four quick questions help tailor your workouts and calorie estimates.
                   </p>
                   <div className="mt-8 space-y-3">
-                    <motion.button onClick={() => go(1)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-lime-300 py-4 text-sm font-black text-slate-950">
-                      <Sparkles className="h-4 w-4" /> Personalize with AI
+                    <motion.button onClick={() => go(1)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-volt py-4 text-sm font-bold text-void">
+                      <Sparkles className="h-4 w-4" /> Personalize
                     </motion.button>
-                    <button onClick={onSkip} className="w-full rounded-2xl border border-white/10 py-4 text-sm font-bold text-white/60 hover:bg-white/5">
-                      Skip — take me into the app
+                    <button onClick={onSkip} className="w-full rounded-2xl border border-line bg-carbon py-4 text-sm font-semibold text-ink-2 hover:text-ink">
+                      Skip for now
                     </button>
                   </div>
                 </div>
@@ -398,18 +388,17 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
 
               {step === "gender" && (
                 <div>
-                  <p className="text-center text-[11px] font-black uppercase tracking-[0.2em] text-lime-300">Question {questionPosition + 1} of {questionSteps.length}</p>
-                  <h2 className="font-display mt-3 text-center text-2xl font-black text-white">What's your gender?</h2>
-                  <p className="mt-1.5 text-center text-xs text-white/60">Used only to fine-tune calorie & recovery estimates.</p>
+                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.2em] text-volt">Step {questionPosition + 1} of {questionSteps.length}</p>
+                  <h2 className="font-display mt-3 text-center text-2xl font-bold text-ink">Gender</h2>
                   <div className="mt-8 grid grid-cols-3 gap-2.5 sm:gap-4">
-                    <GenderCard active={gender === "male"} onClick={() => setGender("male")} icon={Mars} label="Male" glow="bg-blue-500/20" ringColors="#60a5fa, #22d3ee, #818cf8, #60a5fa" photo={coachMalePhoto} />
-                    <GenderCard active={gender === "female"} onClick={() => setGender("female")} icon={VenusIcon} label="Female" glow="bg-rose-500/20" ringColors="#f472b6, #e879f9, #fb7185, #f472b6" photo={coachFemalePhoto} />
-                    <GenderCard active={gender === "other"} onClick={() => setGender("other")} icon={NonBinary} label="Prefer not to say" glow="bg-violet-500/20" ringColors="#a78bfa, #818cf8, #c084fc, #a78bfa" />
+                    <GenderCard active={gender === "male"} onClick={() => setGender("male")} icon={Mars} label="Male" glow="bg-volt/10" ringColors="var(--volt), transparent" photo={coachMalePhoto} />
+                    <GenderCard active={gender === "female"} onClick={() => setGender("female")} icon={VenusIcon} label="Female" glow="bg-volt/10" ringColors="var(--volt), transparent" photo={coachFemalePhoto} />
+                    <GenderCard active={gender === "other"} onClick={() => setGender("other")} icon={NonBinary} label="Other" glow="bg-volt/10" ringColors="var(--volt), transparent" />
                   </div>
                   <motion.button
                     disabled={!gender}
                     onClick={acceptAndGo}
-                    className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-4 text-sm font-black text-slate-950 disabled:opacity-30"
+                    className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl bg-volt py-4 text-sm font-bold text-void disabled:opacity-30"
                   >
                     Continue <ChevronRight className="h-4 w-4" />
                   </motion.button>
@@ -418,13 +407,13 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
 
               {step === "age" && (
                 <div>
-                  <p className="text-center text-[11px] font-black uppercase tracking-[0.2em] text-lime-300">Question {questionPosition + 1} of {questionSteps.length}</p>
-                  <div className="mx-auto mt-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-lime-300"><Cake className="h-5 w-5" /></div>
-                  <h2 className="font-display mt-4 text-center text-2xl font-black text-white">How old are you?</h2>
+                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.2em] text-volt">Step {questionPosition + 1} of {questionSteps.length}</p>
+                  <div className="mx-auto mt-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-line bg-carbon text-volt"><Cake className="h-5 w-5" /></div>
+                  <h2 className="font-display mt-4 text-center text-2xl font-bold text-ink">Age</h2>
                   <div className="mt-8">
                     <NumberStepper value={age} onChange={setAge} min={10} max={90} suffix="yrs" />
                   </div>
-                  <motion.button onClick={acceptAndGo} className="mt-10 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-4 text-sm font-black text-slate-950">
+                  <motion.button onClick={acceptAndGo} className="mt-10 flex w-full items-center justify-center gap-2 rounded-2xl bg-volt py-4 text-sm font-bold text-void">
                     Continue <ChevronRight className="h-4 w-4" />
                   </motion.button>
                 </div>
@@ -432,13 +421,13 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
 
               {step === "height" && (
                 <div>
-                  <p className="text-center text-[11px] font-black uppercase tracking-[0.2em] text-lime-300">Question {questionPosition + 1} of {questionSteps.length}</p>
-                  <div className="mx-auto mt-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-lime-300"><Ruler className="h-5 w-5" /></div>
-                  <h2 className="font-display mt-4 text-center text-2xl font-black text-white">How tall are you?</h2>
+                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.2em] text-volt">Step {questionPosition + 1} of {questionSteps.length}</p>
+                  <div className="mx-auto mt-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-line bg-carbon text-volt"><Ruler className="h-5 w-5" /></div>
+                  <h2 className="font-display mt-4 text-center text-2xl font-bold text-ink">Height</h2>
 
-                  <div className="mx-auto mt-5 flex w-fit rounded-full border border-white/10 bg-white/5 p-1">
+                  <div className="mx-auto mt-5 flex w-fit rounded-full border border-line bg-carbon p-1">
                     {(["cm", "ft"] as const).map(u => (
-                      <button key={u} onClick={() => setHeightUnit(u)} className={`rounded-full px-4 py-1.5 text-[11px] font-black uppercase ${heightUnit === u ? "bg-white text-slate-950" : "text-white/50"}`}>{u === "cm" ? "cm" : "ft / in"}</button>
+                      <button key={u} onClick={() => setHeightUnit(u)} className={`rounded-full px-4 py-1.5 text-[11px] font-bold uppercase ${heightUnit === u ? "bg-volt text-void" : "text-ink-2"}`}>{u === "cm" ? "cm" : "ft / in"}</button>
                     ))}
                   </div>
 
@@ -447,18 +436,18 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
                       <NumberStepper value={heightCm} onChange={setHeightCm} min={120} max={220} suffix="cm" />
                     ) : (
                       <div className="flex flex-col items-center gap-6">
-                        <div className="text-7xl font-black tracking-tighter text-white tabular-nums">
-                          {ftIn.ft}<span className="text-3xl text-white/60">'</span>{ftIn.inch}<span className="text-3xl text-white/60">"</span>
+                        <div className="text-7xl font-black tracking-tighter text-ink tabular-nums">
+                          {ftIn.ft}<span className="text-3xl text-ink-2">'</span>{ftIn.inch}<span className="text-3xl text-ink-2">"</span>
                         </div>
                         <input
                           type="range" min={48} max={84} value={Math.round(heightCm / 2.54)}
                           onChange={e => setHeightCm(ftInToCm(Math.floor(parseInt(e.target.value) / 12), parseInt(e.target.value) % 12))}
-                          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-lime-300"
+                          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-graphite accent-[var(--volt)]"
                         />
                       </div>
                     )}
                   </div>
-                  <motion.button onClick={acceptAndGo} className="mt-10 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-4 text-sm font-black text-slate-950">
+                  <motion.button onClick={acceptAndGo} className="mt-10 flex w-full items-center justify-center gap-2 rounded-2xl bg-volt py-4 text-sm font-bold text-void">
                     Continue <ChevronRight className="h-4 w-4" />
                   </motion.button>
                 </div>
@@ -466,13 +455,13 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
 
               {step === "weight" && (
                 <div>
-                  <p className="text-center text-[11px] font-black uppercase tracking-[0.2em] text-lime-300">Question {questionPosition + 1} of {questionSteps.length}</p>
-                  <div className="mx-auto mt-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-lime-300"><Weight className="h-5 w-5" /></div>
-                  <h2 className="font-display mt-4 text-center text-2xl font-black text-white">What's your weight?</h2>
+                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.2em] text-volt">Step {questionPosition + 1} of {questionSteps.length}</p>
+                  <div className="mx-auto mt-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-line bg-carbon text-volt"><Weight className="h-5 w-5" /></div>
+                  <h2 className="font-display mt-4 text-center text-2xl font-bold text-ink">Weight</h2>
 
-                  <div className="mx-auto mt-5 flex w-fit rounded-full border border-white/10 bg-white/5 p-1">
+                  <div className="mx-auto mt-5 flex w-fit rounded-full border border-line bg-carbon p-1">
                     {(["kg", "lb"] as const).map(u => (
-                      <button key={u} onClick={() => setWeightUnit(u)} className={`rounded-full px-4 py-1.5 text-[11px] font-black uppercase ${weightUnit === u ? "bg-white text-slate-950" : "text-white/50"}`}>{u}</button>
+                      <button key={u} onClick={() => setWeightUnit(u)} className={`rounded-full px-4 py-1.5 text-[11px] font-bold uppercase ${weightUnit === u ? "bg-volt text-void" : "text-ink-2"}`}>{u}</button>
                     ))}
                   </div>
 
@@ -483,7 +472,7 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
                       <NumberStepper value={lb} onChange={v => setWeightKg(lbToKg(v))} min={66} max={400} suffix="lb" />
                     )}
                   </div>
-                  <motion.button onClick={acceptAndGo} className="mt-10 flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-4 text-sm font-black text-slate-950">
+                  <motion.button onClick={acceptAndGo} className="mt-10 flex w-full items-center justify-center gap-2 rounded-2xl bg-volt py-4 text-sm font-bold text-void">
                     Continue <ChevronRight className="h-4 w-4" />
                   </motion.button>
                 </div>
@@ -491,29 +480,27 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
 
               {step === "summary" && (
                 <div className="text-center">
-                  <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={springTransition} className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-lime-300 text-slate-950">
+                  <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={springTransition} className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-volt text-void">
                     <Check className="h-8 w-8" strokeWidth={3} />
                   </motion.div>
-                  <h1 className="font-display mt-6 text-2xl font-black text-white">You're all set</h1>
-                  <p className="mt-2 text-sm text-white/50">Here's your starting snapshot. Edit it any time from Settings.</p>
-
+                  <h1 className="font-display mt-6 text-2xl font-bold text-ink">Ready</h1>
                   <div className="mt-7 grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
-                      <p className="text-[11px] font-black uppercase tracking-widest text-white/60">Profile</p>
-                      <p className="mt-1 text-sm font-bold text-white capitalize">
-                        {touched.gender ? (gender === "other" ? "Prefer not to say" : gender) : "Skipped"} · {touched.age ? `${age}yrs` : "Skipped"}
+                    <div className="rounded-2xl border border-line bg-carbon p-4 text-left">
+                      <p className="text-[11px] font-bold uppercase tracking-widest text-ink-3">Profile</p>
+                      <p className="mt-1 text-sm font-bold text-ink capitalize">
+                        {touched.gender ? (gender === "other" ? "Other" : gender) : "Skipped"} · {touched.age ? `${age}y` : "—"}
                       </p>
-                      <p className="text-xs text-white/60">{touched.height ? `${heightCm}cm` : "height skipped"} · {touched.weight ? `${weightKg}kg` : "weight skipped"}</p>
+                      <p className="text-xs text-ink-2">{touched.height ? `${heightCm}cm` : "—"} · {touched.weight ? `${weightKg}kg` : "—"}</p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
-                      <p className="text-[11px] font-black uppercase tracking-widest text-white/60">Est. BMI</p>
-                      <p className="mt-1 text-2xl font-black text-white">{bmi > 0 ? bmi : "—"}</p>
+                    <div className="rounded-2xl border border-line bg-carbon p-4 text-left">
+                      <p className="text-[11px] font-bold uppercase tracking-widest text-ink-3">BMI</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{bmi > 0 ? bmi : "—"}</p>
                       <p className={`text-xs font-bold ${catColorClass}`}>{cat.label}</p>
                     </div>
                   </div>
 
-                  <motion.button onClick={finish} className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl bg-lime-300 py-4 text-sm font-black text-slate-950">
-                    {mode === "onboarding" ? "Enter the app" : "Save changes"} <ChevronRight className="h-4 w-4" />
+                  <motion.button onClick={finish} className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl bg-volt py-4 text-sm font-bold text-void">
+                    {mode === "onboarding" ? "Get started" : "Save changes"} <ChevronRight className="h-4 w-4" />
                   </motion.button>
                 </div>
               )}

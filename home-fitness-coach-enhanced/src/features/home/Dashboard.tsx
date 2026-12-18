@@ -1,7 +1,5 @@
 import TodayCard from "./TodayCard";
 import React, { useEffect, useMemo, useState, useDeferredValue } from "react";
-import { createPortal } from "react-dom";
-import { useBackClose } from "../../core/backStack";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowUpRight,
@@ -11,6 +9,7 @@ import {
   Footprints,
   LayoutGrid,
   X,
+  Music,
   Play,
   Plus,
   Scan,
@@ -37,7 +36,8 @@ import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
 import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
-import { MOTIVATION_STORIES } from "../reels/GymBeastMotivationReel";
+import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
 import BiometricRecoveryHub, { computeBiometrics } from "../progress/BiometricRecoveryHub";
 import { clearWorkoutCheckpoint, readWorkoutCheckpoint, type WorkoutCheckpoint } from "../workout/sessionCheckpoint";
 
@@ -110,14 +110,6 @@ function matchesCategory(w: Workout, label: string): boolean {
   return hay.includes(key);
 }
 
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return "Still up";
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 /**
  * The Dashboard Hub.
  *
@@ -133,25 +125,6 @@ function greeting(): string {
  * holds the top-left mass and the stat tiles always sit in one visual
  * row. Nothing is hidden at any breakpoint.
  */
-interface UserInstant {
-  id: string;
-  vibe: string;
-  quote: string;
-  photo?: string;
-  createdAt: string;
-}
-
-const USER_INSTANTS_KEY = "ap_user_instants_v1";
-
-function loadUserInstants(): UserInstant[] {
-  try {
-    const raw = localStorage.getItem(USER_INSTANTS_KEY);
-    return raw ? (JSON.parse(raw) as UserInstant[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 function DashboardInner({
   profile,
   setProfile: _setProfile,
@@ -168,7 +141,7 @@ function DashboardInner({
   onOpenAnalytics: _onOpenAnalytics,
   onOpenSettings,
   onOpenAuth,
-  onOpenStoryReel,
+  onOpenStoryReel: _onOpenStoryReel,
   onOpenDuels: _onOpenDuels,
   onOpenFlexStudio: _onOpenFlexStudio,
   onOpenFormScanner,
@@ -182,11 +155,9 @@ function DashboardInner({
     savedWorkouts.length > 0 ? "custom" : "curated",
   );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
-  const [userInstants, setUserInstants] = useState<UserInstant[]>(loadUserInstants);
+  const { instants: userInstants, addInstant, updateInstant, removeInstant } = useUserInstants();
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
-  const [instantVibe, setInstantVibe] = useState("Sweat Check");
-  const [instantQuote, setInstantQuote] = useState("");
-  const [instantPhoto, setInstantPhoto] = useState<string | undefined>(undefined);
+  const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
   const [resumeCp, setResumeCp] = useState<WorkoutCheckpoint | null>(() => readWorkoutCheckpoint());
   const resumeWorkout = useMemo(
@@ -197,41 +168,6 @@ function DashboardInner({
         : null,
     [resumeCp, savedWorkouts],
   );
-
-  useBackClose(instantComposerOpen, () => setInstantComposerOpen(false));
-  useBackClose(Boolean(viewingInstant), () => setViewingInstant(null));
-
-  useEffect(() => {
-    try { localStorage.setItem(USER_INSTANTS_KEY, JSON.stringify(userInstants)); } catch { /* ignore */ }
-  }, [userInstants]);
-
-  const handleInstantPhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || file.size > 4 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setInstantPhoto(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handlePublishInstant = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = instantQuote.trim();
-    if (!clean && !instantPhoto) return;
-    celebrateFeedback();
-    const item: UserInstant = {
-      id: `inst_${Date.now()}`,
-      vibe: instantVibe,
-      quote: clean || "Locked in today.",
-      photo: instantPhoto,
-      createdAt: "Just now",
-    };
-    setUserInstants((prev) => [item, ...prev].slice(0, 12));
-    setInstantQuote("");
-    setInstantPhoto(undefined);
-    setInstantComposerOpen(false);
-  };
 
   const analytics = useMemo(
     () => computeAnalytics(logs, profile),
@@ -348,20 +284,15 @@ function DashboardInner({
       {/* ============================= HEADER ========================= */}
       <motion.header
         variants={staggerChild}
-        className="flex items-end justify-between gap-4"
+        className="flex items-center justify-between gap-4"
       >
-        <div className="min-w-0">
-          <p className="eyebrow">
-            {new Date().toLocaleDateString(undefined, {
-              weekday: "short",
-              day: "numeric",
-              month: "short",
-            })}
-          </p>
-          <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">
-            {greeting()}
-          </h1>
-        </div>
+        <p className="eyebrow">
+          {new Date().toLocaleDateString(undefined, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          })}
+        </p>
         {analytics.currentStreak > 0 && (
           <span className="font-numeric shrink-0 rounded-full border border-emerald/25 bg-emerald/10 px-3 py-1 text-xs font-semibold text-emerald tabular-nums">
             {analytics.currentStreak}d streak
@@ -484,16 +415,17 @@ function DashboardInner({
 
       {/* ====================== INSTANTS (1 ROW ONLY) ====================== */}
       <motion.div variants={staggerChild} className="w-full">
-        <div className="mb-2.5 flex items-center justify-between px-0.5">
+        <div className="mb-2 flex items-center justify-between px-0.5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
             Instants
           </span>
         </div>
-        <div className="flex items-start gap-3">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => {
               tapFeedback();
+              setEditingInstant(null);
               setInstantComposerOpen(true);
             }}
             className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
@@ -506,62 +438,54 @@ function DashboardInner({
             </span>
           </button>
 
-          <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
-            {userInstants.map((inst) => (
-              <button
-                key={inst.id}
-                type="button"
-                onClick={() => {
-                  tapFeedback();
-                  setViewingInstant(inst);
-                }}
-                className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
-              >
-                <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
-                  <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
-                    {inst.photo ? (
-                      <img src={inst.photo} alt={inst.vibe} className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="px-1 text-center text-[10px] font-black uppercase leading-tight text-ink">
-                        {inst.vibe.split(" ")[0]}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <span className="max-w-[60px] truncate text-[11px] font-medium text-ink">
-                  {inst.vibe.split(" ")[0]}
-                </span>
-              </button>
-            ))}
-
-            {MOTIVATION_STORIES.map((st, idx) => {
-              const shortTitle = st.title.replace(/^The\s+/i, "").split(" ")[0] || st.title;
-              return (
+          {userInstants.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                setEditingInstant(null);
+                setInstantComposerOpen(true);
+              }}
+              className="flex flex-1 items-center justify-between rounded-2xl border border-line bg-carbon px-4 py-3 text-left transition hover:border-line-strong active:scale-[0.98]"
+            >
+              <span className="text-xs font-medium text-ink-2">Share a caption, photo &amp; music</span>
+              <Music className="h-4 w-4 shrink-0 text-volt" strokeWidth={1.5} />
+            </button>
+          ) : (
+            <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
+              {userInstants.map((inst) => (
                 <button
-                  key={st.id}
+                  key={inst.id}
                   type="button"
                   onClick={() => {
                     tapFeedback();
-                    onOpenStoryReel?.(idx);
+                    setViewingInstant(inst);
                   }}
                   className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
                 >
-                  <div className="relative h-14 w-14 rounded-full border border-line p-[2px] transition-colors group-hover:border-line-strong">
-                    <div className="h-full w-full overflow-hidden rounded-full bg-graphite">
-                      <img
-                        src={st.image}
-                        alt={st.title}
-                        className="h-full w-full rounded-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      />
+                  <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
+                    <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
+                      {inst.photo ? (
+                        <img src={inst.photo} alt={inst.vibe || "Instant"} className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="line-clamp-2 px-1 text-center text-[10px] font-bold leading-tight text-ink">
+                          {inst.quote}
+                        </span>
+                      )}
                     </div>
+                    {inst.musicTrack && (
+                      <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-carbon bg-volt text-void">
+                        <Music className="h-2.5 w-2.5" />
+                      </span>
+                    )}
                   </div>
-                  <span className="max-w-[60px] truncate text-[11px] font-medium text-ink-2 group-hover:text-ink">
-                    {shortTitle}
+                  <span className="max-w-[64px] truncate text-[11px] font-medium text-ink">
+                    {inst.vibe || inst.quote}
                   </span>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </motion.div>
 
@@ -803,7 +727,6 @@ function DashboardInner({
         open={showBiometricsDrawer}
         onClose={() => setShowBiometricsDrawer(false)}
         title="Readiness & Insights"
-        subtitle="Recovery, Strain & Weekly Recap"
       >
         <div className="space-y-6">
           <BiometricRecoveryHub
@@ -822,126 +745,31 @@ function DashboardInner({
         </div>
       </Drawer>
 
-      {/* Create Daily Motivation / Instant Modal */}
-      {instantComposerOpen &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            data-overlay="true"
-            onClick={() => setInstantComposerOpen(false)}
-            className="fixed inset-0 z-[120] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-          >
-            <form
-              onSubmit={handlePublishInstant}
-              onClick={(e) => e.stopPropagation()}
-              className="no-scrollbar max-h-[86dvh] w-full max-w-md space-y-3.5 overflow-y-auto rounded-t-[28px] rounded-b-none border border-b-0 border-line bg-carbon p-5 shadow-2xl sm:rounded-[28px] sm:border-b"
-              style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 24px)" }}
-            >
-              <div className="flex justify-center pb-0.5 sm:hidden">
-                <span className="h-1 w-10 rounded-full bg-[var(--line-strong)]" />
-              </div>
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-bold text-ink">Post Instant</h2>
-                <button
-                  type="button"
-                  aria-label="Close Post Instant"
-                  onClick={() => setInstantComposerOpen(false)}
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.5} />
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-2 pb-0.5">
-                {["Sweat Check", "PR Alert", "5AM Grind", "Focus"].map((vibe) => (
-                  <button
-                    key={vibe}
-                    type="button"
-                    onClick={() => setInstantVibe(vibe)}
-                    className={`min-h-[36px] shrink-0 rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                      instantVibe === vibe ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"
-                    }`}
-                  >
-                    {vibe}
-                  </button>
-                ))}
-              </div>
-              <textarea
-                rows={3}
-                maxLength={140}
-                value={instantQuote}
-                onChange={(e) => setInstantQuote(e.target.value)}
-                placeholder="Share a quick check-in or PR..."
-                className="w-full resize-none rounded-2xl border border-line bg-graphite p-3 text-sm text-ink placeholder-ink-3 outline-none focus:border-volt"
-              />
-              <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-dashed border-line bg-graphite px-3 py-2.5 text-xs text-ink-2">
-                <span>{instantPhoto ? "Photo attached ✓" : "Attach photo (optional)"}</span>
-                <input key="instant-photo-file" type="file" accept="image/*" onChange={handleInstantPhotoPick} className="hidden" />
-                <span className="font-semibold text-volt">Browse</span>
-              </label>
-              <button
-                type="submit"
-                className="flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-volt text-sm font-bold text-void transition active:scale-[0.98]"
-              >
-                Publish Instant
-              </button>
-            </form>
-          </div>,
-          document.body,
-        )}
+      <InstantComposerModal
+        open={instantComposerOpen}
+        initial={editingInstant}
+        onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
+        onSave={(data) => {
+          if (editingInstant) {
+            updateInstant(editingInstant.id, data);
+          } else {
+            addInstant(data);
+          }
+          setInstantComposerOpen(false);
+          setEditingInstant(null);
+        }}
+      />
 
-      {/* User Instant Story Viewer */}
-      {viewingInstant &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            data-overlay="true"
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/85 p-5 backdrop-blur-sm"
-            onClick={() => setViewingInstant(null)}
-          >
-            <div
-              className="relative w-full max-w-sm space-y-4 overflow-hidden rounded-[28px] border border-line bg-carbon p-6 text-center shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <span className="rounded-full bg-volt/15 px-3 py-1 text-[11px] font-semibold uppercase text-volt">
-                  {viewingInstant.vibe}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Close Instant"
-                  onClick={() => setViewingInstant(null)}
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.5} />
-                </button>
-              </div>
-              {viewingInstant.photo && (
-                <img
-                  src={viewingInstant.photo}
-                  alt={viewingInstant.vibe}
-                  className="max-h-72 w-full rounded-2xl object-cover"
-                />
-              )}
-              <p className="text-lg font-bold leading-snug text-ink">
-                “{viewingInstant.quote}”
-              </p>
-              <div className="flex items-center justify-between pt-2 text-xs text-ink-3">
-                <span>{viewingInstant.createdAt}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserInstants((prev) => prev.filter((x) => x.id !== viewingInstant.id));
-                    setViewingInstant(null);
-                  }}
-                  className="font-semibold text-ember"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      <InstantViewerModal
+        instant={viewingInstant}
+        onClose={() => setViewingInstant(null)}
+        onEdit={(inst) => {
+          setViewingInstant(null);
+          setEditingInstant(inst);
+          setInstantComposerOpen(true);
+        }}
+        onDelete={removeInstant}
+      />
 
       {/* Dismissible Streak Milestone Banner */}
       <AnimatePresence>

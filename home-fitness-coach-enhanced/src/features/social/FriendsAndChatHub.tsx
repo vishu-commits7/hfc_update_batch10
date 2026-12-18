@@ -121,7 +121,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                 <p className="rounded-xl border border-line bg-carbon p-4 text-center text-sm text-ink-2">Sign in to message other athletes.</p>
               ) : tab === "requests" ? (
                 requests.length === 0 ? (
-                  <EmptyState icon={<UserCheck className="h-6 w-6" />} title="No follow requests" body="When someone asks to follow you, it shows up here." action={<EmptyAction label="Find athletes" onClick={() => { onClose(); goToScreen("reels"); }} />} />
+                  <EmptyState icon={<UserCheck className="h-6 w-6" />} title="No requests" body="" action={<EmptyAction label="Find athletes" onClick={() => { onClose(); goToScreen("reels"); }} />} />
                 ) : (
                   <ul className="space-y-1">
                     {requests.map(uid => {
@@ -181,10 +181,8 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                             <li key={uid}>
                               <button onClick={() => setActiveUid(uid)} className="flex w-full items-center gap-3 rounded-2xl py-2 text-left active:opacity-70">
                                 <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={46} />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
-                                  <span className="flex items-center gap-1 text-xs text-ink-3"><UserCheck className="h-3 w-3" /> Say hi</span>
-                                </span>
+                                <span className="min-w-0 flex-1 truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
+                                <MessageCircle className="h-4 w-4 shrink-0 text-ink-3" />
                               </button>
                             </li>
                           );

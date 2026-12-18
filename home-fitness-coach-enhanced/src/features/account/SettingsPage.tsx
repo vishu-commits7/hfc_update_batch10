@@ -30,6 +30,7 @@ import LanguageSwitch from "../../shared/LanguageSwitch";
 
 interface SettingsPageProps {
   onBack: () => void;
+  onOpenProfile?: () => void;
   onOpenCommunity: () => void;
   onOpenAuth?: () => void;
   themeMode: "system" | "light" | "dark";
@@ -72,7 +73,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, themeMode, onSetThemeMode, onEditProfile, onResetAllData }: SettingsPageProps) {
+export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, onOpenAuth, themeMode, onSetThemeMode, onEditProfile, onResetAllData }: SettingsPageProps) {
   const t = useT();
   const [lang] = useLang();
   const { user } = useAuthUser();
@@ -266,11 +267,10 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
         <Section title={t("set.account")}>
           {user ? (
             <>
-              <Row icon={<UserCircle2 className="h-4 w-4" />} label={profile?.displayName || t("set.yourProfile")} sub={user.email || undefined} onClick={onOpenCommunity} />
+              <Row icon={<UserCircle2 className="h-4 w-4" />} label={profile?.displayName || t("set.yourProfile")} sub={user.email || undefined} onClick={onOpenProfile || onBack} />
               <Row
                 icon={<Lock className="h-4 w-4" />}
                 label={resetBusy ? t("set.resetSending") : resetSent ? t("set.resetSent") : t("set.resetPw")}
-                sub={t("set.resetSub")}
                 onClick={resetBusy || resetSent ? undefined : sendReset}
                 right={resetBusy ? <Loader2 className="h-4 w-4 animate-spin text-ink-3" /> : resetSent ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : undefined}
               />
@@ -281,7 +281,7 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-ink">{t("set.privacy")}</p>
                   <p className="mt-0.5 text-xs text-ink-3 leading-snug">
-                    {acctPublic ? t("set.privacyPublic") : t("set.privacyPrivate")}
+                    {acctPublic ? t("set.public") : t("set.private")}
                   </p>
                 </div>
                 <div role="radiogroup" aria-label={t("set.privacy")} className="flex shrink-0 rounded-xl bg-graphite p-0.5">
@@ -315,18 +315,16 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
           <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-ink">{t("lang.title")}</p>
-              <p className="mt-0.5 text-xs text-ink-3">{t("lang.sub")}</p>
             </div>
             <LanguageSwitch />
           </div>
-          <Row icon={<Dumbbell className="h-4 w-4" />} label={t("set.fitnessProfile")} sub={t("set.fitnessProfileSub")} onClick={onEditProfile} />
+          <Row icon={<Dumbbell className="h-4 w-4" />} label={t("set.fitnessProfile")} onClick={onEditProfile} />
           <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-graphite text-ink-2">
               {themeMode === "dark" ? <Moon className="h-4 w-4" /> : <SunMedium className="h-4 w-4" />}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-ink">{t("set.appearance")}</p>
-              <p className="mt-0.5 text-xs text-ink-3">{t("set.appearanceSub")}</p>
             </div>
             <div role="radiogroup" aria-label={t("set.appearance")} className="flex shrink-0 rounded-xl bg-graphite p-0.5">
               {(["system", "light", "dark"] as const).map((m) => (
@@ -343,28 +341,27 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
               ))}
             </div>
           </div>
-          <Row icon={<Share2 className="h-4 w-4" />} label={t("set.share")} sub={t("set.shareSub")} onClick={shareApp} />
-          <Row icon={<Vibrate className="h-4 w-4" />} label={t("set.haptic")} sub={t("set.hapticSub")} onClick={toggleHaptics} right={<Toggle on={hapticsOn} />} />
+          <Row icon={<Share2 className="h-4 w-4" />} label={t("set.share")} onClick={shareApp} />
+          <Row icon={<Vibrate className="h-4 w-4" />} label={t("set.haptic")} onClick={toggleHaptics} right={<Toggle on={hapticsOn} />} />
         </Section>
 
         <Section title={t("set.soundMusic")}>
           <Row icon={muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />} label={t("set.coachVoice")} onClick={toggleMute} right={<Toggle on={!muted} />} />
-          <Row icon={lofiOn ? <Music className="h-4 w-4" /> : <MusicOff className="h-4 w-4" />} label={t("set.lofi")} sub={t("set.lofiSub")} onClick={toggleLofi} right={<Toggle on={lofiOn} />} />
+          <Row icon={lofiOn ? <Music className="h-4 w-4" /> : <MusicOff className="h-4 w-4" />} label={t("set.lofi")} onClick={toggleLofi} right={<Toggle on={lofiOn} />} />
         </Section>
 
         <Section title={t("set.notifs")}>
           <Row
             icon={socialPrefs.all ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
             label={t("set.notifs")}
-            sub={t("set.notifsSub")}
             onClick={() => setShowNotifSettings(true)}
           />
         </Section>
 
         {user && (
           <Section title={t("set.safety")}>
-            <Row icon={<Ban className="h-4 w-4" />} label={t("set.blocked")} sub={t("set.blockedSub")} onClick={() => setShowBlocked(true)} />
-            {isMod && <Row icon={<ShieldAlert className="h-4 w-4 text-amber-400" />} label={t("set.mod")} sub={t("set.modSub")} onClick={() => setShowMod(true)} />}
+            <Row icon={<Ban className="h-4 w-4" />} label={t("set.blocked")} onClick={() => setShowBlocked(true)} />
+            {isMod && <Row icon={<ShieldAlert className="h-4 w-4 text-amber-400" />} label={t("set.mod")} onClick={() => setShowMod(true)} />}
           </Section>
         )}
 
@@ -372,19 +369,16 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
           <Row
             icon={<ShieldCheck className="h-4 w-4 text-volt" />}
             label={t("set.privacyPolicy")}
-            sub={t("set.privacyPolicySub")}
             onClick={() => { modalOpenedAt.current = Date.now(); setShowPrivacy(true); }}
           />
           <Row
             icon={<FileText className="h-4 w-4 text-ink-3" />}
             label={t("set.terms")}
-            sub={t("set.termsSub")}
             onClick={() => { modalOpenedAt.current = Date.now(); setShowTerms(true); }}
           />
           <Row
             icon={<ShieldCheck className="h-4 w-4 text-ink-3" />}
             label={t("set.policy")}
-            sub={t("set.policySub")}
             onClick={() => setShowPolicy(true)}
           />
         {lang === "hi" && <p className="px-4 py-2 text-[11px] text-ink-3">{t("set.legalEnglishNote")}</p>}

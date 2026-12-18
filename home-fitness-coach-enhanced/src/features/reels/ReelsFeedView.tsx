@@ -3,9 +3,11 @@ import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useBackClose } from "../../core/backStack";
 import {
-  Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical,
+  Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus,
 } from "lucide-react";
-import { MOTIVATION_STORIES } from "./GymBeastMotivationReel";
+import { APP_MUSIC_TRACKS, startBeatLoop } from "./musicTracks";
+import { useUserInstants, type UserInstant } from "./instantsStore";
+import { InstantComposerModal, InstantViewerModal } from "./InstantModals";
 import ReelCreatorStudio from "./ReelCreatorStudio";
 import ReelCommentsDrawer from "./ReelCommentsDrawer";
 import CreatorProfileModal from "./CreatorProfileModal";
@@ -29,7 +31,7 @@ import { challengeUser } from "../arena/challenge";
 import { tapFeedback } from "../../core/haptics";
 
 interface ReelsFeedViewProps {
-  onOpenStoryReel: (index: number) => void;
+  onOpenStoryReel?: (index: number) => void;
   onOpenArena?: (roomCode?: string | null) => void;
   onSignIn?: () => void;
 }
@@ -247,21 +249,13 @@ interface CardReel {
   type: "video" | "photo";
   mediaUrl: string;
   caption: string;
+  badges?: never;
   badge: string;
   musicTrack: string;
   publishedDate?: string;
   views?: string;
   remote?: SharedReel;
 }
-
-const APP_MUSIC_TRACKS = [
-  { id: "phonk", title: "Phonk Apex 808 - Heavy Drift", bpm: 140, tag: "Phonk" },
-  { id: "trap", title: "Iron Temple - Trap Beat", bpm: 132, tag: "Trap" },
-  { id: "synth", title: "Neon Sprint - Synthwave", bpm: 128, tag: "Synth" },
-  { id: "edm", title: "Beast Mode - Bass Drop", bpm: 145, tag: "EDM" },
-  { id: "lofi", title: "5AM Grind - Lo-Fi", bpm: 88, tag: "Chill" },
-  { id: "orig", title: "Original Audio", bpm: 0, tag: "Live Mic" },
-] as const;
 
 const ReelCard = memo(function ReelCard({
   reel, creator, mine, activeTrack, hideTopActions = false, onOpenMusic, onOpenComments, onOpenCreator, onOpenMyProfile, onChallenge, onOpenUser, onChallengeUser, onDeleted, onTag,
@@ -393,7 +387,6 @@ const ReelCard = memo(function ReelCard({
           aria-label="Share"
         >
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm"><Share2 className="h-5 w-5" /></span>
-          <span className="text-[11px] font-bold drop-shadow">Share</span>
         </button>
         <button
           onClick={() => { void tapFeedback(); setSound(!sound); }}
@@ -477,10 +470,6 @@ const ReelCard = memo(function ReelCard({
 
         {reel.remote ? (
           <div className="flex items-center gap-1 text-[11px] font-medium text-white/60"><Eye className="h-2.5 w-2.5" />{reel.remote.views} views</div>
-        ) : reel.badge ? (
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/65">
-            <span className="uppercase tracking-wider">{reel.badge}</span>
-          </div>
         ) : null}
         <button
           type="button"
@@ -504,7 +493,7 @@ function RemoteImage({ load }: { load: () => Promise<string> }) {
     : <div className="absolute inset-0 flex items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-ink-3" /></div>;
 }
 
-function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFeedViewProps) {
+function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const me = useMyIdentity();
   const edges = useFollowEdges();
 
@@ -522,17 +511,21 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
   const [feedMode, setFeedMode] = useState<"latest" | "trending">("latest");
   const [trending, setTrending] = useState<SharedReel[] | null>(null);
   const [tag, setTag] = useState<string | null>(null);
-  const [storiesOpen, setStoriesOpen] = useState(false);
+  const [instantsOpen, setInstantsOpen] = useState(false);
+  const [instantComposerOpen, setInstantComposerOpen] = useState(false);
+  const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
+  const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
+  const { instants, addInstant, updateInstant, removeInstant } = useUserInstants();
   const [musicOpen, setMusicOpen] = useState(false);
 
-  useBackClose(storiesOpen, () => setStoriesOpen(false));
+  useBackClose(instantsOpen, () => setInstantsOpen(false));
   useBackClose(musicOpen, () => {
     stopBeatPreview();
     setMusicOpen(false);
   });
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
-  const previewTimerRef = useRef<number | null>(null);
+  const stopAudioRef = useRef<(() => void) | null>(null);
   const feedScrollRef = useRef<HTMLDivElement>(null);
 
   const blocked = useBlocked();
@@ -541,18 +534,47 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
     const sorted = [...feedReels].sort(
       (a, b) => (b.likes + b.shares * 2) - (a.likes + a.shares * 2) || b.id.localeCompare(a.id),
     );
-    // Ensure Trending opens with a visibly distinct order from For You
+    // Ensure Trending always opens with a distinctly ordered first reel from For You
     if (sorted.length > 1 && sorted[0].id === feedReels[0]?.id) {
       return [...sorted.slice(1), sorted[0]];
     }
     return sorted;
   }, [feedReels]);
 
-  const stopBeatPreview = useCallback(() => {
-    if (previewTimerRef.current) {
-      window.clearInterval(previewTimerRef.current);
-      previewTimerRef.current = null;
+  const displayedRemoteReels = useMemo(() => {
+    const base = feedMode === "trending" ? (trending ?? remoteReels) : remoteReels;
+    const visible = base.filter(r => !blocked.has(r.ownerUid));
+    if (feedMode !== "trending") return visible;
+    const sorted = [...visible].sort(
+      (a, b) => (b.trendScore * 10 + b.likeCount * 3 + b.views) - (a.trendScore * 10 + a.likeCount * 3 + a.views) || b.createdAt - a.createdAt,
+    );
+    const firstLatestId = remoteReels.find(r => !blocked.has(r.ownerUid))?.id;
+    if (sorted.length > 1 && firstLatestId && sorted[0].id === firstLatestId) {
+      return [...sorted.slice(1), sorted[0]];
     }
+    return sorted;
+  }, [feedMode, trending, remoteReels, blocked]);
+
+  const displayedSampleReels = useMemo(() => {
+    if (feedMode !== "trending") return feedReels;
+    // Rotate sample feed so switching For You <-> Trending visibly changes the active reel
+    // even when a single remote reel or empty remote list is present.
+    return trendingFeedReels;
+  }, [feedMode, feedReels, trendingFeedReels]);
+
+  // Snap feed cleanly to top whenever switching For You <-> Trending
+  useEffect(() => {
+    const el = feedScrollRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      el.scrollTo({ top: 0, behavior: "auto" });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [feedMode]);
+
+  const stopBeatPreview = useCallback(() => {
+    stopAudioRef.current?.();
+    stopAudioRef.current = null;
     setPreviewingId(null);
   }, []);
 
@@ -570,53 +592,7 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
       return;
     }
     setPreviewingId(trackId);
-    const profiles: Record<string, { bass: number[]; lead: number; wave: OscillatorType }> = {
-      phonk: { bass: [55, 55, 65.4, 49], lead: 220, wave: "sawtooth" },
-      iron: { bass: [65.4, 65.4, 73.4, 58.3], lead: 261.6, wave: "triangle" },
-      neon: { bass: [82.4, 98, 110, 73.4], lead: 329.6, wave: "sawtooth" },
-      beast: { bass: [73.4, 73.4, 87.3, 65.4], lead: 293.7, wave: "square" },
-    };
-    const prof = profiles[trackId] || profiles.phonk;
-    let step = 0;
-    const playStep = () => {
-      try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new AudioCtx();
-        const now = ctx.currentTime;
-        const subOsc = ctx.createOscillator();
-        const subGain = ctx.createGain();
-        const f = prof.bass[step % prof.bass.length];
-        subOsc.type = "triangle";
-        subOsc.frequency.setValueAtTime(f * 1.8, now);
-        subOsc.frequency.exponentialRampToValueAtTime(f, now + 0.08);
-        subGain.gain.setValueAtTime(0.18, now);
-        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        subOsc.connect(subGain);
-        subGain.connect(ctx.destination);
-        subOsc.start(now);
-        subOsc.stop(now + 0.24);
-
-        const synth = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        const sGain = ctx.createGain();
-        synth.type = prof.wave;
-        filter.type = "lowpass";
-        filter.frequency.setValueAtTime(950, now);
-        synth.frequency.setValueAtTime(prof.lead * (step % 2 === 0 ? 1 : 1.189), now);
-        sGain.gain.setValueAtTime(0.045, now);
-        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        synth.connect(filter);
-        filter.connect(sGain);
-        sGain.connect(ctx.destination);
-        synth.start(now);
-        synth.stop(now + 0.2);
-
-        step += 1;
-        window.setTimeout(() => { void ctx.close().catch(() => {}); }, 280);
-      } catch { /* ignore audio errors */ }
-    };
-    playStep();
-    previewTimerRef.current = window.setInterval(playStep, Math.round((60 / bpm) * 500));
+    stopAudioRef.current = startBeatLoop(trackId, bpm);
   };
   const pendingRequests = useMemo(() => [...edges.incoming.values()].filter(s => s === "pending").length, [edges]);
 
@@ -682,7 +658,7 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
                     void tapFeedback();
                     setNotice(null);
                     setFeedMode(k);
-                    feedScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                    if (feedScrollRef.current) feedScrollRef.current.scrollTop = 0;
                   }}
                   className={`relative whitespace-nowrap py-1 text-sm font-extrabold tracking-tight transition ${
                     active ? "text-white drop-shadow" : "text-white/60 hover:text-white/85"
@@ -700,13 +676,16 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => { void tapFeedback(); setStoriesOpen(s => !s); }}
-              aria-label="Motivation stories"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90 ${
-                storiesOpen ? "bg-white text-[#141416]" : "bg-black/35 text-white hover:bg-black/50"
+              onClick={() => { void tapFeedback(); setInstantsOpen(s => !s); }}
+              aria-label="Instants"
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90 ${
+                instantsOpen ? "bg-white text-[#141416]" : "bg-black/35 text-white hover:bg-black/50"
               }`}
             >
-              <Film className="h-4 w-4" />
+              <Zap className="h-4 w-4" />
+              {instants.length > 0 && (
+                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-volt" />
+              )}
             </button>
             <button
               type="button"
@@ -738,25 +717,54 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
           </div>
         </div>
 
-        {storiesOpen && (
-          <div className="pointer-events-auto mt-2.5 rounded-2xl border border-white/15 bg-black/75 p-2 backdrop-blur-md">
-            <div className="no-scrollbar flex items-center gap-3 overflow-x-auto pr-5 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
-              {MOTIVATION_STORIES.map((story, idx) => (
-                <button
-                  key={story.id}
-                  onClick={() => { void tapFeedback(); setStoriesOpen(false); onOpenStoryReel(idx); }}
-                  className="group flex shrink-0 flex-col items-center gap-1"
-                >
-                  <span className="block h-12 w-12 rounded-full bg-gradient-to-tr from-[#2D8A68] to-emerald-400 p-[2px]">
-                    <span className="block h-full w-full overflow-hidden rounded-full border-2 border-black bg-black">
-                      <img src={story.image} alt={story.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        {instantsOpen && (
+          <div className="pointer-events-auto mt-2.5 rounded-2xl border border-white/15 bg-black/80 p-2.5 backdrop-blur-md">
+            <div className="no-scrollbar flex items-center gap-3 overflow-x-auto pr-4">
+              <button
+                type="button"
+                onClick={() => {
+                  void tapFeedback();
+                  setInstantsOpen(false);
+                  setEditingInstant(null);
+                  setInstantComposerOpen(true);
+                }}
+                className="flex shrink-0 flex-col items-center gap-1"
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-volt bg-volt/15 text-volt">
+                  <Plus className="h-4 w-4" />
+                </span>
+                <span className="text-[10px] font-semibold text-white/90">Add</span>
+              </button>
+
+              {instants.length === 0 ? (
+                <p className="text-xs text-white/65">Tap Add to post an Instant.</p>
+              ) : (
+                instants.map((inst) => (
+                  <button
+                    key={inst.id}
+                    type="button"
+                    onClick={() => {
+                      void tapFeedback();
+                      setInstantsOpen(false);
+                      setViewingInstant(inst);
+                    }}
+                    className="group flex shrink-0 flex-col items-center gap-1"
+                  >
+                    <span className="block h-12 w-12 rounded-full border-2 border-volt p-[2px]">
+                      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[10px] font-bold text-white">
+                        {inst.photo ? (
+                          <img src={inst.photo} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <span className="line-clamp-2 px-1 leading-tight">{inst.quote}</span>
+                        )}
+                      </span>
                     </span>
-                  </span>
-                  <span className="max-w-[78px] truncate text-center text-[10px] font-semibold text-white/90">
-                    {story.title.replace(/^The\s+/i, "")}
-                  </span>
-                </button>
-              ))}
+                    <span className="max-w-[70px] truncate text-center text-[10px] font-semibold text-white/90">
+                      {inst.vibe || inst.quote}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         )}
@@ -772,19 +780,19 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
       </div>
 
       {/* Full-screen vertical snap-scroll feed */}
-      <div ref={feedScrollRef} className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-y-contain">
+      <div key={feedMode} ref={feedScrollRef} className="no-scrollbar h-full w-full snap-y snap-mandatory overflow-y-scroll overscroll-y-contain">
         {feedMode === "trending" && trending === null && trendingFeedReels.length === 0 && (
           <div className="flex h-full w-full snap-start items-center justify-center px-6">
             <SkeletonRows rows={4} />
           </div>
         )}
-        {(feedMode === "trending" ? trending ?? [] : remoteReels).filter(r => !blocked.has(r.ownerUid)).map(r => (
+        {displayedRemoteReels.map(r => (
           <ReelCard
             key={`${feedMode}-${r.id}`}
             reel={{ id: r.id, type: r.type, mediaUrl: "", caption: r.caption, badge: r.badge, musicTrack: r.musicTrack, remote: r }}
             mine={r.ownerUid === me.uid}
             activeTrack={selectedTrack}
-            hideTopActions={storiesOpen}
+            hideTopActions={instantsOpen}
             onOpenMusic={() => setMusicOpen(true)}
             commentsVersion={commentsVersion}
             onOpenComments={openComments}
@@ -796,13 +804,13 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
             onTag={setTag}
           />
         ))}
-        {(feedMode === "trending" ? trendingFeedReels : feedReels).map(r => (
+        {displayedSampleReels.map(r => (
           <ReelCard
             key={`${feedMode}-${r.id}`}
             reel={r}
             creator={getCreatorById(r.creatorId)}
             activeTrack={selectedTrack}
-            hideTopActions={storiesOpen}
+            hideTopActions={instantsOpen}
             onOpenMusic={() => setMusicOpen(true)}
             commentsVersion={commentsVersion}
             onOpenComments={openComments}
@@ -955,6 +963,34 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
           onClose={() => setReelStudioOpen(false)}
         />
       )}
+
+      <InstantComposerModal
+        open={instantComposerOpen}
+        initial={editingInstant}
+        darkSurface
+        onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
+        onSave={(data) => {
+          if (editingInstant) {
+            updateInstant(editingInstant.id, data);
+          } else {
+            addInstant(data);
+          }
+          setInstantComposerOpen(false);
+          setEditingInstant(null);
+        }}
+      />
+
+      <InstantViewerModal
+        instant={viewingInstant}
+        darkSurface
+        onClose={() => setViewingInstant(null)}
+        onEdit={(inst) => {
+          setViewingInstant(null);
+          setEditingInstant(inst);
+          setInstantComposerOpen(true);
+        }}
+        onDelete={removeInstant}
+      />
     </div>
   );
 }

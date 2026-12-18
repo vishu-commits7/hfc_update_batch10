@@ -1,0 +1,1 @@
+const s="/assets/gym-beast-chalk-Bl8bUUKH.jpg",a="/assets/gym-beast-iron-6oNAl_7-.jpg",t="/assets/gym-beast-pump-Brci93TT.jpg",g="/assets/gym-beast-abs-Wp_Eylsq.jpg",e="/assets/gym-beast-boxing-BRsruqvV.jpg",m="/assets/gym-beast-squat-C4H9TTqb.jpg";export{a,t as b,g as c,e as d,m as e,s as g};

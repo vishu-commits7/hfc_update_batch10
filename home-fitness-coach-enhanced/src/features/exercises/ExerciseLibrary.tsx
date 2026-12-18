@@ -1243,35 +1243,35 @@ function getIntensityBadgeStyle(level: IntensityLevel) {
   switch (level) {
     case "Low":
       return {
-        bg: "bg-emerald-500/15",
-        text: "text-emerald-400",
-        border: "border-emerald-500/30",
-        dot: "bg-emerald-400",
-        label: "Low · Lv 1",
+        bg: "bg-graphite",
+        text: "text-ink-2",
+        border: "border-line",
+        dot: "bg-emerald",
+        label: "Lv 1",
       };
     case "Moderate":
       return {
-        bg: "bg-sky-500/15",
-        text: "text-sky-400",
-        border: "border-sky-500/30",
-        dot: "bg-sky-400",
-        label: "Mod · Lv 2",
+        bg: "bg-graphite",
+        text: "text-ink-2",
+        border: "border-line",
+        dot: "bg-cyan",
+        label: "Lv 2",
       };
     case "High":
       return {
-        bg: "bg-amber-500/15",
-        text: "text-amber-400",
-        border: "border-amber-500/30",
-        dot: "bg-amber-400",
-        label: "High · Lv 3",
+        bg: "bg-graphite",
+        text: "text-ink-2",
+        border: "border-line",
+        dot: "bg-gold",
+        label: "Lv 3",
       };
     case "Extreme":
       return {
-        bg: "bg-rose-500/15",
-        text: "text-rose-400",
-        border: "border-rose-500/30",
-        dot: "bg-rose-400",
-        label: "Peak · Lv 4",
+        bg: "bg-graphite",
+        text: "text-ink-2",
+        border: "border-line",
+        dot: "bg-ember",
+        label: "Lv 4",
       };
   }
 }
@@ -1526,12 +1526,13 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
         <div>
           <div className="flex items-center gap-1.5">
             <span
-              className={`inline-block rounded-md border px-1.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${badge.bg} ${badge.border} ${badge.text}`}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-bold ${badge.bg} ${badge.border} ${badge.text}`}
             >
+              <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden />
               {badge.label}
             </span>
             {ex.isCustomAi && (
-              <span className="flex items-center gap-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 px-1 py-0.5 text-[8px] font-black text-cyan-400">
+              <span className="flex items-center gap-0.5 rounded-md border border-volt/30 bg-volt/10 px-1.5 py-0.5 text-[10px] font-bold text-volt">
                 <Sparkles className="h-2.5 w-2.5" /> AI
               </span>
             )}
@@ -1797,14 +1798,9 @@ export default function ExerciseLibrary({
               <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
             </button>
           )}
-          <div>
-            <h1 className="font-display text-2xl font-black tracking-tight text-ink">
-              Academy
-            </h1>
-            <p className="mt-0.5 text-xs text-ink-3">
-              {allExercises.length} movements with 3D guide &amp; cues
-            </p>
-          </div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+            Academy
+          </h1>
         </div>
       </div>
 
@@ -1837,8 +1833,8 @@ export default function ExerciseLibrary({
               onClick={() => setActiveTab(tab)}
               className={`shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
                 isSelected
-                  ? "bg-cyan-500 text-slate-950 shadow-sm"
-                  : "border border-line bg-[var(--carbon)] text-ink-3 hover:text-ink hover:bg-[var(--graphite)]"
+                  ? "bg-volt text-void shadow-sm"
+                  : "border border-line bg-[var(--carbon)] text-ink-2 hover:text-ink hover:bg-[var(--graphite)]"
               }`}
             >
               {tab === "Favorites" ? (
@@ -1876,12 +1872,12 @@ export default function ExerciseLibrary({
               {/* Compartment Header */}
               <div className="mb-3.5 flex items-center justify-between px-1">
                 <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center rounded-lg px-2 py-1 text-[11px] font-black uppercase tracking-wider ${comp.badgeBg} ${comp.badgeText}`}>
-                    <CompIcon className="h-3 w-3 mr-1" />
+                  <span className="inline-flex items-center rounded-lg border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink">
+                    <CompIcon className="h-3 w-3 mr-1 text-volt" />
                     {comp.shortName}
                   </span>
-                  <span className="text-xs font-bold text-ink-3">
-                    {exercisesInComp.length} {exercisesInComp.length === 1 ? "exercise" : "exercises"}
+                  <span className="text-xs font-semibold text-ink-3">
+                    {exercisesInComp.length}
                   </span>
                 </div>
               </div>

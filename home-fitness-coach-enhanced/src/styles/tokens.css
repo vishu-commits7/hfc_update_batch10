@@ -33,17 +33,17 @@
   --slate-ink: #27272a;
 
   /* --- Hairline Borders & Subtle Bevel ----------------------------- */
-  --line-faint: rgba(255, 255, 255, 0.04);
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-faint: rgba(255, 255, 255, 0.05);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.18);
 
   --bevel: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
 
   /* --- Text Hierarchy (WCAG AA Compliant) --------------------------- */
   --ink: #f4f4f5;
-  --ink-2: #a1a1aa;
-  --ink-3: #71717a;
-  --ink-4: #71717a;
+  --ink-2: #b4b4bd;
+  --ink-3: #8a8a94;
+  --ink-4: #8a8a94;
 
   /* --- Accent & Telemetry Semantics -------------------------------- */
   --volt: #4f8bff;
@@ -104,41 +104,41 @@
 .theme-daylight {
   color-scheme: light;
 
-  --bubble-mine: #efefef;
-  --tick-read: #2d8a68;
-  --void: #f7f7f5;
-  --obsidian: #f7f7f5;
+  --bubble-mine: #eef0f4;
+  --tick-read: #2563eb;
+  --void: #f3f4f6;
+  --obsidian: #f3f4f6;
   --carbon: #ffffff;
-  --graphite: #efefec;
-  --slate-ink: #e5e5e1;
+  --graphite: #ebeef2;
+  --slate-ink: #e2e6ec;
 
-  --volt: #141416;
-  --signal-orange: #2d8a68;
+  --volt: #111827;
+  --signal-orange: #2563eb;
 
-  --line-faint: rgba(20, 20, 22, 0.05);
-  --line: rgba(20, 20, 22, 0.08);
-  --line-strong: rgba(20, 20, 22, 0.15);
-  --bevel: inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+  --line-faint: rgba(15, 23, 42, 0.05);
+  --line: rgba(15, 23, 42, 0.09);
+  --line-strong: rgba(15, 23, 42, 0.16);
+  --bevel: inset 0 1px 0 0 rgba(255, 255, 255, 0.98);
 
-  --ink: #141416;
-  --ink-2: #5c5c62;
-  --ink-3: #8e8e93;
-  --ink-4: #8e8e93;
+  --ink: #111827;
+  --ink-2: #4b5563;
+  --ink-3: #6b7280;
+  --ink-4: #6b7280;
 
-  --cyan: #2d8a68;
-  --cyan-dim: #edf7f2;
-  --emerald: #2d8a68;
-  --emerald-dim: #edf7f2;
-  --gold: #b47b2b;
-  --gold-dim: #fbf6ec;
-  --ember: #c24135;
-  --crimson: #c24135;
+  --cyan: #2563eb;
+  --cyan-dim: #eff6ff;
+  --emerald: #059669;
+  --emerald-dim: #ecfdf5;
+  --gold: #d97706;
+  --gold-dim: #fffbeb;
+  --ember: #dc2626;
+  --crimson: #dc2626;
 
-  --cyan-wash: rgba(45, 138, 104, 0.08);
-  --emerald-wash: rgba(45, 138, 104, 0.08);
-  --gold-wash: rgba(180, 123, 43, 0.08);
-  --ember-wash: rgba(194, 65, 53, 0.08);
-  --crimson-wash: rgba(194, 65, 53, 0.08);
+  --cyan-wash: rgba(37, 99, 235, 0.08);
+  --emerald-wash: rgba(5, 150, 105, 0.09);
+  --gold-wash: rgba(217, 119, 6, 0.09);
+  --ember-wash: rgba(220, 38, 38, 0.09);
+  --crimson-wash: rgba(220, 38, 38, 0.09);
 
   --neon-emerald-near: transparent;
   --neon-emerald-far:  transparent;
@@ -161,9 +161,9 @@
   --glass-solid: #ffffff;
   --scrim: rgba(20, 20, 22, 0.42);
 
-  --session-bg: #f7f7f5;
-  --session-accent-wash: rgba(20, 20, 22, 0.04);
-  --prism-border: rgba(20, 20, 22, 0.08);
+  --session-bg: #f3f4f6;
+  --session-accent-wash: rgba(17, 24, 39, 0.04);
+  --prism-border: rgba(15, 23, 42, 0.09);
 
   --shadow-sm: 0 1px 2px rgba(20, 20, 22, 0.04);
   --shadow-md: 0 4px 12px -2px rgba(20, 20, 22, 0.06);

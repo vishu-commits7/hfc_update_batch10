@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   TrendingUp,
   Crown,
+  ChevronDown,
 } from "lucide-react";
 import type { UserProfile, WorkoutLog } from "../../types";
 import { computeUnlockedAchievements } from "../progress/achievements";
@@ -54,6 +55,8 @@ function AthleteProfileHubInner({
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   useEffect(() => setAvatarLoadError(false), [avatarUrl]);
   const [activePlayingReel, setActivePlayingReel] = useState<UserReel | null>(null);
+  const [showProfileDetails, setShowProfileDetails] = useState(false);
+  const [showRecoveryDetails, setShowRecoveryDetails] = useState(false);
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -203,22 +206,41 @@ function AthleteProfileHubInner({
           </button>
         </div>
 
-        {/* Status Badges Row */}
+        {/* Status & Nested Training Details */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span
             className="font-numeric inline-flex items-center gap-1.5 rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink tabular-nums"
-            title="Combines completed workouts, badges, and Arena progression"
           >
             <span className="inline-block h-2 w-2 rounded-full" style={{ background: rankState.rank.color }} />
             <Crown className="h-3 w-3 text-volt" strokeWidth={1.5} /> {rankState.rank.name} · Lv {rankState.level}
           </span>
           <span className="font-numeric rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 tabular-nums">
-            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins} ${serverProg.arenaWins === 1 ? "win" : "wins"}` : ""}
+            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins}W` : ""}
           </span>
-          <span className="rounded-lg bg-graphite px-2.5 py-1 text-xs font-medium text-ink-2">
-            {profile.fitnessLevel || "Intermediate"} · {profile.goal || "Strength"}
-          </span>
+          <button
+            type="button"
+            onClick={() => { tapFeedback(); setShowProfileDetails((v) => !v); }}
+            aria-expanded={showProfileDetails}
+            className="inline-flex items-center gap-1 rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 hover:text-ink"
+          >
+            <span>Details</span>
+            <ChevronDown className={`h-3 w-3 transition-transform ${showProfileDetails ? "rotate-180" : ""}`} />
+          </button>
         </div>
+
+        {showProfileDetails && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-graphite px-3 py-2 text-xs text-ink-2">
+            <span>{profile.fitnessLevel || "Beginner"}</span>
+            <span>·</span>
+            <span>{profile.goal || "General Health"}</span>
+            {bmiData && (
+              <>
+                <span>·</span>
+                <span className="tabular-nums">BMI {bmiData.bmi}</span>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Action Buttons Strip */}
         <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
@@ -227,9 +249,9 @@ function AthleteProfileHubInner({
               tapFeedback();
               onEditProfile();
             }}
-            className="min-h-[44px] flex-1 whitespace-nowrap rounded-xl border border-line bg-graphite px-3 text-center text-xs font-semibold text-ink transition hover:border-line-strong active:scale-[0.98]"
+            className="min-h-[42px] flex-1 whitespace-nowrap rounded-xl border border-line bg-graphite px-3 text-center text-xs font-semibold text-ink transition hover:border-line-strong active:scale-[0.98]"
           >
-            Edit Profile
+            Edit
           </button>
           {identity.signedIn && (
             <button
@@ -237,10 +259,9 @@ function AthleteProfileHubInner({
                 tapFeedback();
                 setPublicOpen(true);
               }}
-              className="flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
-              title="Public profile preview"
+              className="flex min-h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
             >
-              <span>Public View</span>
+              Public
             </button>
           )}
           <button
@@ -248,7 +269,7 @@ function AthleteProfileHubInner({
               tapFeedback();
               setFlexShareOpen(true);
             }}
-            className="flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+            className="flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
             title="Share Profile Card"
           >
             <Share2 className="h-4 w-4" strokeWidth={1.5} />
@@ -259,64 +280,40 @@ function AthleteProfileHubInner({
 
       {/* -------------------- 2. ATHLETIC TELEMETRY TILES -------------------- */}
       <div className="grid grid-cols-2 gap-1.5">
-        {/* Workouts */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
+        <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-              Workouts
-            </span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Workouts</span>
             <Dumbbell className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
-            {displayWorkouts}
-          </p>
-          <span className="text-[11px] font-medium text-ink-3">Sessions</span>
+          <p className="font-numeric mt-1 text-xl font-bold tabular-nums text-ink">{displayWorkouts}</p>
         </div>
 
-        {/* Active Streak */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
+        <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-              Streak
-            </span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Streak</span>
             <Flame className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
-            {displayStreak}
-          </p>
-          <span className="text-[11px] font-medium text-ink-3">Day streak</span>
+          <p className="font-numeric mt-1 text-xl font-bold tabular-nums text-ink">{displayStreak}d</p>
         </div>
 
-        {/* Minutes */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
+        <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-              Time
-            </span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Time</span>
             <Clock className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
-            {totalMinutes === 0 && displayWorkouts > 0 ? "—" : totalMinutes}
+          <p className="font-numeric mt-1 text-xl font-bold tabular-nums text-ink">
+            {totalMinutes === 0 && displayWorkouts > 0 ? "—" : `${totalMinutes}m`}
           </p>
-          <span className="text-[11px] font-medium text-ink-3">
-            {totalMinutes === 0 && displayWorkouts > 0 ? "No sync data" : "Minutes"}
-          </span>
         </div>
 
-        {/* Calories */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
+        <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-              Calories
-            </span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Burned</span>
             <TrendingUp className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
           </div>
-          <p className="font-numeric mt-0.5 text-xl font-bold tabular-nums text-ink">
-            {totalCalories === 0 && displayWorkouts > 0 ? "—" : totalCalories}
+          <p className="font-numeric mt-1 text-xl font-bold tabular-nums text-ink">
+            {totalCalories === 0 && displayWorkouts > 0 ? "—" : `${totalCalories} kcal`}
           </p>
-          <span className="text-[11px] font-medium text-ink-3">
-            {totalCalories === 0 && displayWorkouts > 0 ? "No sync data" : "kcal burned"}
-          </span>
         </div>
       </div>
 
@@ -388,29 +385,19 @@ function AthleteProfileHubInner({
       {activeTab === "history" && (
         <div className="space-y-3">
           {logs.length === 0 ? (
-            <div className="rounded-2xl border border-line bg-carbon px-3.5 py-3 text-center space-y-1">
-              <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-xl bg-graphite text-ink-3">
-                <Dumbbell className="h-4 w-4" />
-              </div>
+            <div className="rounded-2xl border border-line bg-carbon px-4 py-5 text-center space-y-2.5">
               <h3 className="text-sm font-bold text-ink">
-                {displayWorkouts > 0
-                  ? `${displayWorkouts} Cloud Sessions Synced`
-                  : "No Workouts Logged Yet"}
+                {displayWorkouts > 0 ? `${displayWorkouts} Cloud Sessions` : "No workouts yet"}
               </h3>
-              <p className="text-xs text-ink-3 max-w-sm mx-auto leading-relaxed">
-                {displayWorkouts > 0
-                  ? "Complete your next workout on this phone to record detailed local splits."
-                  : "Log your first workout session to track volume, training duration, and weekly progress."}
-              </p>
               <button
                 onClick={() => {
                   tapFeedback();
                   onNavigateToWorkout();
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-volt px-5 py-2.5 text-xs font-bold text-void active:scale-95 transition min-h-[44px]"
+                className="inline-flex items-center gap-2 rounded-xl bg-volt px-5 py-2.5 text-xs font-bold text-void active:scale-95 transition min-h-[42px]"
               >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Start Workout Session</span>
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Start workout</span>
               </button>
             </div>
           ) : (
@@ -461,48 +448,41 @@ function AthleteProfileHubInner({
 
       {/* Tab: Biometrics & Readiness */}
       {activeTab === "biometrics" && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {/* Height */}
-            <div className="rounded-2xl border border-line bg-carbon p-4">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Height
-              </span>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
-                {profile.heightCm || "—"}
-                <span className="text-sm font-semibold text-ink-3 ml-1">cm</span>
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-line bg-carbon p-3.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Height</span>
+              <p className="font-numeric mt-1 text-lg font-bold tabular-nums text-ink">
+                {profile.heightCm ? `${profile.heightCm} cm` : "—"}
               </p>
-              <span className="text-xs text-ink-3">Stature</span>
             </div>
 
-            {/* Weight */}
-            <div className="rounded-2xl border border-line bg-carbon p-4">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Weight
-              </span>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
-                {profile.weightKg || "—"}
-                <span className="text-sm font-semibold text-ink-3 ml-1">kg</span>
+            <div className="rounded-2xl border border-line bg-carbon p-3.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Weight</span>
+              <p className="font-numeric mt-1 text-lg font-bold tabular-nums text-ink">
+                {profile.weightKg ? `${profile.weightKg} kg` : "—"}
               </p>
-              <span className="text-xs text-ink-3">Current Mass</span>
             </div>
 
-            {/* BMI */}
-            <div className="rounded-2xl border border-line bg-carbon p-4 col-span-2 sm:col-span-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Body Mass Index
-              </span>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+            <div className="rounded-2xl border border-line bg-carbon p-3.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">BMI</span>
+              <p className="font-numeric mt-1 text-lg font-bold tabular-nums text-ink">
                 {bmiData?.bmi || "—"}
               </p>
-              <span className={`text-xs font-semibold ${bmiData?.color || "text-ink-3"}`}>
-                {bmiData?.category || "Profile incomplete"}
-              </span>
             </div>
           </div>
 
-          {/* Integrated Recovery Hub */}
-          <BiometricRecoveryHub logs={logs} profile={profile} />
+          <button
+            type="button"
+            onClick={() => { tapFeedback(); setShowRecoveryDetails((v) => !v); }}
+            aria-expanded={showRecoveryDetails}
+            className="flex w-full items-center justify-between rounded-2xl border border-line bg-carbon px-4 py-3 text-left text-xs font-bold text-ink"
+          >
+            <span>Recovery &amp; Strain Details</span>
+            <ChevronDown className={`h-4 w-4 text-ink-2 transition-transform ${showRecoveryDetails ? "rotate-180" : ""}`} />
+          </button>
+
+          {showRecoveryDetails && <BiometricRecoveryHub logs={logs} profile={profile} />}
         </div>
       )}
 
@@ -531,20 +511,14 @@ function AthleteProfileHubInner({
           </div>
 
           {userReels.length === 0 ? (
-            <div className="rounded-2xl border border-line bg-carbon p-8 text-center space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-graphite text-ink-3">
-                <Camera className="h-6 w-6" />
-              </div>
-              <h3 className="text-base font-bold text-ink">No Posts or Footage Yet</h3>
-              <p className="text-xs text-ink-3 max-w-sm mx-auto leading-relaxed">
-                Record your workout highlights or capture lifting form to share in the community.
-              </p>
+            <div className="rounded-2xl border border-line bg-carbon p-6 text-center space-y-2.5">
+              <h3 className="text-sm font-bold text-ink">No posts yet</h3>
               <button
                 onClick={() => setReelStudioOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-volt px-4 py-2.5 text-xs font-bold text-void active:scale-95 transition min-h-[44px]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-volt px-4 py-2.5 text-xs font-bold text-void active:scale-95 transition min-h-[42px]"
               >
                 <Plus className="h-4 w-4" />
-                <span>Create First Post</span>
+                <span>Create post</span>
               </button>
             </div>
           ) : (

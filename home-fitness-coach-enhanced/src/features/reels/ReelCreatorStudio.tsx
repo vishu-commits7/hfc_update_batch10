@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { tapFeedback, successFeedback } from "../../core/haptics";
 import { MAX_REEL_BYTES, publishReel } from "./reelsStore";
+import { APP_MUSIC_TRACKS } from "./musicTracks";
 import { useReelCamera } from "./useReelCamera";
 import { shrinkVideo } from "./videoCompress";
 import { useMyIdentity } from "../social/useSocial";
@@ -43,37 +44,29 @@ interface ReelCreatorStudioProps {
 }
 
 const BADGES = [
-  "HIGH INTENSITY",
-  "NEW PERSONAL RECORD",
-  "CONSISTENCY STREAK",
-  "TECHNIQUE CHECK",
-  "PEAK LOAD",
-  "SESSION COMPLETE",
-  "MOVEMENT MASTERY",
+  "",
+  "PR",
+  "Form",
+  "Strength",
+  "Cardio",
+  "Daily",
 ];
 
 const FILTERS = [
-  { id: "none", name: "Natural", class: "", previewBg: "bg-slate-700" },
-  { id: "beast", name: "Obsidian", class: "contrast-125 saturate-150 brightness-95", previewBg: "bg-zinc-900 border-cyan-400" },
-  { id: "cyber", name: "Cyber Cyan", class: "hue-rotate-15 contrast-115 saturate-125", previewBg: "bg-cyan-900 border-cyan-300" },
-  { id: "gold", name: "Molten Gold", class: "sepia-30 contrast-125 brightness-105", previewBg: "bg-amber-800 border-amber-300" },
-  { id: "noir", name: "Monochrome", class: "grayscale contrast-130", previewBg: "bg-neutral-800 border-white" },
-  { id: "neon", name: "Neon Surge", class: "hue-rotate-90 saturate-150 contrast-110", previewBg: "bg-purple-900 border-fuchsia-400" },
+  { id: "none", name: "Natural", class: "", previewBg: "bg-zinc-700" },
+  { id: "beast", name: "Obsidian", class: "contrast-125 saturate-150 brightness-95", previewBg: "bg-zinc-900 border-volt" },
+  { id: "cyber", name: "Cool", class: "hue-rotate-15 contrast-115 saturate-125", previewBg: "bg-slate-800 border-blue-400" },
+  { id: "gold", name: "Warm", class: "sepia-30 contrast-125 brightness-105", previewBg: "bg-amber-900 border-amber-300" },
+  { id: "noir", name: "Mono", class: "grayscale contrast-130", previewBg: "bg-neutral-800 border-white" },
 ];
 
-const TRACKS = [
-  "Phonk 808 Bass - Heavy Drift",
-  "Savage Gym Horns - Aggressive",
-  "Lo-Fi Chillhop - Recovery Flow",
-  "Cyberpunk Industrial - Peak BPM",
-  "Original Audio (Live Mic)",
-];
+const TRACKS = APP_MUSIC_TRACKS.map((t) => t.title);
 
 const SPEEDS = [
-  { label: "0.8x Slo-Mo", value: 0.8 },
-  { label: "1.0x Normal", value: 1.0 },
-  { label: "1.25x Dynamic", value: 1.25 },
-  { label: "1.5x Sprint", value: 1.5 },
+  { label: "0.8x", value: 0.8 },
+  { label: "1x", value: 1.0 },
+  { label: "1.25x", value: 1.25 },
+  { label: "1.5x", value: 1.5 },
 ];
 
 type ActiveDrawer = "none" | "filters" | "badges" | "audio" | "caption" | "speed";
@@ -87,9 +80,9 @@ export default function ReelCreatorStudio({
   // Media state
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<"video" | "photo">("video");
-  const [caption, setCaption] = useState("Discipline over motivation. Every single rep counts.");
-  const [selectedBadge, setSelectedBadge] = useState(BADGES[0]);
-  const [selectedFilter, setSelectedFilter] = useState(FILTERS[1]);
+  const [caption, setCaption] = useState("");
+  const [selectedBadge, setSelectedBadge] = useState("");
+  const [selectedFilter, setSelectedFilter] = useState(FILTERS[0]);
   const [selectedTrack, setSelectedTrack] = useState(TRACKS[0]);
   const [selectedSpeed, setSelectedSpeed] = useState(1.0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -110,7 +103,7 @@ export default function ReelCreatorStudio({
     setMediaUrl(URL.createObjectURL(blob));
     setMediaType("video");
   });
-  const cameraStream = cam.stream, isRecording = cam.recording, recordingSeconds = cam.seconds;
+  const cameraStream = cam.stream, isRecording = cam.recording;
   const facingMode = cam.facing, micEnabled = cam.micOn, cameraError = cam.error;
   const startCamera = cam.open, stopCamera = cam.close;
   const toggleCameraFacing = () => { tapFeedback(); cam.flip(); };
@@ -215,12 +208,6 @@ export default function ReelCreatorStudio({
 
   useBackClose(true, onClose);
 
-  const formatTimer = (sec: number) => {
-    const mins = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  };
-
   // Drawn on document.body, above the bottom bar. Inside the screen (which animates with a transform) a fixed
   // layer sits UNDER the bar, which is what hid the tools and the share button.
   return (
@@ -317,28 +304,28 @@ export default function ReelCreatorStudio({
               <div className="relative h-full w-full bg-black flex items-center justify-center">
                 {!cameraStream ? (
                   <div className="flex flex-col items-center justify-center p-6 text-center space-y-4 max-w-xs mx-auto z-10">
-                    <div className="h-16 w-16 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center text-slate-300">
-                      <Camera className="h-8 w-8 stroke-[1.75] text-cyan-400" />
+                    <div className="h-16 w-16 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center text-white">
+                      <Camera className="h-7 w-7 stroke-[1.5] text-volt" />
                     </div>
                     <div>
-                      <h3 className="text-base font-black text-white">Record a post</h3>
-                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                        {cameraError || (cam.opening ? "Opening the camera…" : "Allow camera and microphone access to record a reel.")}
+                      <h3 className="text-base font-bold text-white">Record a reel</h3>
+                      <p className="text-xs text-white/60 mt-1 leading-relaxed">
+                        {cameraError || (cam.opening ? "Opening camera…" : "Allow camera and mic to record.")}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={startCamera}
-                      className="px-5 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-xs font-black shadow-lg shadow-cyan-500/20 active:scale-95 transition"
+                      className="px-5 py-2.5 rounded-xl bg-volt text-void text-xs font-bold active:scale-95 transition"
                     >
                       Open camera
                     </button>
                     <button
                       type="button"
                       onClick={() => cameraFileInputRef.current?.click()}
-                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white text-xs font-bold active:scale-95 transition"
+                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white text-xs font-semibold active:scale-95 transition"
                     >
-                      Use phone camera app
+                      Phone camera
                     </button>
                   </div>
                 ) : (
@@ -370,22 +357,15 @@ export default function ReelCreatorStudio({
                   </div>
                 )}
 
-                {/* Camera Overlay Controls (Flip, Mic, Timer) */}
+                {/* Camera Overlay Controls (Recording dot, Mic, Flip) */}
                 <div className="absolute top-4 inset-x-4 flex items-center justify-between z-10">
-                  {/* Timer Badge */}
-                  <div
-                    className={`px-3 py-1 rounded-full text-xs font-mono font-black flex items-center gap-1.5 backdrop-blur-md ${
-                      isRecording
-                        ? "bg-rose-600 text-white animate-pulse"
-                        : "bg-black/60 text-white/80 border border-white/20"
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isRecording ? "bg-white animate-ping" : "bg-rose-500"
-                      }`}
-                    />
-                    <span>{formatTimer(recordingSeconds)} / 01:00</span>
+                  <div>
+                    {isRecording && (
+                      <div className="px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 bg-rose-600 text-white animate-pulse">
+                        <span className="h-2 w-2 rounded-full bg-white" />
+                        <span>REC</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -439,9 +419,11 @@ export default function ReelCreatorStudio({
                       />
                     </div>
                   </button>
-                  <p className="rounded-full bg-black/65 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
-                    {isRecording ? "Tap square to stop" : !cam.micAvailable ? "Mic muted — recording video only" : "Tap to record"}
-                  </p>
+                  {!cam.micAvailable && (
+                    <p className="rounded-full bg-black/65 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                      Mic muted
+                    </p>
+                  )}
                 </div>
               </div>
             ) : (
@@ -450,18 +432,15 @@ export default function ReelCreatorStudio({
                 onClick={() => fileInputRef.current?.click()}
                 className="flex flex-col items-center justify-center p-6 text-center cursor-pointer group h-full w-full"
               >
-                <div className="h-20 w-20 rounded-full bg-cyan-500/10 border-2 border-dashed border-cyan-400/50 flex items-center justify-center text-cyan-400 group-hover:scale-110 group-hover:border-cyan-400 transition mb-4 shadow-xl">
-                  <Upload className="h-8 w-8 stroke-[1.8]" />
+                <div className="h-16 w-16 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-volt group-hover:scale-105 transition mb-4">
+                  <Upload className="h-7 w-7 stroke-[1.5]" />
                 </div>
-                <h4 className="text-base font-black text-white">Choose Video or Photo</h4>
-                <p className="text-xs text-slate-400 mt-1 max-w-[240px]">
-                  Select workout clips or gym progress photos from your device gallery.
-                </p>
+                <h4 className="text-base font-bold text-white">Choose Video or Photo</h4>
                 <button
                   type="button"
-                  className="mt-5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black px-4 py-2 text-xs shadow-lg active:scale-95 transition"
+                  className="mt-4 rounded-full bg-volt text-void font-bold px-5 py-2.5 text-xs active:scale-95 transition"
                 >
-                  Browse Device Gallery
+                  Browse Gallery
                 </button>
                 <button
                   type="button"
@@ -470,9 +449,9 @@ export default function ReelCreatorStudio({
                     tapFeedback();
                     setCaptureSource("camera");
                   }}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold text-white active:scale-95 transition"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-semibold text-white active:scale-95 transition"
                 >
-                  <Video className="h-3.5 w-3.5" /> Record with camera instead
+                  <Video className="h-3.5 w-3.5" /> Use camera
                 </button>
               </div>
             )
@@ -507,16 +486,18 @@ export default function ReelCreatorStudio({
                 </div>
               )}
 
-              {/* Floating Badge Sticker Overlay (Tap to Cycle) */}
-              <div
-                onClick={cycleBadge}
-                className="absolute top-4 self-center cursor-pointer select-none active:scale-95 transition z-10"
-                title="Tap to change badge sticker"
-              >
-                <span className="inline-block rounded-xl border border-volt/40 bg-void/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-volt backdrop-blur-md">
-                  {selectedBadge}
-                </span>
-              </div>
+              {/* Optional Floating Tag Overlay */}
+              {selectedBadge && (
+                <div
+                  onClick={cycleBadge}
+                  className="absolute top-4 self-center cursor-pointer select-none active:scale-95 transition z-10"
+                  title="Tap to change tag"
+                >
+                  <span className="inline-block rounded-xl border border-white/25 bg-black/75 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white backdrop-blur-md">
+                    {selectedBadge}
+                  </span>
+                </div>
+              )}
 
               {/* Floating Right-Side Editing Tools Column */}
               <div className="absolute right-3 top-16 z-20 flex flex-col gap-2.5">
@@ -643,50 +624,35 @@ export default function ReelCreatorStudio({
               id="btn-share-reel"
               onClick={handlePublish}
               disabled={publishing}
-              className="mb-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-cyan-500 text-sm font-black text-slate-950 active:scale-[0.98] disabled:opacity-60"
+              className="mb-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-volt text-sm font-bold text-void active:scale-[0.98] disabled:opacity-60"
             >
               <Upload className="h-4 w-4" />
-              {shrinkPct !== null ? `Making the clip smaller ${shrinkPct}%` : publishing ? `Sharing ${publishPct}%` : "Share reel"}
+              {shrinkPct !== null ? `Compressing ${shrinkPct}%` : publishing ? `Sharing ${publishPct}%` : "Share reel"}
             </button>
           )}
           {activeDrawer === "caption" && (
             <div className="space-y-2 animate-fade-in">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                <span>Reel Caption</span>
-                <button onClick={() => setActiveDrawer("none")} className="text-cyan-400">Done</button>
+              <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
+                <span>Caption</span>
+                <button onClick={() => setActiveDrawer("none")} className="text-volt">Done</button>
               </div>
               <input
                 type="text"
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="Write caption... #fitness #pushup"
+                placeholder="Write a caption..."
                 maxLength={120}
-                className="w-full rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                className="w-full rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white placeholder-white/40 focus:outline-none focus:border-volt"
                 autoFocus
               />
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-                {["Form check 90°", "New PR crushed!", "Strict tempo reps", "Pain cave survivor"].map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => {
-                      tapFeedback();
-                      setCaption(chip);
-                    }}
-                    className="shrink-0 rounded-lg bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
             </div>
           )}
 
           {activeDrawer === "filters" && (
             <div className="space-y-2 animate-fade-in">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                <span>Aesthetic Color Grading</span>
-                <button onClick={() => setActiveDrawer("none")} className="text-cyan-400">Done</button>
+              <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
+                <span>Filter</span>
+                <button onClick={() => setActiveDrawer("none")} className="text-volt">Done</button>
               </div>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 {FILTERS.map((f) => (
@@ -710,19 +676,19 @@ export default function ReelCreatorStudio({
 
           {activeDrawer === "speed" && (
             <div className="space-y-2 animate-fade-in">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                <span>Video Playback Speed</span>
-                <button onClick={() => setActiveDrawer("none")} className="text-cyan-400">Done</button>
+              <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
+                <span>Speed</span>
+                <button onClick={() => setActiveDrawer("none")} className="text-volt">Done</button>
               </div>
               <div className="grid grid-cols-4 gap-2 py-1">
                 {SPEEDS.map((s) => (
                   <button
                     key={s.value}
                     onClick={() => handleSpeedSelect(s.value)}
-                    className={`py-2 rounded-xl text-xs font-mono font-bold transition ${
+                    className={`py-2.5 rounded-xl text-xs font-mono font-bold transition ${
                       selectedSpeed === s.value
-                        ? "bg-cyan-500 text-slate-950 font-black shadow-md"
-                        : "bg-white/10 text-white/70 hover:bg-white/15"
+                        ? "bg-volt text-void font-extrabold"
+                        : "bg-white/10 text-white/75 hover:bg-white/15"
                     }`}
                   >
                     {s.label}
@@ -734,25 +700,25 @@ export default function ReelCreatorStudio({
 
           {activeDrawer === "badges" && (
             <div className="space-y-2 animate-fade-in">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                <span>Workout Badge Overlay</span>
-                <button onClick={() => setActiveDrawer("none")} className="text-cyan-400">Done</button>
+              <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
+                <span>Tag</span>
+                <button onClick={() => setActiveDrawer("none")} className="text-volt">Done</button>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
                 {BADGES.map((b) => (
                   <button
-                    key={b}
+                    key={b || "none"}
                     onClick={() => {
                       tapFeedback();
                       setSelectedBadge(b);
                     }}
-                    className={`shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-black uppercase transition ${
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                       selectedBadge === b
-                        ? "bg-cyan-500 text-black"
-                        : "bg-white/10 text-slate-300 hover:bg-white/15"
+                        ? "bg-volt text-void"
+                        : "bg-white/10 text-white/80 hover:bg-white/15"
                     }`}
                   >
-                    {b}
+                    {b || "None"}
                   </button>
                 ))}
               </div>
@@ -761,9 +727,9 @@ export default function ReelCreatorStudio({
 
           {activeDrawer === "audio" && (
             <div className="space-y-2 animate-fade-in">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
-                <span>Soundtrack Overlay</span>
-                <button onClick={() => setActiveDrawer("none")} className="text-cyan-400">Done</button>
+              <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
+                <span>Music</span>
+                <button onClick={() => setActiveDrawer("none")} className="text-volt">Done</button>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
                 {TRACKS.map((t) => (
@@ -773,10 +739,10 @@ export default function ReelCreatorStudio({
                       tapFeedback();
                       setSelectedTrack(t);
                     }}
-                    className={`shrink-0 flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition ${
+                    className={`shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                       selectedTrack === t
-                        ? "bg-amber-400 text-black font-black"
-                        : "bg-white/10 text-slate-300 hover:bg-white/15"
+                        ? "bg-volt text-void"
+                        : "bg-white/10 text-white/80 hover:bg-white/15"
                     }`}
                   >
                     <Music className="h-3 w-3 shrink-0" />

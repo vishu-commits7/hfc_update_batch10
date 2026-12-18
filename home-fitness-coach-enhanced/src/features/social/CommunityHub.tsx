@@ -709,8 +709,8 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
             ) : isCloud && channelMsgs.length === 0 && !cloudError ? (
               <EmptyState
                 icon={<Users className="h-6 w-6" />}
-                title="No Tribe posts yet"
-                body="Start the conversation below — share a training note, Rep-Drop, or Sweat Pact."
+                title="No posts yet"
+                body="Start the conversation below."
                 action={
                   <EmptyAction
                     label="Create First Post"

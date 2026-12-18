@@ -1,6 +1,5 @@
-import OneTimeHint from "../../shared/OneTimeHint";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Check, Crown, Loader2, LogOut, Send, Share2, Target, UserMinus, Users } from "lucide-react";
+import { ChevronDown, Copy, Check, Crown, Loader2, LogOut, Send, Share2, Target, UserMinus, Users } from "lucide-react";
 import Avatar from "../../shared/ui/Avatar";
 import { ErrorState, SkeletonRows } from "../../shared/ui/StateViews";
 import { shareContent } from "../../core/nativeBridge";
@@ -23,6 +22,7 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
   const [copied, setCopied] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [goalEdit, setGoalEdit] = useState<number | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   // arrived from a crew invite link: put the code in the join box
   const [fromLink, setFromLink] = useState(false);
@@ -75,36 +75,49 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
 
   return (
     <div className="space-y-3.5 pb-8">
-      <OneTimeHint id="crew">Everyone in the crew adds to one weekly workout goal. Share the invite code to fill it up.</OneTimeHint>
       <section className="rounded-2xl border border-line bg-carbon p-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="truncate text-base font-bold">{crew.name}</h2>
-          <span className="text-xs text-ink-3">{crew.memberCount === 1 ? "1 member" : `${crew.memberCount} members`}</span>
+          <button
+            type="button"
+            onClick={() => { void tapFeedback(); setManageOpen((o) => !o); }}
+            aria-expanded={manageOpen}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 hover:text-ink"
+          >
+            <span>{crew.memberCount === 1 ? "1 member" : `${crew.memberCount}`} · Invite</span>
+            <ChevronDown className={`h-3 w-3 transition-transform ${manageOpen ? "rotate-180" : ""}`} />
+          </button>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs">
           <span className="flex items-center gap-1 font-semibold text-ink-2"><Target className="h-3.5 w-3.5 text-volt" /> Weekly goal</span>
-          <span className="font-bold tabular-nums">{done} / {crew.weeklyGoal} workouts</span>
+          <span className="font-bold tabular-nums">{done} / {crew.weeklyGoal}</span>
         </div>
-        <div className="mt-1.5 h-3 overflow-hidden rounded-full border border-line bg-ink/10"><div className="h-full rounded-full bg-volt transition-all duration-700" style={{ width: `${pct}%` }} /></div>
-        <p className="mt-1.5 text-[11px] text-ink-3">{pct >= 100 ? "Goal reached. Nice work, crew." : "Every workout any member logs counts. Resets Monday."}</p>
-        {isOwner && (
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-xs text-ink-3">Goal</span>
-            <input type="number" inputMode="numeric" min={1} max={200} value={goalEdit ?? crew.weeklyGoal} onChange={e => setGoalEdit(Number(e.target.value))} className="w-16 rounded-lg border border-line bg-graphite px-2 py-1.5 text-center text-sm font-bold text-ink outline-none" />
-            {goalEdit !== null && goalEdit !== crew.weeklyGoal && (
-              <button disabled={busy} onClick={() => void run(async () => { await crewSetGoal(goalEdit); setGoalEdit(null); })} className="rounded-full bg-volt px-3 py-1.5 text-xs font-bold text-void active:scale-95">Save</button>
+        <div className="mt-1.5 h-2.5 overflow-hidden rounded-full border border-line bg-ink/10"><div className="h-full rounded-full bg-volt transition-all duration-700" style={{ width: `${pct}%` }} /></div>
+        {manageOpen && (
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
+            {isOwner && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink-2">Weekly goal</span>
+                <div className="flex items-center gap-2">
+                  <input type="number" inputMode="numeric" min={1} max={200} value={goalEdit ?? crew.weeklyGoal} onChange={e => setGoalEdit(Number(e.target.value))} className="w-16 rounded-lg border border-line bg-graphite px-2 py-1 text-center text-sm font-bold text-ink outline-none" />
+                  {goalEdit !== null && goalEdit !== crew.weeklyGoal && (
+                    <button disabled={busy} onClick={() => void run(async () => { await crewSetGoal(goalEdit); setGoalEdit(null); })} className="rounded-full bg-volt px-3 py-1.5 text-xs font-bold text-void active:scale-95">Save</button>
+                  )}
+                </div>
+              </div>
             )}
+            <div className="flex items-center justify-between text-xs text-ink-2">
+              <span>Invite code</span>
+              <span className="font-mono font-bold tracking-wider text-ink">{crew.inviteCode}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button aria-label={`Copy invite code ${crew.inviteCode}`} onClick={async () => { try { await navigator.clipboard.writeText(crew.inviteCode); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }} className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95">
+                {copied ? <Check className="h-4 w-4 text-volt" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy"}
+              </button>
+              <button onClick={() => void shareContent({ title: "Join my crew on Apex Pulse", text: `Join my crew "${crew.name}" on Apex Pulse. Tap the link, or open Arena > Crew and enter the code ${crew.inviteCode}.`, url: joinLink("crew", crew.inviteCode) })} className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95"><Share2 className="h-4 w-4" /> Invite</button>
+            </div>
           </div>
         )}
-        <p className="mt-2.5 text-[11px] font-medium text-ink-3">
-          Invite code: <span className="font-mono font-bold tracking-wider text-ink">{crew.inviteCode}</span>
-        </p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <button aria-label={`Copy invite code ${crew.inviteCode}`} onClick={async () => { try { await navigator.clipboard.writeText(crew.inviteCode); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95">
-            {copied ? <Check className="h-4 w-4 text-volt" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy code"}
-          </button>
-          <button onClick={() => void shareContent({ title: "Join my crew on Apex Pulse", text: `Join my crew "${crew.name}" on Apex Pulse. Tap the link, or open Arena > Crew and enter the code ${crew.inviteCode}.`, url: joinLink("crew", crew.inviteCode) })} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95"><Share2 className="h-4 w-4" /> Invite</button>
-        </div>
       </section>
 
       <section className="rounded-2xl border border-line bg-carbon p-3">

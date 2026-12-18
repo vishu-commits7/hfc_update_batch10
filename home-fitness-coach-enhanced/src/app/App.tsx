@@ -165,13 +165,7 @@ const NAV: { view: NavTarget; icon: LucideIcon; label: string }[] = [
   { view: "profile-hub", icon: UserRound, label: "Athlete Profile" },
 ];
 
-const NAV_HINTS: Partial<Record<NavTarget, string>> = {
-  dashboard: "Your plan, streak and today's workout",
-  reels: "Short workout videos and motivation",
-  "beast-duels": "Challenge friends to live 1v1 duels",
-  "exercise-library": "Every exercise with form guides",
-  "profile-hub": "Your stats, trophies and posts",
-};
+const NAV_HINTS: Partial<Record<NavTarget, string>> = {};
 
 function clearLocalTrainingData() {
   [
@@ -1341,6 +1335,7 @@ export default function App() {
                   {currentView === "settings" && (
                     <SettingsPage
                       onBack={() => goBack("profile-hub")}
+                      onOpenProfile={() => goBack("profile-hub")}
                       onOpenCommunity={() => {
                         viewStackRef.current = [...viewStackRef.current.slice(-15), "settings"];
                         setHasBackStack(true);

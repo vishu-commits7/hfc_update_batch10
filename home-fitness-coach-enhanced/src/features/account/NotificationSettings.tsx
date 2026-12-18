@@ -115,16 +115,16 @@ export default function NotificationSettings({ onClose, socialPrefs, setSocial, 
                 <ToggleRow
                   icon={socialPrefs.all ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
                   title="Allow notifications"
-                  sub={socialPrefs.all ? "On. Choose what you hear about below." : "Off. Social alerts are paused."}
+                  sub=""
                   on={socialPrefs.all}
                   onClick={() => setSocial({ all: !socialPrefs.all })}
                 />
               </Card>
               <Card>
-                <NavRow icon={<MessageSquare className="h-4 w-4" />} title="Messages" sub={`Chats, groups · ${summary(["chats", "groups"])}`} onClick={() => setView("messages")} />
-                <NavRow icon={<Heart className="h-4 w-4" />} title="Activity" sub={`Follows, likes, comments, new reels · ${summary(["follows", "likes", "comments", "newReels"])}`} onClick={() => setView("activity")} />
-                <NavRow icon={<Swords className="h-4 w-4" />} title="Challenges & streaks" sub={`Streak, challenge, rematch, crew · ${summary(["streak", "challenge", "rematch", "crew"])}`} onClick={() => setView("game")} />
-                <NavRow icon={<AlarmClock className="h-4 w-4" />} title="Reminders" sub={`Workout, streak, water · ${reminderCount} on`} onClick={() => setView("reminders")} />
+                <NavRow icon={<MessageSquare className="h-4 w-4" />} title="Messages" sub={summary(["chats", "groups"])} onClick={() => setView("messages")} />
+                <NavRow icon={<Heart className="h-4 w-4" />} title="Activity" sub={summary(["follows", "likes", "comments", "newReels"])} onClick={() => setView("activity")} />
+                <NavRow icon={<Swords className="h-4 w-4" />} title="Challenges & streaks" sub={summary(["streak", "challenge", "rematch", "crew"])} onClick={() => setView("game")} />
+                <NavRow icon={<AlarmClock className="h-4 w-4" />} title="Reminders" sub={reminderCount === 0 ? "Off" : `${reminderCount} on`} onClick={() => setView("reminders")} />
               </Card>
               <p className="px-1 text-[11px] text-ink-3">Alerts arrive while the app is open or running in the background.</p>
             </>
