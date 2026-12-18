@@ -439,20 +439,7 @@ function DashboardInner({
             </span>
           </button>
 
-          {userInstants.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => {
-                tapFeedback();
-                setEditingInstant(null);
-                setInstantComposerOpen(true);
-              }}
-              className="flex flex-1 items-center justify-between rounded-2xl border border-line bg-carbon px-4 py-3 text-left transition hover:border-line-strong active:scale-[0.98]"
-            >
-              <span className="text-xs font-medium text-ink-2">Share a caption, photo &amp; music</span>
-              <Music className="h-4 w-4 shrink-0 text-volt" strokeWidth={1.5} />
-            </button>
-          ) : (
+          {userInstants.length > 0 && (
             <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
               {userInstants.map((inst) => (
                 <button

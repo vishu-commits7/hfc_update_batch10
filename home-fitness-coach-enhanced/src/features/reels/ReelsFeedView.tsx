@@ -736,9 +736,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                 <span className="text-[10px] font-semibold text-white/90">Add</span>
               </button>
 
-              {instants.length === 0 ? (
-                <p className="text-xs text-white/65">Tap Add to post an Instant.</p>
-              ) : (
+              {instants.length > 0 &&
                 instants.map((inst) => (
                   <button
                     key={inst.id}
@@ -772,8 +770,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                       </span>
                     )}
                   </button>
-                ))
-              )}
+                ))}
             </div>
           </div>
         )}
