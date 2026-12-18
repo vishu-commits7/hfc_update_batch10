@@ -292,7 +292,7 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
                       role="radio"
                       aria-checked={acctPublic === val}
                       onClick={() => void setPrivacy(val)}
-                      className={`min-h-[34px] rounded-[10px] px-2.5 text-xs font-bold transition-colors ${acctPublic === val ? "bg-volt text-void shadow-xs" : "text-ink-3"}`}
+                      className={`min-h-[34px] rounded-[10px] px-2.5 text-xs font-bold transition-colors ${acctPublic === val ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
                     >
                       {label}
                     </button>
@@ -336,7 +336,7 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
                   role="radio"
                   aria-checked={themeMode === m}
                   onClick={() => { tapFeedback(); onSetThemeMode(m); }}
-                  className={`min-h-[32px] rounded-[10px] px-2.5 text-[11px] font-bold capitalize transition-colors ${themeMode === m ? "bg-ink text-void shadow-sm" : "text-ink-3"}`}
+                  className={`min-h-[32px] rounded-[10px] px-2.5 text-[11px] font-bold capitalize transition-colors ${themeMode === m ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
                 >
                   {t(`set.theme.${m}` as "set.theme.system")}
                 </button>

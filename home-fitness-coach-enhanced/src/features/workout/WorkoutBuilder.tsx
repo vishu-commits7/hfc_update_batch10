@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronUp, Clock3, Dumbbell, Minus, Plus, Repeat, Save, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Clock3, Dumbbell, Hash, Minus, Plus, Save, Search, Sparkles, Trash2 } from "lucide-react";
 import { Workout, Exercise } from "../../types";
 import { DEMO_EXERCISES, ExerciseDemo } from "../exercises/ExerciseLibrary";
 
@@ -201,6 +201,9 @@ export default function WorkoutBuilder({
           placeholder="e.g. My Tuesday Leg Day"
           className="mt-1.5 w-full rounded-xl border border-line bg-graphite px-4 py-3 text-sm font-semibold text-ink placeholder-ink-3 focus:border-volt focus:outline-none"
         />
+        {built.length > 0 && !title.trim() && (
+          <p className="mt-2 text-[11px] font-medium text-ink-3">Enter a workout name to enable Save.</p>
+        )}
       </div>
 
       {/* Your built list */}
@@ -264,7 +267,7 @@ export default function WorkoutBuilder({
                     onClick={() => updateExercise(ex.demoId, { timed: false })}
                     className={`rounded-full px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide ${!ex.timed ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
                   >
-                    <Repeat className="mr-1 inline h-3 w-3" /> Reps
+                    <Hash className="mr-1 inline h-3 w-3" /> Reps
                   </button>
                   <button
                     type="button"
@@ -319,11 +322,9 @@ export default function WorkoutBuilder({
           </div>
         )}
 
-        {!canSave && (
+        {built.length === 0 && (
           <p className="mt-3 text-center text-[11px] text-ink-3">
-            {built.length === 0
-              ? "Add at least one exercise from the library below to save."
-              : "Enter a workout name above to enable Save."}
+            Add at least one exercise from the library below to save.
           </p>
         )}
       </div>
@@ -343,7 +344,7 @@ export default function WorkoutBuilder({
           />
         </div>
 
-        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1 pr-8 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
+        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1 pr-8 [mask-image:linear-gradient(to_right,black_0%,black_94%,transparent_100%)]">
           {categories.map(c => (
             <button
               key={c}

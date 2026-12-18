@@ -103,7 +103,7 @@ export default function HubCommandCenter({
           const isActive =
             currentView === tab.view ||
             (tab.view === "dashboard" &&
-              ["exercises", "workout-builder", "ai-generator", "programs"].includes(currentView)) ||
+              ["exercise-library", "exercises", "workout-builder", "ai-generator", "programs"].includes(currentView)) ||
             (tab.view === "profile-hub" &&
               ["settings", "cloud-sync", "history-logs", "progress-tracker", "premium-hub", "privacy-policy"].includes(currentView));
           const Icon = tab.icon;

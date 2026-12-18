@@ -120,7 +120,7 @@ function CreatorProfileModalInner({
                     />
                   </div>
                 </div>
-                <div className="font-numeric absolute -bottom-1 -right-1 rounded-full border border-line bg-carbon px-2 py-0.5 text-[10px] font-bold text-volt tabular-nums">
+                <div className="font-numeric absolute -bottom-2 -right-2 rounded-full border-2 border-carbon bg-graphite px-2 py-0.5 text-[10px] font-bold text-volt shadow-sm tabular-nums">
                   {creator.ratingElo} ELO
                 </div>
               </div>
@@ -282,7 +282,7 @@ function CreatorProfileModalInner({
                   </div>
 
                   {/* Bottom Stats & Publish Date Overlay */}
-                  <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-col justify-end text-[11px] text-white">
+                  <div className="absolute inset-x-0 bottom-0 p-1.5 pt-5 bg-gradient-to-t from-black/95 via-black/60 to-transparent flex flex-col justify-end text-[11px] text-white">
                     <div className="flex items-center gap-1 font-bold">
                       <Eye className="h-2.5 w-2.5" />
                       <span>{reel.views}</span>

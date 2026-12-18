@@ -198,7 +198,7 @@ export default function FlexCardSheet({
               </span>
               <span className="min-w-0">
                 <span className="block text-[12px] font-bold text-ink">Show my name on the card</span>
-                <span className="block truncate text-[11px] text-ink-4">{showName ? `Prints "${me.name}"` : "Off: the card has no name on it"}</span>
+                <span className="block truncate text-[11px] text-ink-4">{showName ? `Includes "${me.name}"` : "Share anonymously without your name"}</span>
               </span>
             </label>
           )}

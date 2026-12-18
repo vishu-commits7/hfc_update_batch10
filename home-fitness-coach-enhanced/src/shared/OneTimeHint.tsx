@@ -13,8 +13,9 @@ export default function OneTimeHint({ id, children, className = "" }: { id: stri
       <Lightbulb className="h-4 w-4 shrink-0 text-volt" aria-hidden />
       <p className="min-w-0 flex-1 text-xs leading-snug text-ink">{children}</p>
       <button
+        type="button"
         onClick={() => { try { localStorage.setItem(key(id), "1"); } catch { /* ignore */ } setShow(false); }}
-        className="min-h-[44px] shrink-0 rounded-full px-3 text-xs font-bold text-volt"
+        className="min-h-[36px] shrink-0 rounded-full border border-line-strong bg-carbon px-3 text-xs font-bold text-ink transition active:scale-95"
       >Got it</button>
     </div>
   );

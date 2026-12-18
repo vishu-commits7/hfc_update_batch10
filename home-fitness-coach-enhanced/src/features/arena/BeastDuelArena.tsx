@@ -202,12 +202,12 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
         </div>
       </div>
 
-      <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-line bg-carbon p-1 pr-6 [mask-image:linear-gradient(to_right,black_0%,black_90%,transparent_100%)]">
+      <div className="grid grid-cols-5 gap-1 rounded-2xl border border-line bg-carbon p-1">
         {(["play", "league", "friends", "crew", "ladder"] as const).map(t => (
           <button
             key={t}
             onClick={() => { void tapFeedback(); setTab(t); }}
-            className={`min-h-[38px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
+            className={`min-h-[38px] rounded-xl px-1.5 py-1.5 text-[11px] sm:text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
           >
             {tr(`arena.tab.${t === "ladder" ? "global" : t}` as TKey)}
           </button>
@@ -232,6 +232,7 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
       ) : tab === "ladder" ? (
         <>
         <DailyChallenge meUid={me.uid!} />
+        <p className="mt-1 px-1 text-[11px] font-bold uppercase tracking-wider text-ink-3">Global Leaderboard</p>
         <div className="mb-3 grid grid-cols-2 gap-2">
           {([["xp", "Most XP"], ["rating", "Arena rating"]] as const).map(([k, l]) => (
             <button key={k} onClick={() => { void tapFeedback(); setLadder(null); setLadderBy(k); }} className={`min-h-[44px] rounded-xl py-2 text-xs font-semibold transition active:scale-[0.98] ${ladderBy === k ? "bg-graphite text-volt ring-1 ring-volt/40" : "border border-line bg-carbon text-ink-2"}`}>{l}</button>

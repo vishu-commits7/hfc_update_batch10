@@ -854,7 +854,7 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <ul className="no-scrollbar max-h-72 space-y-2 overflow-y-auto p-4 pb-5">
+              <ul className="no-scrollbar max-h-[min(19.5rem,44vh)] space-y-2 overflow-y-auto p-4 pb-8">
                 {APP_MUSIC_TRACKS.map((tr) => {
                   const isSelected = selectedTrack === tr.title;
                   const isPlaying = previewingId === tr.id;

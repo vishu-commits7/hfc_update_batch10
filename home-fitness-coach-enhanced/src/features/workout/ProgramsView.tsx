@@ -235,7 +235,7 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
             <p className="mt-4 rounded-xl border border-line bg-carbon p-3 text-sm text-ink">You finished "{programById(current.programId)?.title}". Nice work.</p>
           )}
 
-          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto no-scrollbar px-4 pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]" role="group" aria-label="Filter by goal">
+          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto no-scrollbar px-4 pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_94%,transparent_100%)]" role="group" aria-label="Filter by goal">
             {(["all", ...GOAL_ORDER] as const).map(g => (
               <button key={g} aria-pressed={goal === g} onClick={() => setGoal(g)}
                 className={`min-h-12 shrink-0 rounded-full border px-4 text-sm font-semibold ${goal === g ? "border-volt bg-volt/15 text-volt" : "border-line text-ink-2"}`}>
