@@ -5,7 +5,7 @@ import { useBackClose } from "../../core/backStack";
 import {
   Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus,
 } from "lucide-react";
-import { APP_MUSIC_TRACKS, startBeatLoop } from "./musicTracks";
+import { APP_MUSIC_TRACKS, startBeatLoop, unlockBeatAudio } from "./musicTracks";
 import { useUserInstants, type UserInstant } from "./instantsStore";
 import { InstantComposerModal, InstantViewerModal } from "./InstantModals";
 import ReelCreatorStudio from "./ReelCreatorStudio";
@@ -515,7 +515,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
-  const { instants, addInstant, updateInstant, removeInstant } = useUserInstants();
+  const { uid: instantUid, instants, addInstant, updateInstant, removeInstant } = useUserInstants();
   const [musicOpen, setMusicOpen] = useState(false);
 
   useBackClose(instantsOpen, () => setInstantsOpen(false));
@@ -745,6 +745,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     type="button"
                     onClick={() => {
                       void tapFeedback();
+                      unlockBeatAudio();
                       setInstantsOpen(false);
                       setViewingInstant(inst);
                     }}
@@ -764,6 +765,12 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     <span className="max-w-[80px] truncate text-center text-[10px] font-semibold text-white/90">
                       {inst.vibe || inst.quote}
                     </span>
+                    {inst.musicTrack && (
+                      <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/65">
+                        <Music className="h-2.5 w-2.5 shrink-0" />
+                        <span className="truncate">{inst.musicTrack.split(" - ")[0]}</span>
+                      </span>
+                    )}
                   </button>
                 ))
               )}
@@ -984,6 +991,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
 
       <InstantViewerModal
         instant={viewingInstant}
+        currentUid={instantUid}
         darkSurface
         onClose={() => setViewingInstant(null)}
         onEdit={(inst) => {

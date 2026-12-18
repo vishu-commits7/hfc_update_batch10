@@ -23,21 +23,72 @@ const BEAT_PROFILES: Record<string, { bass: number[]; lead: number; wave: Oscill
   lofi: { bass: [65.4, 73.4, 61.7, 55], lead: 246.9, wave: "sine" },
 };
 
-/** Starts a lightweight synthesized beat preview loop and returns a stop cleanup callback. */
-export function startBeatLoop(trackId: string, bpm: number): () => void {
-  if (bpm <= 0 || typeof window === "undefined") return () => {};
+let sharedAudioCtx: AudioContext | null = null;
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  if (sharedAudioCtx && sharedAudioCtx.state !== "closed") return sharedAudioCtx;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  try {
+    sharedAudioCtx = new AudioCtx();
+  } catch {
+    sharedAudioCtx = null;
+  }
+  return sharedAudioCtx;
+}
+
+/** Call inside user click handlers so Android WebView unlocks Web Audio before playback starts. */
+export function unlockBeatAudio(): void {
+  const ctx = getSharedAudioContext();
+  if (ctx && ctx.state === "suspended") {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+/** Starts a lightweight beat loop using one shared AudioContext and reports active running state. */
+export function startBeatLoop(
+  trackId: string,
+  bpm: number,
+  onStateChange?: (running: boolean) => void,
+): () => void {
+  if (bpm <= 0 || typeof window === "undefined") {
+    onStateChange?.(false);
+    return () => {};
+  }
   const prof = BEAT_PROFILES[trackId] || BEAT_PROFILES.phonk;
+  const ctx = getSharedAudioContext();
+  if (!ctx) {
+    onStateChange?.(false);
+    return () => {};
+  }
+
+  let stopped = false;
   let step = 0;
 
-  const playStep = () => {
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
+  if (ctx.state === "suspended") {
+    void ctx.resume().then(() => {
+      if (!stopped) onStateChange?.(ctx.state === "running");
+    }).catch(() => {
+      if (!stopped) onStateChange?.(false);
+    });
+  } else {
+    onStateChange?.(ctx.state === "running");
+  }
 
+  const playStep = () => {
+    if (stopped) return;
+    try {
+      if (ctx.state === "suspended") {
+        void ctx.resume().then(() => {
+          if (!stopped && ctx.state !== "suspended") onStateChange?.(true);
+        }).catch(() => {});
+        return;
+      }
+
+      const now = ctx.currentTime;
       const subOsc = ctx.createOscillator();
       const subGain = ctx.createGain();
       const f = prof.bass[step % prof.bass.length];
@@ -67,17 +118,18 @@ export function startBeatLoop(trackId: string, bpm: number): () => void {
       synth.stop(now + 0.2);
 
       step += 1;
-      window.setTimeout(() => {
-        void ctx.close().catch(() => {});
-      }, 280);
+      onStateChange?.(true);
     } catch {
-      /* audio blocked or unsupported */
+      onStateChange?.(false);
     }
   };
 
   playStep();
   const id = window.setInterval(playStep, Math.round((60 / bpm) * 500));
-  return () => window.clearInterval(id);
+  return () => {
+    stopped = true;
+    window.clearInterval(id);
+  };
 }
 
 export function findTrackByTitle(title?: string): AppMusicTrack | undefined {

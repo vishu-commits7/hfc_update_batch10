@@ -37,6 +37,7 @@ import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
 import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
 import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { unlockBeatAudio } from "../reels/musicTracks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
 import BiometricRecoveryHub, { computeBiometrics } from "../progress/BiometricRecoveryHub";
 import { clearWorkoutCheckpoint, readWorkoutCheckpoint, type WorkoutCheckpoint } from "../workout/sessionCheckpoint";
@@ -155,7 +156,7 @@ function DashboardInner({
     savedWorkouts.length > 0 ? "custom" : "curated",
   );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
-  const { instants: userInstants, addInstant, updateInstant, removeInstant } = useUserInstants();
+  const { uid: instantUid, instants: userInstants, addInstant, updateInstant, removeInstant } = useUserInstants();
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
@@ -459,9 +460,10 @@ function DashboardInner({
                   type="button"
                   onClick={() => {
                     tapFeedback();
+                    unlockBeatAudio();
                     setViewingInstant(inst);
                   }}
-                  className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
+                  className="group flex shrink-0 cursor-pointer flex-col items-center gap-1 transition-transform active:scale-[0.98]"
                 >
                   <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
                     <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
@@ -482,6 +484,12 @@ function DashboardInner({
                   <span className="max-w-[78px] truncate text-[11px] font-medium text-ink">
                     {inst.vibe || inst.quote}
                   </span>
+                  {inst.musicTrack && (
+                    <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
+                      <Music className="h-2.5 w-2.5 shrink-0 text-volt" />
+                      <span className="truncate">{inst.musicTrack.split(" - ")[0]}</span>
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -762,6 +770,7 @@ function DashboardInner({
 
       <InstantViewerModal
         instant={viewingInstant}
+        currentUid={instantUid}
         onClose={() => setViewingInstant(null)}
         onEdit={(inst) => {
           setViewingInstant(null);

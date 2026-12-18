@@ -1587,7 +1587,7 @@ export default function App() {
       {/* Sign-in gate. "login-first": an account is required after the intro slides. "after-first-workout": it appears
           once the first workout is logged (see lib/flags.ts for how to switch). Never during a workout. */}
       {!DEMO && !showOnboarding && !authLoading && !user && !inSession && (authGate === "login-first" || logs.length > 0) && (
-        <div className="fixed inset-0 z-[200] overflow-y-auto bg-void pt-[env(safe-area-inset-top)]">
+        <div className="fixed inset-0 z-[200] overflow-y-auto bg-void">
           <Suspense fallback={null}>
             <AuthScreen required onBack={() => {}} onAuthed={() => {}} />
           </Suspense>

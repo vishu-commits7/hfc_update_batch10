@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { Check, ImagePlus, Music, Pause, Pencil, Play, Tag, Trash2, X } from "lucide-react";
 import { useBackClose } from "../../core/backStack";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
-import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop } from "./musicTracks";
-import type { UserInstant } from "./instantsStore";
+import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
+import { isInstantOwner, type UserInstant } from "./instantsStore";
 
 const OPTIONAL_TAGS = ["PR", "Form", "Sweat", "Focus"] as const;
 
@@ -66,14 +66,17 @@ export function InstantComposerModal({
     reader.readAsDataURL(file);
   };
 
-  const togglePreview = (id: string, bpm: number) => {
+  const togglePreview = (id: string, title: string, bpm: number) => {
     tapFeedback();
+    unlockBeatAudio();
     if (previewId === id) {
       stopAudio();
       return;
     }
     stopAudio();
     if (bpm <= 0) return;
+    // Previewing a track also attaches it so users who tap Play and hit Share keep their song.
+    setMusicTrack(title);
     setPreviewId(id);
     stopAudioRef.current = startBeatLoop(id, bpm);
   };
@@ -213,7 +216,7 @@ export function InstantComposerModal({
                   <button
                     type="button"
                     aria-label={playing ? "Stop track" : "Preview track"}
-                    onClick={() => togglePreview(tr.id, tr.bpm)}
+                    onClick={() => togglePreview(tr.id, tr.title, tr.bpm)}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-graphite text-ink"
                   >
                     {playing ? <Pause className="h-3.5 w-3.5 text-volt" /> : <Play className="ml-0.5 h-3.5 w-3.5" />}
@@ -222,6 +225,7 @@ export function InstantComposerModal({
                     type="button"
                     onClick={() => {
                       tapFeedback();
+                      unlockBeatAudio();
                       stopAudio();
                       setMusicTrack(selected ? undefined : tr.title);
                       if (!selected) setShowMusic(false);
@@ -231,7 +235,11 @@ export function InstantComposerModal({
                     <p className="truncate text-xs font-bold text-ink">{tr.title}</p>
                     <p className="text-[10px] text-ink-2">{tr.tag} · {tr.bpm} BPM</p>
                   </button>
-                  {selected && <Check className="h-4 w-4 shrink-0 text-volt" />}
+                  {selected && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-bold text-volt shrink-0">
+                      <Check className="h-3 w-3" /> Selected
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -253,6 +261,7 @@ export function InstantComposerModal({
 
 interface InstantViewerModalProps {
   instant: UserInstant | null;
+  currentUid?: string | null;
   darkSurface?: boolean;
   onClose: () => void;
   onEdit: (instant: UserInstant) => void;
@@ -261,6 +270,7 @@ interface InstantViewerModalProps {
 
 export function InstantViewerModal({
   instant,
+  currentUid = null,
   darkSurface = false,
   onClose,
   onEdit,
@@ -269,6 +279,7 @@ export function InstantViewerModal({
   useBackClose(Boolean(instant), onClose);
   const [playing, setPlaying] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
+  const canManage = isInstantOwner(instant, currentUid);
 
   const stop = () => {
     stopRef.current?.();
@@ -281,8 +292,7 @@ export function InstantViewerModal({
     if (!instant?.musicTrack) return stop;
     const track = findTrackByTitle(instant.musicTrack);
     if (track && track.bpm > 0) {
-      setPlaying(true);
-      stopRef.current = startBeatLoop(track.id, track.bpm);
+      stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
     }
     return stop;
   }, [instant?.id, instant?.musicTrack]);
@@ -301,7 +311,10 @@ export function InstantViewerModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {instant.ownerName && !canManage && (
+              <span className="text-xs font-semibold text-ink">{instant.ownerName}</span>
+            )}
             {instant.vibe && (
               <span className="rounded-full bg-volt/15 px-3 py-1 text-[11px] font-semibold uppercase text-volt">
                 {instant.vibe}
@@ -336,40 +349,57 @@ export function InstantViewerModal({
             type="button"
             onClick={() => {
               tapFeedback();
+              unlockBeatAudio();
               if (playing) {
                 stop();
               } else if (track && track.bpm > 0) {
-                setPlaying(true);
-                stopRef.current = startBeatLoop(track.id, track.bpm);
+                stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
               }
             }}
-            className="mx-auto inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-graphite px-3.5 py-1.5 text-xs font-semibold text-ink active:scale-95"
+            className={`mx-auto inline-flex max-w-full items-center gap-2.5 rounded-full border px-3.5 py-2 text-xs font-semibold active:scale-95 ${
+              playing
+                ? "border-volt/40 bg-volt/10 text-ink"
+                : "border-line bg-graphite text-ink"
+            }`}
           >
-            {playing ? <Pause className="h-3.5 w-3.5 text-volt shrink-0" /> : <Play className="h-3.5 w-3.5 text-volt shrink-0" />}
+            {playing ? (
+              <span className="flex h-3 items-end gap-[2px] shrink-0" aria-hidden>
+                <span className="h-2 w-[2.5px] rounded-full bg-volt animate-pulse" />
+                <span className="h-3 w-[2.5px] rounded-full bg-volt animate-pulse" style={{ animationDelay: "150ms" }} />
+                <span className="h-1.5 w-[2.5px] rounded-full bg-volt animate-pulse" style={{ animationDelay: "300ms" }} />
+              </span>
+            ) : (
+              <Play className="h-3.5 w-3.5 text-volt shrink-0" />
+            )}
             <span className="truncate">{instant.musicTrack}</span>
+            <span className="shrink-0 rounded-full bg-carbon px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-volt">
+              {playing ? "Playing" : "Play"}
+            </span>
           </button>
         )}
 
-        <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-          <button
-            type="button"
-            aria-label="Edit Instant"
-            onClick={() => { tapFeedback(); stop(); onEdit(instant); }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink transition hover:border-line-strong"
-          >
-            <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Edit</span>
-          </button>
-          <button
-            type="button"
-            aria-label="Delete Instant"
-            onClick={() => { tapFeedback(); stop(); onDelete(instant.id); onClose(); }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ember transition hover:border-ember/40"
-          >
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Delete</span>
-          </button>
-        </div>
+        {canManage && (
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+            <button
+              type="button"
+              aria-label="Edit Instant"
+              onClick={() => { tapFeedback(); stop(); onEdit(instant); }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink transition hover:border-line-strong"
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Delete Instant"
+              onClick={() => { tapFeedback(); stop(); onDelete(instant.id); onClose(); }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ember transition hover:border-ember/40"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,
