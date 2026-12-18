@@ -16,6 +16,7 @@ export interface SessionPacingProps {
   tone?: Accent;
   height?: number;
   className?: string;
+  showLabels?: boolean;
 }
 
 /**
@@ -43,6 +44,7 @@ export function SessionPacing({
   tone = "cyan",
   height = 56,
   className = "",
+  showLabels = false,
 }: SessionPacingProps) {
   const reduced = useReducedMotion();
   const gid = useId();
@@ -109,9 +111,11 @@ export function SessionPacing({
   if (!segments.length) return null;
 
   const progress = Math.max(0, Math.min(1, elapsed / total));
+  const totalMin = Math.max(1, Math.round(total / 60));
 
   return (
-    <div className={`relative w-full ${className}`} style={{ height }}>
+    <div className={className}>
+      <div className="relative w-full" style={{ height }}>
       <svg
         viewBox="0 0 1000 100"
         preserveAspectRatio="none"
@@ -198,6 +202,14 @@ export function SessionPacing({
           style={{ background: a.color }}
         />
       </motion.span>
+      </div>
+      {showLabels && (
+        <div className="font-numeric mt-1.5 flex items-center justify-between text-[10px] font-medium text-ink-3 tabular-nums">
+          <span>0m</span>
+          <span>Work · Rest intervals</span>
+          <span>{totalMin}m active</span>
+        </div>
+      )}
     </div>
   );
 }

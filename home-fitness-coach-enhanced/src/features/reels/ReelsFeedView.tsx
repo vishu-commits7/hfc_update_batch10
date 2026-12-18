@@ -72,6 +72,7 @@ function ReelVideo({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [resolved, setResolved] = useState<string | null>(null);
+  const [isLandscape, setIsLandscape] = useState(false);
 
   useEffect(() => {
     if (!loader || !active || resolved) return;
@@ -154,7 +155,7 @@ function ReelVideo({
   return (
     <div
       ref={hostRef}
-      className="absolute inset-0 overflow-hidden bg-carbon"
+      className="absolute inset-0 overflow-hidden bg-[#09090B]"
       onClick={handleSurfaceTap}
       role="button"
       aria-label={paused ? "Play reel" : "Pause reel"}
@@ -174,6 +175,12 @@ function ReelVideo({
           preload="auto"
           disablePictureInPicture
           disableRemotePlayback
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            if (v.videoWidth > 0 && v.videoHeight > 0) {
+              setIsLandscape(v.videoWidth > v.videoHeight);
+            }
+          }}
           onLoadedData={() => {
             setReady(true);
             const v = videoRef.current;
@@ -188,7 +195,7 @@ function ReelVideo({
             if (v && v.duration > 0) setProgress(Math.min(100, (v.currentTime / v.duration) * 100));
           }}
           onError={() => setFailed(true)}
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${ready ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 h-full w-full transition-opacity duration-300 ${isLandscape ? "object-contain" : "object-cover"} ${ready ? "opacity-100" : "opacity-0"}`}
         />
       )}
       {!ready && !failed && (
@@ -341,7 +348,7 @@ const ReelCard = memo(function ReelCard({
         <img src={reel.mediaUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       )}
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/50" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/75" />
 
       {!hideTopActions && (
         <div
@@ -660,7 +667,7 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
       {/* Minimal trending Shorts/Reels top bar */}
       <div
         data-overlay="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/70 via-black/25 to-transparent px-4 pb-4"
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pb-8"
         style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
       >
         <div className="flex items-center justify-between gap-2">
@@ -826,7 +833,7 @@ function ReelsFeedViewInner({ onOpenStoryReel, onOpenArena, onSignIn }: ReelsFee
             onClick={() => { stopBeatPreview(); setMusicOpen(false); }}
           >
             <div
-              className="w-full max-w-md overflow-hidden rounded-t-3xl rounded-b-none border border-b-0 border-line bg-carbon shadow-2xl sm:rounded-3xl sm:border-b"
+              className="theme-obsidian w-full max-w-md overflow-hidden rounded-t-3xl rounded-b-none border border-b-0 border-line bg-carbon shadow-2xl sm:rounded-3xl sm:border-b"
               style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 20px)" }}
               onClick={(e) => e.stopPropagation()}
             >

@@ -106,10 +106,10 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
         </div>
       ) : (
         <>
-          <div className="no-scrollbar -mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_86%,transparent_100%)]">
+          <div className="mt-3 flex flex-wrap gap-1.5 pb-1">
             {POPULAR.slice(0, 8).map(e => (
               <button key={e.id} onClick={() => { void tapFeedback(); setExId(e.id); setReps(e.defaultReps); }}
-                className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${exId === e.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{e.name}</button>
+                className={`shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-semibold ${exId === e.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{e.name}</button>
             ))}
           </div>
           <div className="mt-2 flex items-center justify-between rounded-xl border border-line bg-graphite px-3 py-2">

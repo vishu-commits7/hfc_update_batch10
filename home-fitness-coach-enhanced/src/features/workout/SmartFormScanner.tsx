@@ -237,7 +237,7 @@ export default function SmartFormScanner({
     : pose.status === "tracking"
     ? "Live Pose Tracking"
     : pose.status === "loading"
-    ? "Loading Model..."
+    ? "Form Coach"
     : pose.status === "lost"
     ? "Step Into Frame"
     : pose.status === "slow"
@@ -250,7 +250,7 @@ export default function SmartFormScanner({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[105] flex items-center justify-center bg-black/85 select-none p-3 sm:p-5"
+        className="fixed inset-0 z-[105] flex items-center justify-center bg-void lg:bg-black/95 select-none px-2.5 pt-[max(env(safe-area-inset-top,0px),36px)] pb-[max(env(safe-area-inset-bottom,0px),12px)] lg:p-5"
       >
         <div className="relative w-full max-w-md overflow-hidden bg-carbon flex flex-col justify-between rounded-2xl border border-line shadow-2xl">
           {/* Top Bar Navigation */}
@@ -501,7 +501,7 @@ export default function SmartFormScanner({
               </div>
             </div>
 
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {MOVEMENTS.map((m) => (
                 <button
                   key={m.id}
@@ -511,7 +511,7 @@ export default function SmartFormScanner({
                     setSelectedMove(m);
                     handleResetScan();
                   }}
-                  className={`min-h-[40px] cursor-pointer select-none whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] cursor-pointer select-none truncate rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     selectedMove.id === m.id
                       ? "bg-volt text-void"
                       : "border border-line bg-graphite text-ink-2 hover:text-ink"

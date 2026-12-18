@@ -74,7 +74,7 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5 pb-8">
       <OneTimeHint id="crew">Everyone in the crew adds to one weekly workout goal. Share the invite code to fill it up.</OneTimeHint>
       <section className="rounded-2xl border border-line bg-carbon p-4">
         <div className="flex items-center justify-between">
@@ -85,7 +85,7 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
           <span className="flex items-center gap-1 font-semibold text-ink-2"><Target className="h-3.5 w-3.5 text-volt" /> Weekly goal</span>
           <span className="font-bold tabular-nums">{done} / {crew.weeklyGoal} workouts</span>
         </div>
-        <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-graphite"><div className="h-full rounded-full bg-volt transition-all duration-700" style={{ width: `${pct}%` }} /></div>
+        <div className="mt-1.5 h-3 overflow-hidden rounded-full border border-line bg-ink/10"><div className="h-full rounded-full bg-volt transition-all duration-700" style={{ width: `${pct}%` }} /></div>
         <p className="mt-1.5 text-[11px] text-ink-3">{pct >= 100 ? "Goal reached. Nice work, crew." : "Every workout any member logs counts. Resets Monday."}</p>
         {isOwner && (
           <div className="mt-2 flex items-center gap-2">
@@ -96,9 +96,12 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
             )}
           </div>
         )}
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <p className="mt-2.5 text-[11px] font-medium text-ink-3">
+          Invite code: <span className="font-mono font-bold tracking-wider text-ink">{crew.inviteCode}</span>
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <button aria-label={`Copy invite code ${crew.inviteCode}`} onClick={async () => { try { await navigator.clipboard.writeText(crew.inviteCode); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95">
-            {copied ? <Check className="h-4 w-4 text-volt" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : `Copy ${crew.inviteCode}`}
+            {copied ? <Check className="h-4 w-4 text-volt" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy code"}
           </button>
           <button onClick={() => void shareContent({ title: "Join my crew on Apex Pulse", text: `Join my crew "${crew.name}" on Apex Pulse. Tap the link, or open Arena > Crew and enter the code ${crew.inviteCode}.`, url: joinLink("crew", crew.inviteCode) })} className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-bold active:scale-95"><Share2 className="h-4 w-4" /> Invite</button>
         </div>

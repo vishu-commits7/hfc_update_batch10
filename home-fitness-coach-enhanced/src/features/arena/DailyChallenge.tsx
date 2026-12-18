@@ -28,7 +28,13 @@ export default function DailyChallenge({ meUid }: { meUid: string }) {
   const [showAll, setShowAll] = useState(false);
 
   const load = () => { setFailed(false); getDailyInfo().then(setInfo).catch(() => { if (!readCache(cacheKey, 26 * 3600_000)) setFailed(true); }); };
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    const fallbackTimer = window.setTimeout(() => {
+      setInfoRaw(prev => { if (!prev) setFailed(true); return prev; });
+    }, 6500);
+    return () => clearTimeout(fallbackTimer);
+  }, []);
   // top 10 live; the other 90 are only read when the player asks for the full list
   useEffect(() => { if (!info) return; return subscribeDailyBoard(info.dayKey, setBoard, () => setBoard([]), showAll ? 100 : 10); }, [info?.dayKey, showAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -90,7 +96,7 @@ export default function DailyChallenge({ meUid }: { meUid: string }) {
       </section>
     );
   }
-  if (!info) return <section className="mb-4 flex justify-center rounded-2xl border border-line bg-carbon p-6"><Loader2 className="h-5 w-5 animate-spin text-ink-3" /></section>;
+  if (!info) return <section className="mb-4 flex items-center justify-center gap-2 rounded-2xl border border-line bg-carbon p-5 text-xs font-medium text-ink-3"><Loader2 className="h-4 w-4 animate-spin text-ink-3" /><span>Loading daily challenge…</span></section>;
 
   const h = Math.floor(resetIn / 3600_000), m = Math.floor((resetIn % 3600_000) / 60_000);
   const attemptsLeft = Math.max(0, info.me.attemptsMax - info.me.attempts);

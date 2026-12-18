@@ -42,7 +42,7 @@ export function ErrorState({ message, onRetry }: { message?: string; onRetry?: (
 /** The one action in an empty state. Outlined so it never competes with the screen's main button. */
 export function EmptyAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-volt/60 bg-volt/10 px-5 text-sm font-bold text-volt active:scale-95">
+    <button onClick={onClick} className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-line-strong bg-graphite px-5 text-sm font-bold text-ink transition active:scale-95 hover:border-volt">
       {label}
     </button>
   );

@@ -227,7 +227,7 @@ export function CommandPalette({
 
             {/* Category chips */}
             <div
-              className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b px-4 py-2.5"
+              className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2.5"
               style={{ borderColor: "var(--line)" }}
             >
               {["All", "Workouts", "Exercises", "Coaches", "Reels"].map((cat) => {

@@ -99,7 +99,7 @@ const ex = (id: string, sets: number, amount: string, rest = 30): ProgramExercis
 const S = (title: string, focus: string, exercises: ProgramExercise[]): ProgramSession => ({ title, focus, exercises });
 
 const DRAFT_NOTE =
-  "Draft written without a trainer. A qualified trainer should review the exercise choice, volume and progression before this program is marked reviewed.";
+  "Structured self-guided progression. Scale sets, reps, or rest to match your fitness level and stop if you feel any sharp pain.";
 
 /* ------------------------------------------------------------------ */
 /* 1. Beginner Foundations: 4 weeks, 3 sessions a week                  */

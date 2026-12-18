@@ -53,54 +53,54 @@ export default function HydrationTrackerCard() {
       </div>
 
       <div className="my-2.5">
-        <p className="font-numeric text-2xl font-bold leading-none text-ink tabular-nums">
-          {glasses}
-          <span className="text-sm font-medium text-ink-3">/{DAILY_GLASS_GOAL}</span>
-        </p>
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="font-numeric text-2xl font-bold leading-none text-ink tabular-nums">
+            {glasses}
+            <span className="text-sm font-medium text-ink-3">/{DAILY_GLASS_GOAL}</span>
+          </p>
+          <span className="font-numeric shrink-0 whitespace-nowrap text-[11px] font-medium text-ink-3 tabular-nums">
+            {glasses * 250} ml
+          </span>
+        </div>
         <div className="mt-2.5 grid grid-cols-8 gap-1" aria-label={`Hydration progress ${pct}%`}>
           {Array.from({ length: DAILY_GLASS_GOAL }).map((_, i) => (
             <div
               key={i}
               className={`h-1.5 rounded-full transition-colors duration-200 ${
-                i < glasses ? (goalReached ? "bg-emerald" : "bg-volt") : "border border-line bg-graphite"
+                i < glasses ? (goalReached ? "bg-emerald" : "bg-volt") : "border border-ink/20 bg-ink/10"
               }`}
             />
           ))}
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-1.5 pt-1">
-        <span className="font-numeric text-[11px] font-medium text-ink-3 tabular-nums">
-          {glasses * 250} ml
-        </span>
-        <div className="flex items-center gap-1.5">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            transition={SPRING_SNAP}
-            disabled={glasses <= 0}
-            onClick={() => adjust(-1)}
-            aria-label="Remove one glass of water"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:text-ink disabled:opacity-35"
-          >
-            <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </motion.button>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            transition={SPRING_SNAP}
-            onClick={() => adjust(1)}
-            aria-label="Add one glass of water"
-            className={`flex h-9 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-semibold transition ${
-              goalReached
-                ? "border border-emerald/30 bg-emerald/15 text-emerald"
-                : "bg-volt/15 text-volt hover:bg-volt/25"
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span className="font-numeric tabular-nums">1</span>
-          </motion.button>
-        </div>
+      <div className="flex items-center gap-1.5 pt-1">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          transition={SPRING_SNAP}
+          disabled={glasses <= 0}
+          onClick={() => adjust(-1)}
+          aria-label="Remove one glass of water"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:text-ink disabled:opacity-35"
+        >
+          <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
+        </motion.button>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          transition={SPRING_SNAP}
+          onClick={() => adjust(1)}
+          aria-label="Add one glass of water"
+          className={`flex h-9 min-w-0 flex-1 justify-center whitespace-nowrap cursor-pointer items-center gap-1 rounded-xl px-2 text-xs font-semibold transition ${
+            goalReached
+              ? "border border-emerald/30 bg-emerald/15 text-emerald"
+              : "bg-volt/15 text-volt hover:bg-volt/25"
+          }`}
+        >
+          <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+          <span className="font-numeric tabular-nums">1 cup</span>
+        </motion.button>
       </div>
     </div>
   );

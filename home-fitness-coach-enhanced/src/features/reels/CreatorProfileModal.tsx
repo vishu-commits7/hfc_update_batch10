@@ -58,17 +58,25 @@ function CreatorProfileModalInner({
   };
 
   return (
-    <div className="fixed inset-0 z-[255] flex items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4 animate-fade-in select-none">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${creator.name} creator profile`}
+      className="theme-obsidian fixed inset-0 z-[255] flex items-center justify-center bg-black/85 p-0 sm:p-4 animate-fade-in select-none"
+    >
       <div className="relative h-full w-full max-w-[480px] bg-carbon text-ink flex flex-col justify-between overflow-hidden sm:rounded-[36px] border border-line shadow-2xl">
         {/* Top Navigation Bar */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-line bg-carbon/90 backdrop-blur sticky top-0 z-20">
+        <div
+          className="flex items-center justify-between px-4 pb-3 border-b border-line bg-carbon sticky top-0 z-20"
+          style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
+        >
           <button
             onClick={() => {
               tapFeedback();
               onClose();
             }}
-            className="p-1.5 rounded-full bg-graphite text-ink-2 hover:text-ink"
-            aria-label="Back"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-graphite text-ink-2 hover:text-ink active:scale-95"
+            aria-label="Close creator profile"
           >
             <X className="h-5 w-5" />
           </button>
@@ -251,7 +259,8 @@ function CreatorProfileModalInner({
                 >
                   {reel.type === "video" ? (
                     <video
-                      src={reel.mediaUrl}
+                      src={`${reel.mediaUrl}#t=0.1`}
+                      poster={creator.avatar}
                       preload="metadata"
                       className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
                       muted

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Download, Share2, X } from "lucide-react";
+import { Check, Download, Loader2, Share2, X } from "lucide-react";
 import {
   cardLink,
   renderFlexCard,
@@ -171,8 +171,8 @@ export default function FlexCardSheet({
                 aria-pressed={shape === s}
                 className="flex-1 rounded-md2 py-2 text-[11px] font-bold capitalize transition-colors"
                 style={{
-                  background: shape === s ? "var(--graphite)" : "transparent",
-                  color: shape === s ? "var(--ink)" : "var(--ink-3)",
+                  background: shape === s ? "var(--ink)" : "transparent",
+                  color: shape === s ? "var(--void)" : "var(--ink-3)",
                 }}
               >
                 {s === "story" ? "Story 9:16" : "Square 1:1"}
@@ -186,8 +186,16 @@ export default function FlexCardSheet({
                 type="checkbox"
                 checked={showName}
                 onChange={(e) => { tapFeedback(); setShowName(e.target.checked); setShowNameOnCards(e.target.checked); }}
-                className="h-5 w-5 accent-[var(--volt)]"
+                className="sr-only"
               />
+              <span
+                aria-hidden
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                  showName ? "border-volt bg-volt text-void" : "border-line-strong bg-graphite text-transparent"
+                }`}
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={3} />
+              </span>
               <span className="min-w-0">
                 <span className="block text-[12px] font-bold text-ink">Show my name on the card</span>
                 <span className="block truncate text-[11px] text-ink-4">{showName ? `Prints "${me.name}"` : "Off: the card has no name on it"}</span>
@@ -218,9 +226,10 @@ export default function FlexCardSheet({
                   className="absolute inset-0 h-full w-full object-contain"
                 />
               ) : (
-                <div className="absolute inset-0 grid place-items-center">
-                  <span className="text-[11px] font-bold text-ink-4">
-                    {error ?? "Building your card…"}
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+                  {!error && <Loader2 className="h-5 w-5 animate-spin text-volt" />}
+                  <span className="px-4 text-center text-[11px] font-bold text-ink-3">
+                    {error ?? "Rendering preview card…"}
                   </span>
                 </div>
               )}

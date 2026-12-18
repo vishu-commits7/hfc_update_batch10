@@ -83,7 +83,12 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
 
   return (
     <OverlayPortal>
-      <div className="fixed inset-0 z-[260] flex flex-col bg-void text-ink animate-fade-in">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search athletes and reels"
+        className="theme-obsidian fixed inset-0 z-[260] flex flex-col bg-void text-ink animate-fade-in"
+      >
         <div
           className="flex shrink-0 items-center gap-2 border-b border-line bg-carbon px-3 pb-2.5"
           style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
@@ -97,7 +102,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
               ref={inputRef}
               value={term}
               onChange={e => setTerm(e.target.value)}
-              placeholder="Search athletes, @handles or videos"
+              placeholder="Search athletes or @handles"
               enterKeyHint="search"
               autoComplete="off"
               className="w-full rounded-full border border-line-strong bg-graphite py-2.5 pl-10 pr-10 text-base text-ink placeholder:text-ink-3 outline-none focus:border-volt"
@@ -110,7 +115,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-3">
           {!me.signedIn && (
             <p className="rounded-xl border border-line bg-carbon p-4 text-center text-sm text-ink-2">
               Sign in from the profile menu to find and follow other athletes.

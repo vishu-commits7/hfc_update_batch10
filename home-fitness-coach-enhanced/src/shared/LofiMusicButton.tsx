@@ -104,8 +104,8 @@ export default function LofiMusicButton({
           )}
         </span>
       ) : (
-        <span className="text-[11px] font-bold uppercase tracking-wider">
-          {isPlaying ? "Lofi ON" : "Lofi"}
+        <span className="text-[11px] font-semibold tracking-tight">
+          {isPlaying ? "Music On" : "Music"}
         </span>
       )}
     </motion.button>

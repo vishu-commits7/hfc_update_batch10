@@ -960,10 +960,9 @@ export default function App() {
       theme === "obsidian" ||
       Boolean(personalizeMode) ||
       storyReelOpen ||
-      scannerOpen ||
       flexStudioOpen;
     syncNativeSystemBars(wantWhiteIcons);
-  }, [currentView, theme, personalizeMode, storyReelOpen, scannerOpen, flexStudioOpen]);
+  }, [currentView, theme, personalizeMode, storyReelOpen, flexStudioOpen]);
 
   /* ------------------------------ render ------------------------------ */
   return (
@@ -1186,7 +1185,13 @@ export default function App() {
             )}
 
             <main
-              className={inSession || currentView === "reels" ? "" : "px-4 pt-4 sm:px-5 lg:px-4 lg:pt-5"}
+              className={
+                inSession || currentView === "reels"
+                  ? ""
+                  : currentView === "settings"
+                    ? "px-4 sm:px-5 lg:px-4"
+                    : "px-4 pt-4 sm:px-5 lg:px-4 lg:pt-5"
+              }
               style={
                 inSession || currentView === "reels"
                   ? undefined
@@ -1291,6 +1296,7 @@ export default function App() {
                     <ExerciseLibrary
                       initialExerciseId={pendingExerciseId}
                       onConsumeInitialExercise={() => setPendingExerciseId(null)}
+                      onBack={() => goBack("dashboard")}
                       onNavigateToLog={(exName) => {
                         nav("progress-tracker"); // goes through nav so Back returns to the library
                         setPreselectedExerciseForLog(exName);
@@ -1435,8 +1441,8 @@ export default function App() {
           <HubCommandCenter
             currentView={currentView}
             onNavigate={(v) => nav(v)}
-            avatarUrl={me.avatar}
-            userName={user?.displayName || user?.email || me.name}
+            avatarUrl={user ? me.avatar : null}
+            userName={user ? (user.displayName || user.email || (me.name !== "Athlete" ? me.name : undefined)) : undefined}
           />
         )}
       </LayoutGroup>

@@ -138,9 +138,9 @@ function AthleteProfileHubInner({
   }, [profile.heightCm, profile.weightKg]);
 
   return (
-    <div className="w-full space-y-2.5 pb-28 text-ink animate-fade-in">
+    <div className="w-full space-y-1.5 pb-32 text-ink animate-fade-in">
       {/* -------------------- 1. ATHLETE PROFILE HEADER -------------------- */}
-      <div className="rounded-2xl border border-line bg-carbon px-3.5 py-3 shadow-sm">
+      <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           {/* Avatar with Camera Trigger */}
           <div className="relative shrink-0">
@@ -213,7 +213,7 @@ function AthleteProfileHubInner({
             <Crown className="h-3 w-3 text-volt" strokeWidth={1.5} /> {rankState.rank.name} · Lv {rankState.level}
           </span>
           <span className="font-numeric rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 tabular-nums">
-            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins}W` : ""}
+            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins} ${serverProg.arenaWins === 1 ? "win" : "wins"}` : ""}
           </span>
           <span className="rounded-lg bg-graphite px-2.5 py-1 text-xs font-medium text-ink-2">
             {profile.fitnessLevel || "Intermediate"} · {profile.goal || "Strength"}
@@ -258,9 +258,9 @@ function AthleteProfileHubInner({
       </div>
 
       {/* -------------------- 2. ATHLETIC TELEMETRY TILES -------------------- */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-1.5">
         {/* Workouts */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Workouts
@@ -274,7 +274,7 @@ function AthleteProfileHubInner({
         </div>
 
         {/* Active Streak */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Streak
@@ -288,7 +288,7 @@ function AthleteProfileHubInner({
         </div>
 
         {/* Minutes */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Time
@@ -304,7 +304,7 @@ function AthleteProfileHubInner({
         </div>
 
         {/* Calories */}
-        <div className="rounded-2xl border border-line bg-carbon px-3 py-2">
+        <div className="rounded-2xl border border-line bg-carbon px-3 py-1.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Calories
@@ -330,9 +330,9 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("history");
           }}
-          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "history"
-              ? "bg-graphite text-ink ring-1 ring-line-strong"
+              ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -344,9 +344,9 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("biometrics");
           }}
-          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "biometrics"
-              ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
+              ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -358,9 +358,9 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("achievements");
           }}
-          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "achievements"
-              ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
+              ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -372,9 +372,9 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("reels");
           }}
-          className={`flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
             activeTab === "reels"
-              ? "bg-graphite text-ink shadow-sm ring-1 ring-line-strong"
+              ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -388,8 +388,8 @@ function AthleteProfileHubInner({
       {activeTab === "history" && (
         <div className="space-y-3">
           {logs.length === 0 ? (
-            <div className="rounded-2xl border border-line bg-carbon p-4 text-center space-y-2">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-graphite text-ink-3">
+            <div className="rounded-2xl border border-line bg-carbon px-3.5 py-3 text-center space-y-1">
+              <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-xl bg-graphite text-ink-3">
                 <Dumbbell className="h-4 w-4" />
               </div>
               <h3 className="text-sm font-bold text-ink">
@@ -508,7 +508,7 @@ function AthleteProfileHubInner({
 
       {/* Tab: Trophies, rank & achievements */}
       {activeTab === "achievements" && (
-        <TrophyRoom profile={profile} logs={logs} unlocked={unlockedBadges} />
+        <TrophyRoom profile={profile} logs={logs} unlocked={unlockedBadges} xpOverride={identity.uid ? serverProg.xp : undefined} />
       )}
 
       {/* Tab: Posts & Media */}

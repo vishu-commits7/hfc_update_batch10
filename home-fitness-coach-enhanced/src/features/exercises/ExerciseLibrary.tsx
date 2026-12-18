@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { useBackClose } from "../../core/backStack";
 import {
+  ArrowLeft,
   Search,
   Play,
   Pause,
@@ -1535,7 +1536,7 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
               </span>
             )}
           </div>
-          <h3 className="mt-1.5 line-clamp-2 leading-snug text-sm font-black tracking-tight text-ink">
+          <h3 className="mt-1.5 line-clamp-2 leading-snug text-[13px] font-bold tracking-tight text-ink">
             {ex.name}
           </h3>
           <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug font-medium text-ink-3">
@@ -1557,6 +1558,7 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
 
 interface ExerciseLibraryProps {
   onNavigateToLog?: (exName: string) => void;
+  onBack?: () => void;
   favorites?: string[];
   onToggleFavorite?: (id: string) => void;
   profile?: UserProfile;
@@ -1567,6 +1569,7 @@ interface ExerciseLibraryProps {
 
 export default function ExerciseLibrary({
   onNavigateToLog,
+  onBack,
   favorites = [],
   onToggleFavorite,
   profile: _profile,
@@ -1780,10 +1783,20 @@ export default function ExerciseLibrary({
   }, [compartmentMap]);
 
   return (
-    <div className="animate-fade-in pb-24" id="exercise-library-view">
+    <div className="animate-fade-in pb-28" id="exercise-library-view">
       {/* Top Header */}
       <div className="mb-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to training"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-carbon text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-95"
+            >
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          )}
           <div>
             <h1 className="font-display text-2xl font-black tracking-tight text-ink">
               Academy

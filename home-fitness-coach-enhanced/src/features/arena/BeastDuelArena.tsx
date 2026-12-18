@@ -186,28 +186,28 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
 
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-6 pb-28 text-ink animate-fade-in">
+    <div className="mx-auto w-full max-w-md space-y-4 pb-32 text-ink animate-fade-in">
       <div className="flex items-center justify-between gap-3">
-        {onBack ? (
-          <button onClick={onBack} aria-label={tr("common.back")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 transition active:scale-[0.98]">
-            <ArrowLeft className="h-5 w-5" strokeWidth={1.5} />
-          </button>
-        ) : (
-          <div className="h-11 w-11 shrink-0" aria-hidden />
-        )}
-        <h1 className="text-base font-bold tracking-tight">{tr("arena.title")}</h1>
-        <div className="font-numeric flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-line bg-carbon px-3 text-xs font-semibold tabular-nums">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {onBack && (
+            <button onClick={onBack} aria-label={tr("common.back")} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-carbon text-ink-2 transition active:scale-[0.98]">
+              <ArrowLeft className="h-5 w-5" strokeWidth={1.5} />
+            </button>
+          )}
+          <h1 className="truncate text-xl font-bold tracking-tight">{tr("arena.title")}</h1>
+        </div>
+        <div className="font-numeric flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-line bg-carbon px-3 text-xs font-semibold tabular-nums">
           <Trophy className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> {Math.max(prog.arenaWins || 0, me.profile?.arenaWins || 0)}
           <span className="mx-0.5 h-3 w-px bg-line" /><Zap className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> {prog.rating}
         </div>
       </div>
 
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pr-4">
+      <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-line bg-carbon p-1 pr-6 [mask-image:linear-gradient(to_right,black_0%,black_90%,transparent_100%)]">
         {(["play", "league", "friends", "crew", "ladder"] as const).map(t => (
           <button
             key={t}
             onClick={() => { void tapFeedback(); setTab(t); }}
-            className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
+            className={`min-h-[38px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
           >
             {tr(`arena.tab.${t === "ladder" ? "global" : t}` as TKey)}
           </button>
@@ -248,9 +248,9 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
               <>
                 <h2 className="font-display text-sm font-bold tracking-tight">Start a challenge</h2>
                 <p className="mb-2 mt-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3"><Flame className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> Popular</p>
-                <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pr-6 pb-1">
+                <div className="flex flex-wrap gap-2 pb-1">
                   {POPULAR.map(e => (
-                    <button key={e.id} onClick={() => startSingle(e)} className="min-h-[40px] shrink-0 rounded-full border border-line bg-graphite px-3.5 py-2 text-xs font-semibold text-ink transition active:scale-[0.98]">{e.name}</button>
+                    <button key={e.id} onClick={() => startSingle(e)} className="min-h-[38px] rounded-full border border-line bg-graphite px-3.5 py-1.5 text-xs font-semibold text-ink transition active:scale-[0.98]">{e.name}</button>
                   ))}
                 </div>
                 <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Choose challenge type</p>
@@ -277,7 +277,7 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
                 <div className="flex flex-wrap gap-1.5">
                   {POPULAR.map(e => <button key={e.id} onClick={() => startSingle(e)} className="rounded-full bg-volt/15 px-3 py-2 text-xs font-semibold text-volt active:scale-95">{e.name}</button>)}
                 </div>
-                <div className="no-scrollbar -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                <div className="no-scrollbar -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
                   {BODY_PARTS.map(b => (
                     <button key={b.id} onClick={() => { void tapFeedback(); setPickPart(b.id); }} className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold ${pickPart === b.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{b.emoji} {b.name}</button>
                   ))}

@@ -703,14 +703,14 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
           )}
 
           {/* Chat / Live Feed Stream */}
-          <div className="no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5">
+          <div className={`no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5 ${isCloud && channelMsgs.length === 0 && !cloudError ? "flex flex-col justify-center" : ""}`}>
             {isCloud && cloudPosts === null && !cloudError ? (
               <SkeletonRows rows={4} />
             ) : isCloud && channelMsgs.length === 0 && !cloudError ? (
               <EmptyState
                 icon={<Users className="h-6 w-6" />}
-                title="Tribe feed is ready"
-                body="Drop a Rep-Drop, start a Sweat Pact, or message athletes worldwide."
+                title="No Tribe posts yet"
+                body="Start the conversation below — share a training note, Rep-Drop, or Sweat Pact."
                 action={
                   <EmptyAction
                     label="Create First Post"
@@ -843,7 +843,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
 
           {/* Compact + Pulse Drop Drawer */}
           {pulseMenuOpen && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
               {([
                 ["text", "Chat", MessageSquare],
                 ["rep_drop", "Rep-Drop", Zap],

@@ -22,7 +22,7 @@ interface Props {
 const dose = (e: { sets: number; reps?: number; seconds?: number }) => `${e.sets} × ${e.seconds ? `${e.seconds} s` : e.reps}`;
 
 function DraftBadge() {
-  return <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold">Guided Beta</span>;
+  return <span className="rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink-2">Self-Guided</span>;
 }
 
 export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: Props) {
@@ -95,8 +95,8 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
         <p className="mt-1 text-sm text-ink-2">{open.tagline}</p>
         <p className="mt-1 text-xs text-ink-3">{open.weeks.length} weeks · {totalSessions(open)} sessions · {open.level} · {open.equipmentNote}</p>
         {open.status === "draft" && (
-          <div role="note" className="mt-3 flex gap-2 rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs leading-snug text-ink-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" aria-hidden /> <span>{open.reviewNote}</span>
+          <div role="note" className="mt-3 flex gap-2 rounded-xl border border-line bg-carbon p-3 text-xs leading-snug text-ink-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-volt" aria-hidden /> <span>{open.reviewNote}</span>
           </div>
         )}
 
@@ -207,7 +207,7 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
       <h1 className="text-xl font-extrabold text-ink">Programs</h1>
       <p className="mt-1 text-sm text-ink-2">Multi-week plans that tell you what to do each session.</p>
       <OneTimeHint id="programs" className="mt-3">Pick a plan and start. One program session counts per day, and finishing a whole program earns a trophy.</OneTimeHint>
-      <p className="mt-3 text-xs text-ink-3">Guided preview plans — adjust intensity and rest to suit your body.</p>
+      <p className="mt-3 text-xs text-ink-3">Progressive structured plans — adjust reps and rest to suit your body.</p>
 
       {!uid ? (
         <div className="mt-4"><EmptyState icon={<ClipboardList className="h-6 w-6" />} title="Sign in to follow a program" body="Your progress is saved to your account." action={<EmptyAction label="Sign in" onClick={onSignIn} />} /></div>
@@ -235,7 +235,7 @@ export default function ProgramsView({ uid, onStartWorkout, onBack, onSignIn }: 
             <p className="mt-4 rounded-xl border border-line bg-carbon p-3 text-sm text-ink">You finished "{programById(current.programId)?.title}". Nice work.</p>
           )}
 
-          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Filter by goal">
+          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto no-scrollbar px-4 pr-8 pb-1 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]" role="group" aria-label="Filter by goal">
             {(["all", ...GOAL_ORDER] as const).map(g => (
               <button key={g} aria-pressed={goal === g} onClick={() => setGoal(g)}
                 className={`min-h-12 shrink-0 rounded-full border px-4 text-sm font-semibold ${goal === g ? "border-volt bg-volt/15 text-volt" : "border-line text-ink-2"}`}>

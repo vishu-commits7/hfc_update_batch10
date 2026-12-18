@@ -158,7 +158,7 @@ export async function renderFlexCard(
     // with whatever is available.
     await Promise.race([
       document.fonts.ready,
-      new Promise((resolve) => setTimeout(resolve, 900)),
+      new Promise((resolve) => setTimeout(resolve, 250)),
     ]);
   } catch {
     /* no font loading API — the stack falls back on its own */

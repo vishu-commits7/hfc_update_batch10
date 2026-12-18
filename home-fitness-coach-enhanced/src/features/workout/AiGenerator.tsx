@@ -95,14 +95,15 @@ export default function AiGenerator({
   const [previewWorkout, setPreviewWorkout] = useState<Workout | null>(null);
   const [engineUsed, setEngineUsed] = useState<"gemini" | "procedural" | null>(null);
 
-  // Gemini AI Key & Engine settings — keep user key session-only (never persisted in plaintext localStorage)
+  // Gemini AI Key & Engine settings — strictly memory-only in React state (never stored in Web Storage)
   const [geminiApiKey, setGeminiApiKey] = useState(() => {
     try {
       localStorage.removeItem("kinetic_gemini_api_key");
-      return sessionStorage.getItem("kinetic_gemini_session_key") || "";
+      sessionStorage.removeItem("kinetic_gemini_session_key");
     } catch {
-      return "";
+      /* ignore */
     }
+    return "";
   });
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyValidating, setKeyValidating] = useState(false);
@@ -112,7 +113,6 @@ export default function AiGenerator({
   const handleSaveAndTestKey = async () => {
     const trimmed = geminiApiKey.trim();
     if (!trimmed) {
-      sessionStorage.removeItem("kinetic_gemini_session_key");
       setKeyStatusMsg("Key cleared. App will use the built-in Biomechanical Procedural Engine.");
       return;
     }
@@ -126,8 +126,7 @@ export default function AiGenerator({
       });
       const data = await parseJsonResponse(res);
       if (res.ok && data.valid) {
-        sessionStorage.setItem("kinetic_gemini_session_key", trimmed);
-        setKeyStatusMsg("Gemini 2.5 Flash connected for this session!");
+        setKeyStatusMsg("Gemini 2.5 Flash connected in memory for this session!");
         setTimeout(() => setShowKeyInput(false), 1200);
       } else {
         setKeyStatusMsg(`Validation failed: ${data.message || "Invalid API key"}`);
@@ -224,7 +223,7 @@ export default function AiGenerator({
             targetArea,
             equipment: equipmentNames,
           });
-          setFallbackNotice("Cloud AI unavailable — built with Apex Offline Engine.");
+          setFallbackNotice("Built with Apex Offline Engine — calibrated for your goal.");
         } else {
           setFallbackNotice(null);
         }
@@ -239,7 +238,7 @@ export default function AiGenerator({
           equipment: equipmentNames,
         });
         usedGemini = false;
-        setFallbackNotice("Cloud AI unreachable — generated locally via Apex Offline Engine.");
+        setFallbackNotice("Built locally via Apex Offline Engine — ready to train.");
       }
       setEngineUsed(usedGemini ? "gemini" : "procedural");
 
@@ -564,7 +563,7 @@ export default function AiGenerator({
                         {ex.targetMuscle}
                       </span>
                     </div>
-                    <h4 className="text-sm font-bold text-ink mt-1 truncate">
+                    <h4 className="text-sm font-bold text-ink mt-1 line-clamp-2">
                       {ex.name}
                     </h4>
                     <p className="text-xs text-ink-3 line-clamp-2 mt-0.5">
@@ -594,8 +593,8 @@ export default function AiGenerator({
             ))}
           </div>
 
-          {/* Action Footer */}
-          <div className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-20 flex gap-2.5 rounded-2xl border border-line bg-carbon/95 p-1.5 shadow-lg backdrop-blur-md">
+          {/* Docked Action Footer (opaque full-bleed surface prevents card bleed below) */}
+          <div className="sticky bottom-0 z-20 -mx-4 flex gap-2.5 border-t border-line bg-void px-4 pb-[max(env(safe-area-inset-bottom,0px),16px)] pt-3 sm:-mx-5 sm:px-5">
             <button
               type="button"
               onClick={() => setPreviewWorkout(null)}
@@ -617,7 +616,7 @@ export default function AiGenerator({
 
       {/* -------------------- STRUCTURED FORM CONTROLS -------------------- */}
       {!loading && !previewWorkout && (
-        <form onSubmit={handleGenerate} className="space-y-5">
+        <form onSubmit={handleGenerate} className="space-y-4 pb-8">
           {error && (
             <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 text-rose-300 flex gap-3 items-start text-xs">
               <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
@@ -777,14 +776,16 @@ export default function AiGenerator({
             </div>
           </div>
 
-          {/* Generate CTA Button */}
-          <button
-            type="submit"
-            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-volt px-5 text-sm font-bold text-void shadow-md transition-transform active:scale-98 cursor-pointer"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Generate Biomechanical Protocol</span>
-          </button>
+          {/* Docked Generate CTA Bar (opaque surface prevents content bleed) */}
+          <div className="sticky bottom-0 z-20 -mx-4 border-t border-line bg-void px-4 pb-[max(env(safe-area-inset-bottom,0px),16px)] pt-3 sm:-mx-5 sm:px-5">
+            <button
+              type="submit"
+              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-volt px-5 text-sm font-bold text-void shadow-sm transition-transform active:scale-98 cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Generate Biomechanical Protocol</span>
+            </button>
+          </div>
         </form>
       )}
     </div>

@@ -5,7 +5,7 @@ import { useBackClose } from "../../core/backStack";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowUpRight,
-  BatteryCharging,
+  HeartPulse,
   Compass,
   Dumbbell,
   Footprints,
@@ -434,7 +434,7 @@ function DashboardInner({
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
               Readiness
             </span>
-            <BatteryCharging className="h-4 w-4 text-volt" strokeWidth={1.5} />
+            <HeartPulse className="h-4 w-4 text-volt" strokeWidth={1.5} />
           </div>
           <div className="my-2.5">
             <p
@@ -596,13 +596,13 @@ function DashboardInner({
       </motion.div>
 
       {/* ============================ WORKOUTS LIBRARY ========================== */}
-      <motion.section variants={staggerChild} className="space-y-4">
+      <motion.section variants={staggerChild} className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex rounded-xl border border-line bg-carbon p-1">
+          <div className="flex rounded-2xl border border-line bg-carbon p-1">
             <button
               type="button"
               onClick={() => { tapFeedback(); setWorkoutLibTab("curated"); }}
-              className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                 workoutLibTab === "curated" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
               }`}
             >
@@ -611,11 +611,11 @@ function DashboardInner({
             <button
               type="button"
               onClick={() => { tapFeedback(); setWorkoutLibTab("custom"); }}
-              className={`font-numeric min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold tabular-nums transition ${
+              className={`font-numeric min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold tabular-nums transition ${
                 workoutLibTab === "custom" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
               }`}
             >
-              Saved ({filteredSaved.length})
+              {filteredSaved.length > 0 ? `Saved (${filteredSaved.length})` : "Saved"}
             </button>
           </div>
 
@@ -658,7 +658,7 @@ function DashboardInner({
           )}
         </div>
 
-        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pr-6">
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pr-8 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
           {CATEGORIES.map(({ label, icon }) => (
             <Chip
               key={label}
@@ -677,7 +677,7 @@ function DashboardInner({
         {workoutLibTab === "curated" ? (
           <>
             {(coachFilterOpen || activeCoach) && (
-              <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pr-6">
+              <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pr-8 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
                 <button
                   type="button"
                   onClick={() => { tapFeedback(); setActiveCoach(null); }}
@@ -851,7 +851,7 @@ function DashboardInner({
                   <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
+              <div className="flex flex-wrap gap-2 pb-0.5">
                 {["Sweat Check", "PR Alert", "5AM Grind", "Focus"].map((vibe) => (
                   <button
                     key={vibe}

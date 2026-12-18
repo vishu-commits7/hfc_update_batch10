@@ -178,11 +178,18 @@ export default function WorkoutBuilder({
           <p className="text-[11px] font-bold uppercase tracking-widest text-volt">{initialWorkout ? "Editing saved workout" : "Build your own"}</p>
           <h1 className="truncate text-lg font-bold tracking-tight text-ink">{initialWorkout ? "Edit Workout" : "Workout Builder"}</h1>
         </div>
-        {built.length > 0 && (
-          <span className="font-numeric shrink-0 rounded-full border border-line bg-carbon px-2.5 py-1 text-[11px] font-semibold text-ink-2 tabular-nums">
-            {built.length} · ~{estimatedMinutes}m
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={!canSave}
+          className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition ${
+            canSave ? "bg-volt text-void active:scale-95" : "border border-line bg-carbon text-ink-3 opacity-60"
+          }`}
+        >
+          <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span>Save</span>
+          {built.length > 0 && <span className="font-numeric tabular-nums opacity-80">({built.length})</span>}
+        </button>
       </header>
 
       <div className="mb-5 rounded-[24px] border border-line bg-carbon p-5">
@@ -312,7 +319,13 @@ export default function WorkoutBuilder({
           </div>
         )}
 
-        {!canSave && <p className="mt-3 text-center text-[11px] text-ink-3">Give it a name and add at least one exercise to save.</p>}
+        {!canSave && (
+          <p className="mt-3 text-center text-[11px] text-ink-3">
+            {built.length === 0
+              ? "Add at least one exercise from the library below to save."
+              : "Enter a workout name above to enable Save."}
+          </p>
+        )}
       </div>
 
       {/* Exercise library picker */}
@@ -330,7 +343,7 @@ export default function WorkoutBuilder({
           />
         </div>
 
-        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1 pr-8 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
           {categories.map(c => (
             <button
               key={c}
@@ -370,11 +383,8 @@ export default function WorkoutBuilder({
         </div>
       </div>
 
-      {/* Persistent Save CTA docked cleanly above bottom navigation */}
-      <div
-        className="sticky z-20 mt-5 rounded-2xl border border-line bg-void p-2.5 shadow-lg"
-        style={{ bottom: "calc(max(env(safe-area-inset-bottom, 0px), 12px) + 74px)" }}
-      >
+      {/* Save CTA cleanly anchored at end of builder flow without occluding search */}
+      <div className="mt-5 rounded-2xl border border-line bg-carbon p-3">
         <button
           type="button"
           onClick={handleSave}

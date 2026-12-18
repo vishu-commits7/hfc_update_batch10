@@ -95,7 +95,10 @@ export default function ReelCommentsDrawer({ isOpen, reelId, onClose, onOpenProf
     <OverlayPortal>
       <div className="fixed inset-0 z-[250] flex items-end justify-center bg-black/65 animate-fade-in" onClick={onClose}>
         <div
-          className="flex h-[78dvh] max-h-[78dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-3xl border-t border-line bg-carbon text-ink shadow-2xl"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reel comments"
+          className="theme-obsidian flex h-[78dvh] max-h-[78dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-3xl border-t border-line bg-carbon text-ink shadow-2xl"
           onClick={e => e.stopPropagation()}
         >
           <div className="flex shrink-0 flex-col items-center border-b border-line px-4 pb-2.5 pt-3">
@@ -121,30 +124,31 @@ export default function ReelCommentsDrawer({ isOpen, reelId, onClose, onOpenProf
               <ul className="space-y-4">
                 {comments.filter(c => !blocked.has(c.uid)).map(c => {
                   const liked = !!me.uid && c.likedBy.includes(me.uid);
+                  const authorName = !c.name || c.name === "user_not_found" ? "Member" : c.name;
                   return (
                     <li key={c.id} className="flex items-start gap-3">
-                      <button onClick={() => onOpenProfile?.(c.uid)} aria-label={`Open ${c.name}'s profile`} className="shrink-0 active:scale-95">
-                        <Avatar src={c.avatarUrl} name={c.name} size={36} />
+                      <button onClick={() => onOpenProfile?.(c.uid)} aria-label={`Open ${authorName}'s profile`} className="shrink-0 active:scale-95">
+                        <Avatar src={c.avatarUrl} name={authorName} size={36} />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
-                          <button onClick={() => onOpenProfile?.(c.uid)} className="truncate text-[13px] font-bold text-ink active:opacity-70">{c.name}</button>
+                          <button onClick={() => onOpenProfile?.(c.uid)} className="truncate text-[13px] font-bold text-ink active:opacity-70">{authorName}</button>
                           <span className="shrink-0 text-[11px] text-ink-3">{ago(c.createdAt)}</span>
                         </div>
                         <p className="mt-0.5 break-words text-[13px] leading-relaxed text-ink-2">{c.text}</p>
                       </div>
-                      <div className="flex shrink-0 flex-col items-center gap-1">
+                      <div className="flex w-8 shrink-0 flex-col items-center gap-1">
                         <button onClick={() => like(c)} aria-label="Like comment" className="flex h-8 w-8 items-center justify-center rounded-full active:scale-90">
                           <Heart className={`h-4 w-4 ${liked ? "fill-rose-500 text-rose-500" : "text-ink-3"}`} />
                         </button>
                         {c.likeCount > 0 && <span className="-mt-1.5 text-[11px] font-semibold text-ink-3">{c.likeCount}</span>}
                         {c.uid !== me.uid && me.uid && (
-                          <button onClick={() => setReportTarget({ type: "comment", targetId: `${reelId}/${c.id}`, ownerUid: c.uid, ownerName: c.name })} aria-label="Report comment" className="flex h-7 w-7 items-center justify-center rounded-full text-ink-3 active:scale-90">
+                          <button onClick={() => setReportTarget({ type: "comment", targetId: `${reelId}/${c.id}`, ownerUid: c.uid, ownerName: authorName })} aria-label="Report comment" className="flex h-8 w-8 items-center justify-center rounded-full text-ink-3 active:scale-90">
                             <Flag className="h-3.5 w-3.5" />
                           </button>
                         )}
                         {c.uid === me.uid && (
-                          <button onClick={() => void deleteReelComment(reelId, c.id)} aria-label="Delete comment" className="flex h-7 w-7 items-center justify-center rounded-full text-ink-3 active:scale-90">
+                          <button onClick={() => void deleteReelComment(reelId, c.id)} aria-label="Delete comment" className="flex h-8 w-8 items-center justify-center rounded-full text-ink-3 active:scale-90">
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
@@ -172,7 +176,7 @@ export default function ReelCommentsDrawer({ isOpen, reelId, onClose, onOpenProf
               type="text"
               value={text}
               onChange={e => setText(e.target.value)}
-              placeholder={me.signedIn ? `Comment as ${me.name}…` : "Sign in to comment"}
+              placeholder={me.signedIn ? "Add a comment…" : "Sign in to comment"}
               maxLength={500}
               enterKeyHint="send"
               autoComplete="off"

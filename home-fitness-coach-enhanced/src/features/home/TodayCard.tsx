@@ -240,7 +240,7 @@ export default function TodayCard({
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">DAILY</span>
               <span className="font-numeric text-xs font-bold text-ink tabular-nums">{todayMinutes}/{goal}m</span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-void">
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/10">
               <div className={`h-full rounded-full transition-all duration-300 ${goalPct >= 100 ? "bg-emerald" : "bg-volt"}`} style={{ width: `${goalPct}%` }} />
             </div>
           </button>
@@ -252,15 +252,15 @@ export default function TodayCard({
               className="rounded-2xl border border-line bg-graphite p-3.5 text-left transition hover:border-line-strong active:scale-[0.98]"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">WEEKLY</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">WEEKLY</span>
                 <span className="font-numeric text-xs font-bold text-ink tabular-nums">{weekDone}/{weekGoal}</span>
               </div>
               <div className="mt-2 flex items-center gap-1.5" aria-hidden>
                 {Array.from({ length: weekGoal }, (_, i) => (
                   <span
                     key={i}
-                    className={`h-2 w-2 rounded-full ${
-                      i < weekDone ? "bg-emerald" : "border border-line-strong bg-void/60"
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      i < weekDone ? "bg-emerald" : "border border-ink/25 bg-ink/10"
                     }`}
                   />
                 ))}
@@ -269,12 +269,12 @@ export default function TodayCard({
           ) : me.loading ? (
             <div className="rounded-2xl border border-line bg-graphite p-3.5 text-left">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">WEEKLY</span>
-                <span className="h-3 w-8 animate-pulse rounded bg-void/40" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">WEEKLY</span>
+                <span className="h-3 w-8 animate-pulse rounded bg-ink/15" />
               </div>
               <div className="mt-2.5 flex items-center gap-1.5" aria-hidden>
                 {Array.from({ length: 4 }, (_, i) => (
-                  <span key={i} className="h-2 w-2 animate-pulse rounded-full bg-void/40" />
+                  <span key={i} className="h-2.5 w-2.5 animate-pulse rounded-full bg-ink/15" />
                 ))}
               </div>
             </div>
@@ -294,7 +294,7 @@ export default function TodayCard({
         title="Today's Plan & Goals"
         subtitle={me.uid && quests ? `${completedDailyQuests}/${quests.daily.length} daily quests · ${todayMinutes}/${goal}m today` : `${todayMinutes}/${goal}m today`}
       >
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Quick 5-min reset */}
           <button
             type="button"
@@ -359,12 +359,16 @@ export default function TodayCard({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Schedule & Health</p>
               {plan?.upcoming && plan.upcoming.length > 0 && (
                 <ul className="grid grid-cols-3 gap-2" aria-label={t("today.next3")}>
-                  {plan.upcoming.map(u => (
-                    <li key={u.label} className="rounded-xl border border-line bg-carbon px-2 py-2 text-center">
-                      <span className="block text-[10px] font-semibold text-ink-3">{u.label}</span>
-                      <span className="block truncate text-[11px] font-semibold text-ink">{u.kind === "rest" ? t("today.rest") : areaLabel(u.area)}</span>
-                    </li>
-                  ))}
+                  {plan.upcoming.map(u => {
+                    const nextShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][(new Date().getDay() + 1) % 7];
+                    const dayLabel = u.label === "Tomorrow" ? `Tmrw (${nextShort})` : u.label;
+                    return (
+                      <li key={u.label} className="rounded-xl border border-line bg-carbon px-2 py-2 text-center">
+                        <span className="block truncate text-[10px] font-semibold text-ink-3">{dayLabel}</span>
+                        <span className="block truncate text-[11px] font-semibold text-ink">{u.kind === "rest" ? t("today.rest") : areaLabel(u.area)}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               {health.state === "ready" && health.today && (
@@ -375,7 +379,7 @@ export default function TodayCard({
               )}
               {(health.state === "off" || health.state === "needs-install") && (
                 <button onClick={() => void health.connect()} disabled={health.busy || health.state === "needs-install"} className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-dashed border-line bg-carbon px-3.5 py-2 text-left text-xs text-ink-2 transition active:scale-[0.98] disabled:opacity-60">
-                  <span className="flex items-center gap-2 font-semibold text-ink"><Footprints className="h-4 w-4 shrink-0 text-volt" strokeWidth={1.5} /> {health.state === "needs-install" ? "Install Health Connect" : "Connect Health Connect"}</span>
+                  <span className="flex items-center gap-2 font-semibold text-ink"><Footprints className="h-4 w-4 shrink-0 text-volt" strokeWidth={1.5} /> {health.state === "needs-install" ? "Install Health Connect" : "Link Health Connect"}</span>
                   <span className="font-semibold text-volt">Sync</span>
                 </button>
               )}

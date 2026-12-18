@@ -439,8 +439,8 @@ export default function ReelCreatorStudio({
                       />
                     </div>
                   </button>
-                  <p className="text-[11px] font-bold text-white/70 drop-shadow">
-                    {isRecording ? "Tap the square to stop" : !cam.micAvailable ? "Microphone not allowed: this reel will have no sound" : "Tap the red button to record (up to 60 seconds)"}
+                  <p className="rounded-full bg-black/65 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm">
+                    {isRecording ? "Tap square to stop" : !cam.micAvailable ? "Mic muted — recording video only" : "Tap to record"}
                   </p>
                 </div>
               </div>

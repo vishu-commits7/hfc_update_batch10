@@ -242,9 +242,12 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
   };
 
   return (
-    <div className="mx-auto max-w-3xl pb-16 text-ink animate-fade-in">
+    <div
+      className="mx-auto max-w-3xl pb-32 text-ink animate-fade-in"
+      style={{ paddingBottom: "calc(max(env(safe-area-inset-bottom, 0px), 16px) + 96px)" }}
+    >
       <div
-        className="sticky top-0 z-30 -mx-4 mb-5 flex items-center gap-3 border-b border-line bg-void/95 px-4 pb-3 backdrop-blur sm:-mx-5 sm:px-5"
+        className="sticky top-0 z-30 -mx-4 mb-5 flex items-center gap-3 border-b border-line bg-void px-4 pb-3 sm:-mx-5 sm:px-5"
         style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
       >
         <button
@@ -271,31 +274,32 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
                 onClick={resetBusy || resetSent ? undefined : sendReset}
                 right={resetBusy ? <Loader2 className="h-4 w-4 animate-spin text-ink-3" /> : resetSent ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : undefined}
               />
-              <div className="border-b border-line px-4 py-3.5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-graphite text-ink-2">
-                    {acctPublic ? <Globe className="h-4 w-4" /> : <LockIcon className="h-4 w-4" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-ink">{t("set.privacy")}</p>
-                    <p className="mt-0.5 text-xs text-ink-2 leading-snug">
-                      {acctPublic ? t("set.privacyPublic") : t("set.privacyPrivate")}
-                    </p>
-                  </div>
+              <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-graphite text-ink-2">
+                  {acctPublic ? <Globe className="h-4 w-4" /> : <LockIcon className="h-4 w-4" />}
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-graphite p-1">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-ink">{t("set.privacy")}</p>
+                  <p className="mt-0.5 text-xs text-ink-3 leading-snug">
+                    {acctPublic ? t("set.privacyPublic") : t("set.privacyPrivate")}
+                  </p>
+                </div>
+                <div role="radiogroup" aria-label={t("set.privacy")} className="flex shrink-0 rounded-xl bg-graphite p-0.5">
                   {([[true, t("set.public")], [false, t("set.private")]] as const).map(([val, label]) => (
                     <button
                       key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={acctPublic === val}
                       onClick={() => void setPrivacy(val)}
-                      className={`min-h-[42px] rounded-lg text-sm font-bold transition ${acctPublic === val ? "bg-volt text-void" : "text-ink-2"}`}
+                      className={`min-h-[34px] rounded-[10px] px-2.5 text-xs font-bold transition-colors ${acctPublic === val ? "bg-volt text-void shadow-xs" : "text-ink-3"}`}
                     >
                       {label}
                     </button>
                   ))}
                 </div>
               </div>
-              <Row icon={<LogOut className="h-4 w-4" />} label={t("set.logout")} onClick={() => logOut()} />
+              <Row icon={<LogOut className="h-4 w-4 text-ember" />} label={t("set.logout")} onClick={() => logOut()} right={null} />
             </>
           ) : (
             <Row
@@ -332,7 +336,7 @@ export default function SettingsPage({ onBack, onOpenCommunity, onOpenAuth, them
                   role="radio"
                   aria-checked={themeMode === m}
                   onClick={() => { tapFeedback(); onSetThemeMode(m); }}
-                  className={`min-h-[32px] rounded-[10px] px-2.5 text-[11px] font-bold capitalize transition-colors ${themeMode === m ? "bg-carbon text-ink shadow-sm" : "text-ink-3"}`}
+                  className={`min-h-[32px] rounded-[10px] px-2.5 text-[11px] font-bold capitalize transition-colors ${themeMode === m ? "bg-ink text-void shadow-sm" : "text-ink-3"}`}
                 >
                   {t(`set.theme.${m}` as "set.theme.system")}
                 </button>

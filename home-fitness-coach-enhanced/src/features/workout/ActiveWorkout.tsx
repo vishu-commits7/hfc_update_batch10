@@ -640,7 +640,7 @@ function ActiveWorkoutInner({
               initial="initial"
               animate="animate"
               exit={{ opacity: 0, y: -10 }}
-              className="space-y-4 pb-28"
+              className="space-y-4 pb-32"
               style={{ paddingTop: "calc(var(--safe-t) + 16px)" }}
             >
               <motion.div variants={staggerChild} className="flex items-center justify-between gap-2">
@@ -738,7 +738,7 @@ function ActiveWorkoutInner({
                   </span>
                 </div>
                 <div className="mt-2.5">
-                  <SessionPacing segments={segments} elapsed={0} height={42} />
+                  <SessionPacing segments={segments} elapsed={0} height={42} showLabels />
                 </div>
               </motion.div>
 
@@ -779,7 +779,7 @@ function ActiveWorkoutInner({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-bold text-ink">
+                          <span className="line-clamp-2 text-sm font-bold leading-snug text-ink">
                             {ex.name}
                           </span>
                           {ex.phase && (
@@ -1624,7 +1624,7 @@ function ActiveWorkoutInner({
           initial={{ y: 80 }}
           animate={{ y: 0 }}
           transition={SPRING_WEIGHTED}
-          className="border-t border-line bg-void/95 fixed inset-x-0 bottom-0 z-40 px-5 pt-3.5 backdrop-blur sm:px-6"
+          className="border-t border-line bg-void fixed inset-x-0 bottom-0 z-40 px-5 pt-3.5 sm:px-6"
           style={{ paddingBottom: "calc(var(--safe-b) + 14px)" }}
         >
           <div className="mx-auto max-w-3xl">

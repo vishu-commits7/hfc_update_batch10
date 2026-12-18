@@ -37,12 +37,14 @@ export default function TrophyRoom({
   profile,
   logs,
   unlocked,
+  xpOverride,
 }: {
   profile: UserProfile;
   logs: WorkoutLog[];
   unlocked: Set<string>;
+  xpOverride?: number;
 }) {
-  const xp = computeXp(profile, logs.length, unlocked.size);
+  const xp = Math.max(xpOverride ?? 0, computeXp(profile, logs.length, unlocked.size));
   const state = computeRank(xp);
   const disciplines = computeDisciplines(logs);
 
@@ -91,7 +93,7 @@ export default function TrophyRoom({
           </div>
         </div>
 
-        <div className="relative mt-4 flex gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="relative mt-4 flex gap-1.5 overflow-x-auto no-scrollbar pr-8 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
           {RANKS.map((r) => {
             const reached = xp >= r.minXp;
             return (
