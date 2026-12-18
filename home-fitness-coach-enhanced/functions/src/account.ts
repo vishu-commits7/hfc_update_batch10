@@ -23,6 +23,8 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async req => {
   // reels (docs + chunks; the delete trigger also removes the media file)
   await deleteWhere(db().collection("publicReels").where("ownerUid", "==", uid));
   await deleteWhere(db().collection("followerReels").where("ownerUid", "==", uid));
+  await deleteWhere(db().collection("publicInstants").where("ownerUid", "==", uid));
+  await deleteWhere(db().collection("followerInstants").where("ownerUid", "==", uid));
   await getStorage().bucket().deleteFiles({ prefix: `reels/${uid}/` }).catch(() => {});
   await getStorage().bucket().deleteFiles({ prefix: `reels-private/${uid}/` }).catch(() => {});
 

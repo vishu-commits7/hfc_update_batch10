@@ -6,7 +6,7 @@ import {
   Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus,
 } from "lucide-react";
 import { APP_MUSIC_TRACKS, startBeatLoop, unlockBeatAudio } from "./musicTracks";
-import { useUserInstants, type UserInstant } from "./instantsStore";
+import { isInstantOwner, useUserInstants, type UserInstant } from "./instantsStore";
 import { InstantComposerModal, InstantViewerModal } from "./InstantModals";
 import ReelCreatorStudio from "./ReelCreatorStudio";
 import ReelCommentsDrawer from "./ReelCommentsDrawer";
@@ -737,7 +737,10 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
               </button>
 
               {instants.length > 0 &&
-                instants.map((inst) => (
+                instants.map((inst) => {
+                  const own = isInstantOwner(inst, instantUid);
+                  const label = own ? (inst.vibe || inst.quote) : (inst.ownerName || inst.vibe || inst.quote);
+                  return (
                   <button
                     key={inst.id}
                     type="button"
@@ -753,15 +756,17 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[9px] font-bold text-white">
                         {inst.photo ? (
                           <img src={inst.photo} alt="" className="h-full w-full object-cover" />
+                        ) : !own && inst.ownerAvatar ? (
+                          <img src={inst.ownerAvatar} alt="" className="h-full w-full object-cover" />
                         ) : (
                           <span className="text-[11px] font-bold tracking-wider">
-                            {(inst.vibe || inst.quote).trim().slice(0, 2).toUpperCase()}
+                            {(label || "IN").trim().slice(0, 2).toUpperCase()}
                           </span>
                         )}
                       </span>
                     </span>
                     <span className="max-w-[80px] truncate text-center text-[10px] font-semibold text-white/90">
-                      {inst.vibe || inst.quote}
+                      {label}
                     </span>
                     {inst.musicTrack && (
                       <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/65">
@@ -770,7 +775,8 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                       </span>
                     )}
                   </button>
-                ))}
+                  );
+                })}
             </div>
           </div>
         )}

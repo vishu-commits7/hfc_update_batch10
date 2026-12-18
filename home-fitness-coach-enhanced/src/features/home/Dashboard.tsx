@@ -36,7 +36,7 @@ import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
 import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
-import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { isInstantOwner, useUserInstants, type UserInstant } from "../reels/instantsStore";
 import { unlockBeatAudio } from "../reels/musicTracks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
 import BiometricRecoveryHub, { computeBiometrics } from "../progress/BiometricRecoveryHub";
@@ -441,7 +441,10 @@ function DashboardInner({
 
           {userInstants.length > 0 && (
             <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
-              {userInstants.map((inst) => (
+              {userInstants.map((inst) => {
+                const own = isInstantOwner(inst, instantUid);
+                const label = own ? (inst.vibe || inst.quote) : (inst.ownerName || inst.vibe || inst.quote);
+                return (
                 <button
                   key={inst.id}
                   type="button"
@@ -455,10 +458,12 @@ function DashboardInner({
                   <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
                     <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
                       {inst.photo ? (
-                        <img src={inst.photo} alt={inst.vibe || "Instant"} className="h-full w-full object-cover" />
+                        <img src={inst.photo} alt={label || "Instant"} className="h-full w-full object-cover" />
+                      ) : !own && inst.ownerAvatar ? (
+                        <img src={inst.ownerAvatar} alt={label || "Instant"} className="h-full w-full object-cover" />
                       ) : (
                         <span className="text-xs font-bold tracking-wider text-ink">
-                          {(inst.vibe || inst.quote).trim().slice(0, 2).toUpperCase()}
+                          {(label || "IN").trim().slice(0, 2).toUpperCase()}
                         </span>
                       )}
                     </div>
@@ -469,7 +474,7 @@ function DashboardInner({
                     )}
                   </div>
                   <span className="max-w-[78px] truncate text-[11px] font-medium text-ink">
-                    {inst.vibe || inst.quote}
+                    {label}
                   </span>
                   {inst.musicTrack && (
                     <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
@@ -478,7 +483,8 @@ function DashboardInner({
                     </span>
                   )}
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

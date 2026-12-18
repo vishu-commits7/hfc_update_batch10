@@ -147,6 +147,35 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+    function instantFieldsOk(isCreate) {
+      let d = request.resource.data;
+      return d.ownerUid == request.auth.uid
+        && (!isCreate || d.createdAt == request.time)
+        && (isCreate || d.createdAt == resource.data.createdAt)
+        && d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerAvatar', 'quote', 'vibe', 'photo', 'musicTrack', 'createdAt', 'expiresAt'])
+        && d.quote is string && d.quote.size() <= 160
+        && (!('ownerName' in d) || (d.ownerName is string && d.ownerName.size() <= 60))
+        && (!('ownerAvatar' in d) || (d.ownerAvatar is string && d.ownerAvatar.size() <= 500))
+        && (!('vibe' in d) || (d.vibe is string && d.vibe.size() <= 24))
+        && (!('musicTrack' in d) || (d.musicTrack is string && d.musicTrack.size() <= 80))
+        && (!('photo' in d) || (d.photo is string && d.photo.size() <= 240000
+              && (d.photo == '' || d.photo.matches('data:image/jpeg;base64,.*'))))
+        && d.expiresAt is int && d.expiresAt > 0;
+    }
+    match /publicInstants/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && instantFieldsOk(true);
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && instantFieldsOk(false);
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /followerInstants/{id} {
+      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
+        || (exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + resource.data.ownerUid))
+            && get(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + resource.data.ownerUid)).data.status == 'accepted'));
+      allow create: if signedIn() && instantFieldsOk(true);
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && instantFieldsOk(false);
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
     match /publicReels/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && reelFieldsOk();

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ImagePlus, Music, Pause, Pencil, Play, Tag, Trash2, X } from "lucide-react";
+import { Check, Flag, ImagePlus, Music, Pause, Pencil, Play, Tag, Trash2, X } from "lucide-react";
 import { useBackClose } from "../../core/backStack";
+import { compressImageToDataUrl } from "../../core/imageCompress";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
+import ReportSheet from "../safety/ReportSheet";
 import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
 import { isInstantOwner, type UserInstant } from "./instantsStore";
 
@@ -55,15 +57,19 @@ export function InstantComposerModal({
 
   if (!open || typeof document === "undefined") return null;
 
-  const handlePhotoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || file.size > 4 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setPhoto(reader.result);
-    };
-    reader.readAsDataURL(file);
+    if (!file || file.size > 10 * 1024 * 1024) return;
+    try {
+      let dataUrl = await compressImageToDataUrl(file, 720, 0.72);
+      if (dataUrl.length > 210_000) {
+        dataUrl = await compressImageToDataUrl(file, 540, 0.6);
+      }
+      if (dataUrl.length <= 235_000) setPhoto(dataUrl);
+    } catch {
+      /* unreadable image */
+    }
   };
 
   const togglePreview = (id: string, title: string, bpm: number) => {
@@ -278,6 +284,7 @@ export function InstantViewerModal({
 }: InstantViewerModalProps) {
   useBackClose(Boolean(instant), onClose);
   const [playing, setPlaying] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
   const canManage = isInstantOwner(instant, currentUid);
 
@@ -311,9 +318,18 @@ export function InstantViewerModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {instant.ownerName && !canManage && (
-              <span className="text-xs font-semibold text-ink">{instant.ownerName}</span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                {instant.ownerAvatar ? (
+                  <img src={instant.ownerAvatar} alt="" className="h-5 w-5 rounded-full object-cover" />
+                ) : (
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-graphite text-[10px] font-bold text-ink">
+                    {instant.ownerName.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <span>{instant.ownerName}</span>
+              </span>
             )}
             {instant.vibe && (
               <span className="rounded-full bg-volt/15 px-3 py-1 text-[11px] font-semibold uppercase text-volt">
@@ -378,7 +394,7 @@ export function InstantViewerModal({
           </button>
         )}
 
-        {canManage && (
+        {canManage ? (
           <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
             <button
               type="button"
@@ -399,8 +415,31 @@ export function InstantViewerModal({
               <span>Delete</span>
             </button>
           </div>
-        )}
+        ) : instant.ownerUid && instant.ownerUid !== "guest" ? (
+          <div className="flex justify-center border-t border-line pt-3">
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); setReporting(true); }}
+              className="inline-flex min-h-[34px] items-center gap-1.5 px-3 text-xs font-semibold text-ink-3 transition hover:text-ink"
+            >
+              <Flag className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Report or block</span>
+            </button>
+          </div>
+        ) : null}
       </div>
+      {reporting && instant.ownerUid && (
+        <ReportSheet
+          target={{
+            type: "user",
+            targetId: instant.ownerUid,
+            ownerUid: instant.ownerUid,
+            ownerName: instant.ownerName || "Athlete",
+          }}
+          onClose={() => setReporting(false)}
+          onDone={() => { setReporting(false); stop(); onClose(); }}
+        />
+      )}
     </div>,
     document.body,
   );
