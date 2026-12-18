@@ -234,7 +234,7 @@ export default function TodayCard({
           <button
             type="button"
             onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
-            className="rounded-2xl border border-line bg-graphite p-3.5 text-left transition hover:border-line-strong active:scale-[0.98]"
+            className="rounded-2xl bg-graphite p-3.5 text-left transition hover:bg-graphite/80 active:scale-[0.98]"
           >
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">DAILY</span>
@@ -249,7 +249,7 @@ export default function TodayCard({
             <button
               type="button"
               onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
-              className="rounded-2xl border border-line bg-graphite p-3.5 text-left transition hover:border-line-strong active:scale-[0.98]"
+              className="rounded-2xl bg-graphite p-3.5 text-left transition hover:bg-graphite/80 active:scale-[0.98]"
             >
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">WEEKLY</span>
@@ -260,7 +260,7 @@ export default function TodayCard({
                   <span
                     key={i}
                     className={`h-2.5 w-2.5 rounded-full ${
-                      i < weekDone ? "bg-emerald" : "border border-ink/25 bg-ink/10"
+                      i < weekDone ? "bg-emerald" : "border border-ink-3/50 bg-ink/10"
                     }`}
                   />
                 ))}

@@ -1474,7 +1474,6 @@ interface ExerciseCardItemProps {
 
 const ExerciseCardItem = memo(function ExerciseCardItem({
   ex,
-  idx,
   isFavorited,
   figureGender,
   demoModel,
@@ -1498,11 +1497,6 @@ const ExerciseCardItem = memo(function ExerciseCardItem({
           isBlankPhoto={ex.isBlankPhoto}
           signaturePose={ex.signaturePose}
         />
-
-        {/* Succession order badge (1, 2, 3...) kept compact so it never hits Favorite star */}
-        <div className="absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border border-line bg-void/90 px-2 py-0.5 text-[11px] font-extrabold text-ink backdrop-blur-xs">
-          <span>#{idx + 1}</span>
-        </div>
 
         {/* Favorite button */}
         <button
@@ -1872,12 +1866,9 @@ export default function ExerciseLibrary({
               {/* Compartment Header */}
               <div className="mb-3.5 flex items-center justify-between px-1">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center rounded-lg border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink">
+                  <span className="font-numeric inline-flex items-center rounded-lg border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink tabular-nums">
                     <CompIcon className="h-3 w-3 mr-1 text-volt" />
-                    {comp.shortName}
-                  </span>
-                  <span className="text-xs font-semibold text-ink-3">
-                    {exercisesInComp.length}
+                    {comp.shortName} · {exercisesInComp.length}
                   </span>
                 </div>
               </div>

@@ -274,6 +274,13 @@
 .theme-daylight .bg-rose-500 * {
   color: #ffffff !important;
 }
+.theme-obsidian .bg-volt {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+.theme-obsidian .bg-volt * {
+  color: #ffffff !important;
+}
 .theme-daylight .text-zinc-100:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
 .theme-daylight .text-zinc-200:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),
 .theme-daylight .text-slate-100:not(.keep-white):not([data-overlay="true"] *):not(.keep-dark *),

@@ -37,27 +37,6 @@ interface PersonalizeFlowProps {
 const ONBOARDING_STEPS = ["choice", "gender", "age", "height", "weight", "summary"] as const;
 const EDIT_STEPS = ["gender", "age", "height", "weight", "summary"] as const;
 
-/* ------------------------------------------------------------------ *
- * Drifting gradient-orb backdrop — the same futuristic language used
- * across the app's dark surfaces, animated with spring/loop motion.
- * ------------------------------------------------------------------ */
-function OrbField() {
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      <motion.div
-        className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgba(79,139,255,0.12),transparent)]"
-        animate={{ x: [0, 32, -10, 0], y: [0, 24, -16, 0] }}
-        transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute -right-20 bottom-10 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(16,185,129,0.08),transparent)]"
-        animate={{ x: [0, -24, 16, 0], y: [0, -20, 12, 0] }}
-        transition={{ duration: 19, repeat: Infinity, ease: "easeInOut" }}
-      />
-    </div>
-  );
-}
-
 const stepVariants: Variants = {
   enter: (dir: number) => ({ x: dir > 0 ? 28 : -28, opacity: 0, scale: 0.98 }),
   center: { x: 0, opacity: 1, scale: 1, transition: { duration: 0.18, ease: "easeOut" as const } },
@@ -66,63 +45,28 @@ const stepVariants: Variants = {
 
 const springTransition: Transition = { duration: 0.2, ease: "easeOut" as const };
 
-/** A rotating conic-gradient ring behind an avatar circle — the classic
- *  "live/selected" halo treatment, sped up and brightened once active. */
-function GlowRing({ active, colors }: { active: boolean; colors: string }) {
-  return (
-    <motion.div
-      className="absolute -inset-[3px] rounded-full"
-      style={{ background: `conic-gradient(from 0deg, ${colors})`, opacity: active ? 1 : 0.55 }}
-      animate={{ rotate: 360 }}
-      transition={{ repeat: Infinity, ease: "linear", duration: active ? 3.2 : 7 }}
-    />
-  );
-}
-
-/** A diagonal glare that periodically sweeps across the avatar — the
- *  "shiny" highlight the photo-based cards asked for, clipped to the
- *  circular photo so it reads as light glinting off it. */
-function ShineSweep() {
-  return (
-    <motion.div
-      className="pointer-events-none absolute inset-0 z-10 rounded-full"
-      style={{ background: "linear-gradient(115deg, transparent 35%, rgba(255,255,255,0.65) 50%, transparent 65%)" }}
-      initial={{ x: "-140%" }}
-      animate={{ x: "160%" }}
-      transition={{ repeat: Infinity, repeatDelay: 2.2, duration: 1.1, ease: "easeInOut" }}
-    />
-  );
-}
-
 function GenderCard({
-  active, onClick, icon: Icon, label, glow, ringColors, photo,
-}: { active: boolean; onClick: () => void; icon?: any; label: string; glow: string; ringColors: string; photo?: string }) {
+  active, onClick, icon: Icon, label, photo,
+}: { active: boolean; onClick: () => void; icon?: any; label: string; glow?: string; ringColors?: string; photo?: string }) {
   return (
     <motion.button
       onClick={onClick}
-      whileHover={{ y: -3 }}
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.98 }}
       className={`relative flex flex-1 flex-col items-center gap-3 overflow-hidden rounded-[26px] border p-4 pt-5 transition-colors ${
-        active ? "border-volt/50 bg-volt/10" : "border-line bg-carbon hover:border-line-strong"
+        active ? "border-volt bg-graphite shadow-sm" : "border-line bg-carbon hover:border-line-strong"
       }`}
     >
-      {active && (
-        <motion.div
-          layoutId="gender-glow"
-          className={`absolute inset-0 -z-10 ${glow}`}
-          transition={springTransition}
-        />
-      )}
-
-      {/* Idle float + selected "pop" on the avatar itself */}
       <motion.div
-        animate={{ y: active ? 0 : [0, -4, 0], scale: active ? 1.06 : 1 }}
-        transition={active ? springTransition : { repeat: Infinity, duration: 3, ease: "easeInOut" }}
+        animate={{ scale: active ? 1.04 : 1 }}
+        transition={springTransition}
         className="relative h-20 w-20"
       >
-        <GlowRing active={active} colors={ringColors} />
-        <div className={`absolute inset-[3px] overflow-hidden rounded-full border-2 ${active ? "border-volt" : "border-carbon"} bg-graphite`}>
+        <div
+          className={`h-full w-full overflow-hidden rounded-full bg-graphite transition ${
+            active ? "ring-2 ring-volt ring-offset-2 ring-offset-carbon" : "ring-1 ring-line"
+          }`}
+        >
           {photo ? (
             <img src={photo} alt="" className="h-full w-full object-cover object-top" draggable={false} />
           ) : (
@@ -130,26 +74,15 @@ function GenderCard({
               {Icon && <Icon className="h-8 w-8" />}
             </div>
           )}
-          <ShineSweep />
         </div>
         {active && (
-          <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={springTransition} className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-volt text-void">
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={springTransition} className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-volt text-void">
             <Check className="h-3.5 w-3.5" strokeWidth={3} />
-          </motion.div>
-        )}
-        {active && (
-          <motion.div
-            className="absolute -left-1.5 -bottom-1"
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: [0, 1, 0.9], opacity: [0, 1, 0.8] }}
-            transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 0.8 }}
-          >
-            <Sparkles className="h-4 w-4 text-volt" strokeWidth={1.5} />
           </motion.div>
         )}
       </motion.div>
 
-      <span className={`text-xs font-black uppercase tracking-wider ${active ? "text-white" : "text-white/60"}`}>{label}</span>
+      <span className={`text-xs font-bold uppercase tracking-wider ${active ? "text-ink" : "text-ink-2"}`}>{label}</span>
     </motion.button>
   );
 }
@@ -256,10 +189,10 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
   const cat = bmiCategory(bmi);
 
   const catColorClass =
-    cat.color === "blue" ? "text-blue-300" :
-    cat.color === "emerald" ? "text-emerald-300" :
-    cat.color === "amber" ? "text-amber-300" :
-    cat.color === "rose" ? "text-rose-300" : "text-white/50";
+    cat.color === "blue" ? "text-cyan" :
+    cat.color === "emerald" ? "text-emerald" :
+    cat.color === "amber" ? "text-gold" :
+    cat.color === "rose" ? "text-ember" : "text-ink-2";
 
   // Spoken narration on arrival at the summary screen — the same on-device
   // voice engine used mid-workout, so the personalize flow doesn't feel
@@ -281,9 +214,8 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
   }, [step]);
 
   const content = (
-    <div data-overlay="true" className="fixed inset-0 z-[120] flex items-center justify-center bg-void text-ink p-0 sm:p-6">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-void text-ink p-0 sm:p-6">
       <div className="relative flex h-full w-full max-w-lg flex-col overflow-hidden bg-void shadow-2xl sm:h-[min(880px,92vh)] sm:rounded-[36px] sm:border sm:border-line">
-        <OrbField />
 
         {/* Top bar: progress + close/skip */}
         <div
@@ -322,39 +254,8 @@ export default function PersonalizeFlow({ mode, initial, onComplete, onSkip, onC
           )}
         </div>
 
-        {mode === "edit" && (
-          <div className="relative z-10 flex items-center justify-center gap-1.5 px-5 pb-1">
-            {([
-              { id: "gender", label: "Profile" },
-              { id: "age", label: "Age" },
-              { id: "height", label: "Height" },
-              { id: "weight", label: "Weight" },
-              { id: "summary", label: "Save" },
-            ] as const).map((item) => {
-              const targetIdx = steps.indexOf(item.id);
-              if (targetIdx < 0) return null;
-              const active = step === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setDirection(targetIdx >= stepIndex ? 1 : -1);
-                    setStepIndex(targetIdx);
-                  }}
-                  className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
-                    active ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2 hover:text-ink"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {/* Step content */}
-        <div className="relative z-10 flex flex-1 items-center justify-center overflow-hidden px-6 py-6">
+        <div className="relative z-10 flex flex-1 items-start justify-center overflow-y-auto px-6 pt-10 pb-8 sm:pt-14">
           <AnimatePresence mode="wait" custom={direction}>
             <motion.div
               key={step}

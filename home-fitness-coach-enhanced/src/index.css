@@ -53,6 +53,7 @@
 
   /* --- Accents --- */
   --color-volt: var(--volt);
+  --color-cyan: var(--cyan);
   --color-emerald: var(--emerald);
   --color-gold: var(--gold);
   --color-ember: var(--ember);

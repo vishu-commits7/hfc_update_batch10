@@ -16,7 +16,8 @@
    ===================================================================== */
 
 :root,
-.theme-obsidian {
+.theme-obsidian,
+.theme-daylight .keep-dark {
   color-scheme: dark;
 
   /* --- Surfaces (Quiet Luxury Dark Mode) ---------------------------

@@ -309,32 +309,14 @@ export function InstantViewerModal({
             )}
             <span className="text-xs text-ink-3">{instant.createdAt}</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label="Edit Instant"
-              onClick={() => { tapFeedback(); stop(); onEdit(instant); }}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
-            >
-              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </button>
-            <button
-              type="button"
-              aria-label="Delete Instant"
-              onClick={() => { tapFeedback(); stop(); onDelete(instant.id); onClose(); }}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ember"
-            >
-              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </button>
-            <button
-              type="button"
-              aria-label="Close Instant"
-              onClick={() => { stop(); onClose(); }}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
-            >
-              <X className="h-4 w-4" strokeWidth={1.5} />
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-label="Close Instant"
+            onClick={() => { stop(); onClose(); }}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
+          >
+            <X className="h-4 w-4" strokeWidth={1.5} />
+          </button>
         </div>
 
         {instant.photo && (
@@ -364,10 +346,30 @@ export function InstantViewerModal({
             className="mx-auto inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-graphite px-3.5 py-1.5 text-xs font-semibold text-ink active:scale-95"
           >
             {playing ? <Pause className="h-3.5 w-3.5 text-volt shrink-0" /> : <Play className="h-3.5 w-3.5 text-volt shrink-0" />}
-            <Music className="h-3.5 w-3.5 text-volt shrink-0" />
             <span className="truncate">{instant.musicTrack}</span>
           </button>
         )}
+
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+          <button
+            type="button"
+            aria-label="Edit Instant"
+            onClick={() => { tapFeedback(); stop(); onEdit(instant); }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink transition hover:border-line-strong"
+          >
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Delete Instant"
+            onClick={() => { tapFeedback(); stop(); onDelete(instant.id); onClose(); }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ember transition hover:border-ember/40"
+          >
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Delete</span>
+          </button>
+        </div>
       </div>
     </div>,
     document.body,

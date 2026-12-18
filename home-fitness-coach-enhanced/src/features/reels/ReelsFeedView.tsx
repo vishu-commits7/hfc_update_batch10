@@ -226,7 +226,7 @@ function ReelVideo({
       )}
       {ready && !failed && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/15">
-          <div className="h-full bg-volt transition-[width] duration-150" style={{ width: `${progress}%` }} />
+          <div className="h-full bg-white/80 transition-[width] duration-150" style={{ width: `${progress}%` }} />
         </div>
       )}
       {failed && (
@@ -730,7 +730,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                 }}
                 className="flex shrink-0 flex-col items-center gap-1"
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-volt bg-volt/15 text-volt">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-white/35 bg-white/10 text-white">
                   <Plus className="h-4 w-4" />
                 </span>
                 <span className="text-[10px] font-semibold text-white/90">Add</span>
@@ -750,16 +750,18 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     }}
                     className="group flex shrink-0 flex-col items-center gap-1"
                   >
-                    <span className="block h-12 w-12 rounded-full border-2 border-volt p-[2px]">
-                      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[10px] font-bold text-white">
+                    <span className="block h-12 w-12 rounded-full border-2 border-white/75 p-[2px]">
+                      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[9px] font-bold text-white">
                         {inst.photo ? (
                           <img src={inst.photo} alt="" className="h-full w-full object-cover" />
                         ) : (
-                          <span className="line-clamp-2 px-1 leading-tight">{inst.quote}</span>
+                          <span className="text-[11px] font-bold tracking-wider">
+                            {(inst.vibe || inst.quote).trim().slice(0, 2).toUpperCase()}
+                          </span>
                         )}
                       </span>
                     </span>
-                    <span className="max-w-[70px] truncate text-center text-[10px] font-semibold text-white/90">
+                    <span className="max-w-[80px] truncate text-center text-[10px] font-semibold text-white/90">
                       {inst.vibe || inst.quote}
                     </span>
                   </button>

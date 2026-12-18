@@ -53,7 +53,7 @@ export function useTheme(): [Theme, (next?: unknown) => void, ThemeMode, (mode: 
     root.classList.remove("theme-obsidian", "theme-daylight");
     root.classList.add(`theme-${theme}`);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "daylight" ? "#f7f7f5" : "#09090b");
+    if (meta) meta.setAttribute("content", theme === "daylight" ? "#f3f4f6" : "#09090b");
     try {
       localStorage.setItem(LEGACY_KEY, theme);
     } catch {

@@ -468,8 +468,8 @@ function DashboardInner({
                       {inst.photo ? (
                         <img src={inst.photo} alt={inst.vibe || "Instant"} className="h-full w-full object-cover" />
                       ) : (
-                        <span className="line-clamp-2 px-1 text-center text-[10px] font-bold leading-tight text-ink">
-                          {inst.quote}
+                        <span className="text-xs font-bold tracking-wider text-ink">
+                          {(inst.vibe || inst.quote).trim().slice(0, 2).toUpperCase()}
                         </span>
                       )}
                     </div>
@@ -479,7 +479,7 @@ function DashboardInner({
                       </span>
                     )}
                   </div>
-                  <span className="max-w-[64px] truncate text-[11px] font-medium text-ink">
+                  <span className="max-w-[78px] truncate text-[11px] font-medium text-ink">
                     {inst.vibe || inst.quote}
                   </span>
                 </button>

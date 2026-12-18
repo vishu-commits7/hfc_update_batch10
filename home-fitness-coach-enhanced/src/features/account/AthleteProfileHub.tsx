@@ -198,7 +198,7 @@ function AthleteProfileHubInner({
               tapFeedback();
               onOpenSettings();
             }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink transition hover:border-line-strong active:scale-[0.98]"
             title="App Settings"
             aria-label="Settings"
           >
@@ -215,7 +215,7 @@ function AthleteProfileHubInner({
             <Crown className="h-3 w-3 text-volt" strokeWidth={1.5} /> {rankState.rank.name} · Lv {rankState.level}
           </span>
           <span className="font-numeric rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 tabular-nums">
-            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins}W` : ""}
+            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins} ${serverProg.arenaWins === 1 ? "win" : "wins"}` : ""}
           </span>
           <button
             type="button"
@@ -233,12 +233,6 @@ function AthleteProfileHubInner({
             <span>{profile.fitnessLevel || "Beginner"}</span>
             <span>·</span>
             <span>{profile.goal || "General Health"}</span>
-            {bmiData && (
-              <>
-                <span>·</span>
-                <span className="tabular-nums">BMI {bmiData.bmi}</span>
-              </>
-            )}
           </div>
         )}
 

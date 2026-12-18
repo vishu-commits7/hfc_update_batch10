@@ -952,11 +952,10 @@ export default function App() {
     const wantWhiteIcons =
       currentView === "reels" ||
       theme === "obsidian" ||
-      Boolean(personalizeMode) ||
       storyReelOpen ||
       flexStudioOpen;
     syncNativeSystemBars(wantWhiteIcons);
-  }, [currentView, theme, personalizeMode, storyReelOpen, flexStudioOpen]);
+  }, [currentView, theme, storyReelOpen, flexStudioOpen]);
 
   /* ------------------------------ render ------------------------------ */
   return (

@@ -164,8 +164,8 @@ export default function HubCommandCenter({
                 <motion.span
                   layoutId="hub-active-pill"
                   transition={SPRING_SNAP}
-                  className={`absolute inset-x-2 inset-y-1.5 rounded-xl border ${
-                    isReels ? "border-white/15 bg-white/[0.12]" : "border-line bg-graphite"
+                  className={`absolute inset-x-2 inset-y-1.5 rounded-xl ${
+                    isReels ? "bg-white/[0.14]" : "bg-graphite"
                   }`}
                 />
               )}
