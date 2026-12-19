@@ -404,7 +404,7 @@ interface InstantViewerModalProps {
   currentUid?: string | null;
   darkSurface?: boolean;
   onClose: () => void;
-  onEdit: (instant: UserInstant) => void;
+  onEdit?: (instant: UserInstant) => void;
   onDelete: (id: string) => void;
   onRetrySync?: (id: string) => void;
   onMarkViewed?: (id: string) => void;
@@ -773,15 +773,17 @@ export function InstantViewerModal({
                   <span>Add</span>
                 </button>
               )}
-              <button
-                type="button"
-                aria-label="Edit Instant"
-                onClick={() => { tapFeedback(); stopAudio(); onEdit(active); }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/15"
-              >
-                <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>Edit</span>
-              </button>
+              {onEdit && (
+                <button
+                  type="button"
+                  aria-label="Edit Instant"
+                  onClick={() => { tapFeedback(); stopAudio(); onEdit(active); }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+                >
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>Edit</span>
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Delete Instant"

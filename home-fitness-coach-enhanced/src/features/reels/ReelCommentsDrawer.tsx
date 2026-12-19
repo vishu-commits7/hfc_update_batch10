@@ -12,6 +12,7 @@ import {
 import { useMyIdentity } from "../social/useSocial";
 import { ErrorState, EmptyState, EmptyAction, SkeletonLines } from "../../shared/ui/StateViews";
 import { tapFeedback } from "../../core/haptics";
+import { useUserInstants } from "./instantsStore";
 
 interface ReelCommentsDrawerProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export default function ReelCommentsDrawer({ isOpen, reelId, onClose, onOpenProf
   useBackClose(isOpen, onClose);
   const me = useMyIdentity();
   const blocked = useBlocked();
+  const { hasUnseenStoryForUser } = useUserInstants();
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [comments, setComments] = useState<ReelCommentDoc[] | null>(null);
   const [text, setText] = useState("");
@@ -128,7 +130,7 @@ export default function ReelCommentsDrawer({ isOpen, reelId, onClose, onOpenProf
                   return (
                     <li key={c.id} className="flex items-start gap-3">
                       <button onClick={() => onOpenProfile?.(c.uid)} aria-label={`Open ${authorName}'s profile`} className="shrink-0 active:scale-95">
-                        <Avatar src={c.avatarUrl} name={authorName} size={36} />
+                        <Avatar src={c.avatarUrl} name={authorName} size={36} storyRing={hasUnseenStoryForUser(c.uid) ? "unseen" : "none"} />
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">

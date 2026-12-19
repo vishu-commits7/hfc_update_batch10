@@ -163,7 +163,6 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
         onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}
         onOpenProfile={(u) => { setViewingStories(null); setProfileUid(u); }}
-        onEdit={() => {}}
         onDelete={removeInstant}
       />
     </div>

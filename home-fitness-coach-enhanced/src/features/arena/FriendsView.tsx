@@ -14,6 +14,8 @@ import { friendlySocialError } from "../social/social";
 import { goToScreen } from "../../core/navEvents";
 import { tapFeedback } from "../../core/haptics";
 import InviteFriend from "./InviteFriend";
+import { InstantViewerModal } from "../reels/InstantModals";
+import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 const MEDAL = ["#F5C451", "#C0C6D0", "#D08B5B"];
 
@@ -79,6 +81,8 @@ export default function FriendsView({ meUid }: { meUid: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [days, setDays] = useState(7);
+  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   const sorted = useMemo(() => (rows ?? []).slice().sort((a, b) => b[by] - a[by]), [rows, by]);
   const busyWith = useMemo(() => new Set((challenges ?? []).filter(c => c.status === "pending" || c.status === "active").map(c => (c.creatorUid === meUid ? c.opponentUid : c.creatorUid))), [challenges, meUid]);
@@ -124,7 +128,22 @@ export default function FriendsView({ meUid }: { meUid: string }) {
                 <li key={r.uid} className={`rounded-xl px-2 py-2 ${r.isMe ? "bg-volt/10" : ""}`}>
                   <div className="flex items-center gap-3">
                     <span className="w-6 text-center text-sm font-bold tabular-nums" style={i < 3 ? { color: MEDAL[i] } : undefined}>{i < 3 ? <Trophy className="mx-auto h-4 w-4" /> : i + 1}</span>
-                    <Avatar src={r.avatarUrl} name={r.name} size={40} />
+                    {(() => {
+                      const hasUnseen = hasUnseenStoryForUser(r.uid);
+                      const stories = getStoriesForUser(r.uid);
+                      return stories.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => { tapFeedback(); setViewingStories(stories); }}
+                          aria-label={hasUnseen ? `View ${r.name}'s Story` : `View ${r.name}'s Story`}
+                          className="shrink-0 rounded-full active:scale-95"
+                        >
+                          <Avatar src={r.avatarUrl} name={r.name} size={40} storyRing={hasUnseen ? "unseen" : "none"} />
+                        </button>
+                      ) : (
+                        <Avatar src={r.avatarUrl} name={r.name} size={40} />
+                      );
+                    })()}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold capitalize">{r.isMe ? `${r.name} (you)` : r.name}</span>
                       <span className="flex items-center gap-1.5 truncate text-xs text-ink-2">
@@ -162,6 +181,15 @@ export default function FriendsView({ meUid }: { meUid: string }) {
         </section>
       )}
       {msg && <p className="rounded-xl bg-graphite px-3 py-2 text-center text-xs text-ink-2">{msg}</p>}
+      <InstantViewerModal
+        instant={viewingStories?.[0] ?? null}
+        frames={viewingStories ?? undefined}
+        currentUid={instantUid}
+        onClose={() => setViewingStories(null)}
+        onMarkViewed={markInstantViewed}
+        onRetrySync={retryInstantSync}
+        onDelete={removeInstant}
+      />
     </div>
   );
 }

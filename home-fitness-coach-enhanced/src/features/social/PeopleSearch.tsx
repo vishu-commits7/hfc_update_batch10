@@ -211,7 +211,6 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
         onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}
         onOpenProfile={(u) => { setViewingStories(null); onOpenProfile(u); }}
-        onEdit={() => {}}
         onDelete={removeInstant}
       />
     </OverlayPortal>

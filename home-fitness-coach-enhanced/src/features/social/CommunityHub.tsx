@@ -37,6 +37,8 @@ import {
 } from "./community";
 import { friendlySocialError } from "./social";
 import { useMyIdentity } from "./useSocial";
+import { InstantViewerModal } from "../reels/InstantModals";
+import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 const CrewView = lazy(() => import("../arena/CrewView"));
 
@@ -205,6 +207,8 @@ function formatTimeAgo(ts: Timestamp | null | undefined): string {
 export default function CommunityHub({ onBack, onOpenArena, onSignIn }: CommunityHubProps) {
   const me = useMyIdentity();
   const isCloud = !DEMO && Boolean(me.uid);
+  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   const [tab, setTab] = useState<"lobby" | "squads">("lobby");
   const [activeChannel, setActiveChannel] = useState<string>("lobby");
@@ -730,7 +734,22 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Avatar src={m.authorAvatar} name={m.authorName} size={26} />
+                      {(() => {
+                        const hasUnseen = Boolean(m.uid && hasUnseenStoryForUser(m.uid));
+                        const peerStories = m.uid ? getStoriesForUser(m.uid) : [];
+                        return peerStories.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => { tapFeedback(); setViewingStories(peerStories); }}
+                            aria-label={hasUnseen ? `View ${m.authorName}'s Story` : `View ${m.authorName}'s Story`}
+                            className="shrink-0 rounded-full active:scale-95"
+                          >
+                            <Avatar src={m.authorAvatar} name={m.authorName} size={28} storyRing={hasUnseen ? "unseen" : "none"} />
+                          </button>
+                        ) : (
+                          <Avatar src={m.authorAvatar} name={m.authorName} size={26} />
+                        );
+                      })()}
                       <span className="truncate text-xs font-extrabold text-ink">{m.authorName}</span>
                       {m.authorHandle && (
                         <span className="truncate text-[10px] text-ink-3">{m.authorHandle}</span>
@@ -1070,6 +1089,15 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         </div>,
         document.body
       )}
+      <InstantViewerModal
+        instant={viewingStories?.[0] ?? null}
+        frames={viewingStories ?? undefined}
+        currentUid={instantUid}
+        onClose={() => setViewingStories(null)}
+        onMarkViewed={markInstantViewed}
+        onRetrySync={retryInstantSync}
+        onDelete={removeInstant}
+      />
     </div>
   );
 }

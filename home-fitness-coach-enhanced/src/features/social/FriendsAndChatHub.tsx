@@ -89,6 +89,11 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
             otherUid={activeUid}
             other={profiles.get(activeUid) ?? null}
             allowed={canChatWith(edges, activeUid)}
+            hasUnseenStory={hasUnseenStoryForUser(activeUid)}
+            onOpenStory={() => {
+              const s = getStoriesForUser(activeUid);
+              if (s.length > 0) setViewingStories(s);
+            }}
             onBack={() => setActiveUid(null)}
             onOpenProfile={onOpenProfile}
             onChallenge={onChallenge}
@@ -256,7 +261,6 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
         onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}
         onOpenProfile={(u) => { setViewingStories(null); onOpenProfile?.(u); }}
-        onEdit={() => {}}
         onDelete={removeInstant}
       />
       </div>
@@ -272,12 +276,14 @@ function Ticks({ status }: { status: "pending" | "sent" | "delivered" | "read" }
 }
 
 function Conversation({
-  myUid, otherUid, other, allowed, onBack, onOpenProfile, onChallenge, onJoinRoom,
+  myUid, otherUid, other, allowed, hasUnseenStory, onOpenStory, onBack, onOpenProfile, onChallenge, onJoinRoom,
 }: {
   myUid: string;
   otherUid: string;
   other: { displayName: string; handle: string; avatarUrl: string | null } | null;
   allowed: boolean;
+  hasUnseenStory?: boolean;
+  onOpenStory?: () => void;
   onBack: () => void;
   onOpenProfile?: (uid: string) => void;
   onChallenge?: (uid: string) => void;
@@ -348,8 +354,22 @@ function Conversation({
         style={{ paddingTop: "max(var(--safe-t), env(safe-area-inset-top, 24px))" }}
       >
         <button onClick={onBack} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 active:scale-95"><ArrowLeft className="h-5 w-5" /></button>
-        <button onClick={() => onOpenProfile?.(otherUid)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-          <Avatar src={other?.avatarUrl} name={other?.displayName || "Athlete"} size={38} />
+        <button
+          type="button"
+          onClick={() => {
+            if (hasUnseenStory && onOpenStory) {
+              tapFeedback();
+              onOpenStory();
+            } else {
+              onOpenProfile?.(otherUid);
+            }
+          }}
+          aria-label={hasUnseenStory ? `View ${other?.displayName || "Athlete"}'s Story` : `Open ${other?.displayName || "Athlete"}'s profile`}
+          className="shrink-0 rounded-full active:scale-95"
+        >
+          <Avatar src={other?.avatarUrl} name={other?.displayName || "Athlete"} size={38} storyRing={hasUnseenStory ? "unseen" : "none"} />
+        </button>
+        <button onClick={() => onOpenProfile?.(otherUid)} className="flex min-w-0 flex-1 items-center text-left">
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold">{other?.displayName || "Athlete"}</span>
             {other && <span className="block truncate text-[11px] text-ink-3">@{other.handle}</span>}
