@@ -1,27 +1,68 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Flag, Globe, ImagePlus, Lock, Music, Pause, Pencil, Play, RefreshCw, Tag, Trash2, X } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Flag,
+  Globe,
+  ImagePlus,
+  Lock,
+  Music,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RefreshCw,
+  Tag,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
 import { useBackClose } from "../../core/backStack";
 import { compressImageToDataUrl } from "../../core/imageCompress";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
-import { isInstantOwner, type InstantAudience, type UserInstant } from "./instantsStore";
+import {
+  formatTimeRemaining,
+  isInstantOwner,
+  type InstantAudience,
+  type UserInstant,
+} from "./instantsStore";
+import { useStorySpark } from "./storySparks";
 
 const OPTIONAL_TAGS = ["PR", "Form", "Sweat", "Focus"] as const;
+const STORY_DURATION_MS = 6500;
+
+export interface PulseSuggestion {
+  label: string;
+  workoutId?: string;
+}
 
 interface InstantComposerModalProps {
   open: boolean;
   initial?: UserInstant | null;
   darkSurface?: boolean;
+  titleLabel?: string;
+  pulseSuggestion?: PulseSuggestion | null;
   onClose: () => void;
-  onSave: (data: { vibe?: string; quote: string; photo?: string; musicTrack?: string; audience: InstantAudience }) => void;
+  onSave: (data: {
+    vibe?: string;
+    quote: string;
+    photo?: string;
+    musicTrack?: string;
+    pulseLabel?: string;
+    workoutId?: string;
+    audience: InstantAudience;
+  }) => void;
 }
 
 export function InstantComposerModal({
   open,
   initial,
   darkSurface = false,
+  titleLabel = "Story",
+  pulseSuggestion = null,
   onClose,
   onSave,
 }: InstantComposerModalProps) {
@@ -30,6 +71,7 @@ export function InstantComposerModal({
   const [vibe, setVibe] = useState<string>("");
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [musicTrack, setMusicTrack] = useState<string | undefined>(undefined);
+  const [attachPulse, setAttachPulse] = useState(false);
   const [audience, setAudience] = useState<InstantAudience>("public");
   const [showTags, setShowTags] = useState(false);
   const [showMusic, setShowMusic] = useState(false);
@@ -51,6 +93,7 @@ export function InstantComposerModal({
     setVibe(initial?.vibe ?? "");
     setPhoto(initial?.photo);
     setMusicTrack(initial?.musicTrack);
+    setAttachPulse(Boolean(initial?.pulseLabel));
     setAudience(initial?.audience === "followers" ? "followers" : "public");
     setShowTags(Boolean(initial?.vibe));
     setShowMusic(false);
@@ -58,6 +101,14 @@ export function InstantComposerModal({
   }, [open, initial]);
 
   if (!open || typeof document === "undefined") return null;
+
+  const activePulseLabel = attachPulse
+    ? (initial?.pulseLabel || pulseSuggestion?.label || undefined)
+    : undefined;
+  const activeWorkoutId = attachPulse
+    ? (initial?.workoutId || pulseSuggestion?.workoutId || undefined)
+    : undefined;
+  const canAttachPulse = Boolean(initial?.pulseLabel || pulseSuggestion?.label);
 
   const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -89,10 +140,12 @@ export function InstantComposerModal({
     stopAudioRef.current = startBeatLoop(id, bpm);
   };
 
+  const canSubmit = Boolean(caption.trim() || photo || activePulseLabel);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = caption.trim();
-    if (!clean && !photo) return;
+    if (!canSubmit) return;
     stopAudio();
     celebrateFeedback();
     onSave({
@@ -100,6 +153,8 @@ export function InstantComposerModal({
       quote: clean,
       photo,
       musicTrack,
+      pulseLabel: activePulseLabel,
+      workoutId: activeWorkoutId,
       audience,
     });
   };
@@ -108,7 +163,7 @@ export function InstantComposerModal({
     <div
       data-overlay="true"
       onClick={() => { stopAudio(); onClose(); }}
-      className={`fixed inset-0 z-[160] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4 ${darkSurface ? "theme-obsidian" : ""}`}
+      className={`fixed inset-0 z-[170] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4 ${darkSurface ? "theme-obsidian" : ""}`}
     >
       <form
         onSubmit={submit}
@@ -121,12 +176,17 @@ export function InstantComposerModal({
         </div>
 
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-base font-bold text-ink">
-            {initial ? "Edit Instant" : "Instant"}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-base font-bold text-ink">
+              {initial ? `Edit ${titleLabel}` : titleLabel}
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-graphite px-2 py-0.5 text-[10px] font-semibold text-ink-3">
+              <Clock className="h-2.5 w-2.5" strokeWidth={1.75} /> 24h
+            </span>
+          </div>
           <button
             type="button"
-            aria-label="Close Post Instant"
+            aria-label={`Close Post ${titleLabel}`}
             onClick={() => { stopAudio(); onClose(); }}
             className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
           >
@@ -158,7 +218,24 @@ export function InstantComposerModal({
           </div>
         )}
 
-        {/* Compact action row: Photo | Music | Optional Tag */}
+        {activePulseLabel && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-volt/35 bg-volt/10 px-3.5 py-2 text-xs font-semibold text-ink">
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <Zap className="h-3.5 w-3.5 shrink-0 text-volt" strokeWidth={1.75} />
+              <span className="truncate">{activePulseLabel}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setAttachPulse(false)}
+              aria-label="Remove pulse stamp"
+              className="shrink-0 text-ink-3 hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Compact action row: Photo | Music | Tag | Pulse */}
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-line bg-graphite px-3 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
             <ImagePlus className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
@@ -169,7 +246,7 @@ export function InstantComposerModal({
           <button
             type="button"
             onClick={() => { tapFeedback(); setShowMusic((m) => !m); }}
-            className={`flex min-h-[38px] max-w-[200px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`flex min-h-[38px] max-w-[170px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
               musicTrack || showMusic
                 ? "border-volt/40 bg-volt/10 text-volt"
                 : "border-line bg-graphite text-ink-2 hover:text-ink"
@@ -191,6 +268,21 @@ export function InstantComposerModal({
             <Tag className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>{vibe || "Tag"}</span>
           </button>
+
+          {canAttachPulse && (
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); setAttachPulse((v) => !v); }}
+              className={`flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                attachPulse
+                  ? "border-volt/40 bg-volt/10 text-volt"
+                  : "border-line bg-graphite text-ink-2 hover:text-ink"
+              }`}
+            >
+              <Zap className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Pulse</span>
+            </button>
+          )}
         </div>
 
         {showTags && (
@@ -236,8 +328,8 @@ export function InstantComposerModal({
                       tapFeedback();
                       unlockBeatAudio();
                       stopAudio();
-                      setMusicTrack(selected ? undefined : tr.title);
-                      if (!selected) setShowMusic(false);
+                      setMusicTrack(tr.title);
+                      setShowMusic(false);
                     }}
                     className="min-w-0 flex-1 text-left"
                   >
@@ -245,9 +337,18 @@ export function InstantComposerModal({
                     <p className="text-[10px] text-ink-2">{tr.tag} · {tr.bpm} BPM</p>
                   </button>
                   {selected && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-bold text-volt shrink-0">
-                      <Check className="h-3 w-3" /> Selected
-                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remove track"
+                      onClick={() => {
+                        tapFeedback();
+                        stopAudio();
+                        setMusicTrack(undefined);
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-bold text-volt hover:bg-volt/25"
+                    >
+                      <Check className="h-3 w-3" /> Selected <X className="ml-0.5 h-2.5 w-2.5 opacity-75" />
+                    </button>
                   )}
                 </div>
               );
@@ -285,7 +386,7 @@ export function InstantComposerModal({
 
         <button
           type="submit"
-          disabled={!caption.trim() && !photo}
+          disabled={!canSubmit}
           className="flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-volt text-sm font-bold text-void transition active:scale-[0.98] disabled:opacity-40"
         >
           {initial ? "Save" : "Share"}
@@ -298,203 +399,445 @@ export function InstantComposerModal({
 
 interface InstantViewerModalProps {
   instant: UserInstant | null;
+  frames?: UserInstant[];
+  initialIndex?: number;
   currentUid?: string | null;
   darkSurface?: boolean;
   onClose: () => void;
   onEdit: (instant: UserInstant) => void;
   onDelete: (id: string) => void;
   onRetrySync?: (id: string) => void;
+  onMarkViewed?: (id: string) => void;
+  onOpenProfile?: (uid: string) => void;
+  onAddFrame?: () => void;
+  onRunWorkout?: (workoutId: string) => void;
 }
 
 export function InstantViewerModal({
   instant,
+  frames,
+  initialIndex = 0,
   currentUid = null,
-  darkSurface = false,
   onClose,
   onEdit,
   onDelete,
   onRetrySync,
+  onMarkViewed,
+  onOpenProfile,
+  onAddFrame,
+  onRunWorkout,
 }: InstantViewerModalProps) {
-  useBackClose(Boolean(instant), onClose);
+  const deck = useMemo(() => {
+    if (frames && frames.length > 0) return frames;
+    return instant ? [instant] : [];
+  }, [frames, instant]);
+
+  const isOpen = deck.length > 0;
+  useBackClose(isOpen, onClose);
+
+  const [idx, setIdx] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const progressRef = useRef(0);
+  const [heldPause, setHeldPause] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [reporting, setReporting] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
-  const canManage = isInstantOwner(instant, currentUid);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
-  const stop = () => {
+  const firstDeckKey = deck.map((d) => d.id).join("|");
+  useEffect(() => {
+    progressRef.current = 0;
+    if (!isOpen) {
+      setIdx(0);
+      setProgress(0);
+      return;
+    }
+    const clamped = Math.max(0, Math.min(initialIndex, deck.length - 1));
+    setIdx(clamped);
+    setProgress(0);
+  }, [isOpen, initialIndex, firstDeckKey, deck.length]);
+
+  const active = deck[Math.min(idx, Math.max(0, deck.length - 1))] ?? null;
+  const canManage = isInstantOwner(active, currentUid);
+  const { sparkCount, hasSparked, toggleSpark } = useStorySpark(active?.id, currentUid);
+
+  const stopAudio = () => {
     stopRef.current?.();
     stopRef.current = null;
     setPlaying(false);
   };
 
+  // Mark active frame viewed immediately so unseen rings & rails clear once watched.
   useEffect(() => {
-    stop();
-    if (!instant?.musicTrack) return stop;
-    const track = findTrackByTitle(instant.musicTrack);
+    if (!active?.id) return;
+    onMarkViewed?.(active.id);
+  }, [active?.id, onMarkViewed]);
+
+  // Play attached music track for the currently visible frame.
+  useEffect(() => {
+    stopAudio();
+    if (!active?.musicTrack) return stopAudio;
+    const track = findTrackByTitle(active.musicTrack);
     if (track && track.bpm > 0) {
       stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
     }
-    return stop;
-  }, [instant?.id, instant?.musicTrack]);
+    return stopAudio;
+  }, [active?.id, active?.musicTrack]);
 
-  if (!instant || typeof document === "undefined") return null;
-  const track = findTrackByTitle(instant.musicTrack);
+  // Smooth Story Deck timer (pauses cleanly while user holds down or Report sheet is open).
+  useEffect(() => {
+    if (!active || heldPause || reporting) return;
+    const stepMs = 50;
+    const timer = window.setInterval(() => {
+      const next = progressRef.current + stepMs / STORY_DURATION_MS;
+      if (next >= 1) {
+        progressRef.current = 0;
+        setProgress(0);
+        if (idx < deck.length - 1) {
+          setIdx((i) => Math.min(deck.length - 1, i + 1));
+        } else {
+          window.clearInterval(timer);
+          stopAudio();
+          onCloseRef.current();
+        }
+        return;
+      }
+      progressRef.current = next;
+      setProgress(next);
+    }, stepMs);
+    return () => window.clearInterval(timer);
+  }, [active?.id, idx, deck.length, heldPause, reporting]);
+
+  if (!active || typeof document === "undefined") return null;
+  const track = findTrackByTitle(active.musicTrack);
+  const timeLeft = formatTimeRemaining(active.expiresAt);
+  const authorLabel = canManage ? "Your Story" : (active.ownerName || "Athlete");
+
+  const goPrev = () => {
+    tapFeedback();
+    progressRef.current = 0;
+    setProgress(0);
+    if (idx > 0) setIdx((i) => i - 1);
+  };
+
+  const goNext = () => {
+    tapFeedback();
+    progressRef.current = 0;
+    setProgress(0);
+    if (idx < deck.length - 1) {
+      setIdx((i) => i + 1);
+    } else {
+      stopAudio();
+      onClose();
+    }
+  };
 
   return createPortal(
     <div
       data-overlay="true"
-      className={`fixed inset-0 z-[155] flex items-center justify-center bg-black/85 p-5 backdrop-blur-sm ${darkSurface ? "theme-obsidian" : ""}`}
-      onClick={() => { stop(); onClose(); }}
+      className="keep-dark fixed inset-0 z-[165] flex flex-col bg-[#09090B] text-white select-none"
+      style={{
+        paddingTop: "max(env(safe-area-inset-top, 0px), 14px)",
+        paddingBottom: "max(env(safe-area-inset-bottom, 0px), 18px)",
+      }}
+      onPointerDown={() => setHeldPause(true)}
+      onPointerUp={() => setHeldPause(false)}
+      onPointerCancel={() => setHeldPause(false)}
     >
-      <div
-        className="relative w-full max-w-sm space-y-4 overflow-hidden rounded-[28px] border border-line bg-carbon p-6 text-center shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {instant.ownerName && !canManage && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                {instant.ownerAvatar ? (
-                  <img src={instant.ownerAvatar} alt="" className="h-5 w-5 rounded-full object-cover" />
-                ) : (
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-graphite text-[10px] font-bold text-ink">
-                    {instant.ownerName.slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-                <span>{instant.ownerName}</span>
-              </span>
-            )}
-            {instant.vibe && (
-              <span className="rounded-full bg-volt/15 px-3 py-1 text-[11px] font-semibold uppercase text-volt">
-                {instant.vibe}
-              </span>
-            )}
-            {canManage && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-semibold text-ink-2">
-                {instant.audience === "followers" ? <Lock className="h-3 w-3" strokeWidth={1.5} /> : <Globe className="h-3 w-3" strokeWidth={1.5} />}
-                <span>{instant.audience === "followers" ? "Followers" : "Everyone"}</span>
-              </span>
-            )}
-            <span className="text-xs text-ink-3">{instant.createdAt}</span>
-          </div>
+      {/* Segmented Story Deck Progress Bars */}
+      <div className="flex gap-1.5 px-4 pb-2.5 pt-1">
+        {deck.map((item, i) => {
+          const fillPct = i < idx ? 100 : i === idx ? Math.min(100, Math.round(progress * 100)) : 0;
+          return (
+            <div key={item.id} className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-white/20">
+              <div
+                className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-75"
+                style={{ width: `${fillPct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Header Row */}
+      <div className="flex items-center justify-between gap-2 px-4 pb-3" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
-            aria-label="Close Instant"
-            onClick={() => { stop(); onClose(); }}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-        </div>
-
-        {instant.photo && (
-          <img
-            src={instant.photo}
-            alt={instant.vibe || "Instant"}
-            className="max-h-72 w-full rounded-2xl object-cover"
-          />
-        )}
-
-        {instant.quote && (
-          <p className="text-base font-bold leading-snug text-ink">{instant.quote}</p>
-        )}
-
-        {instant.musicTrack && (
-          <button
-            type="button"
+            disabled={canManage || !onOpenProfile || !active.ownerUid || active.ownerUid === "guest"}
             onClick={() => {
-              tapFeedback();
-              unlockBeatAudio();
-              if (playing) {
-                stop();
-              } else if (track && track.bpm > 0) {
-                stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
+              if (!canManage && onOpenProfile && active.ownerUid && active.ownerUid !== "guest") {
+                stopAudio();
+                onClose();
+                onOpenProfile(active.ownerUid);
               }
             }}
-            className={`mx-auto inline-flex max-w-full items-center gap-2.5 rounded-full border px-3.5 py-2 text-xs font-semibold active:scale-95 ${
-              playing
-                ? "border-volt/40 bg-volt/10 text-ink"
-                : "border-line bg-graphite text-ink"
-            }`}
+            className="flex min-w-0 items-center gap-2 text-left disabled:cursor-default"
           >
-            {playing ? (
-              <span className="flex h-3 items-end gap-[2px] shrink-0" aria-hidden>
-                <span className="h-2 w-[2.5px] rounded-full bg-volt animate-pulse" />
-                <span className="h-3 w-[2.5px] rounded-full bg-volt animate-pulse" style={{ animationDelay: "150ms" }} />
-                <span className="h-1.5 w-[2.5px] rounded-full bg-volt animate-pulse" style={{ animationDelay: "300ms" }} />
-              </span>
+            {active.ownerAvatar ? (
+              <img src={active.ownerAvatar} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/15 object-cover" />
             ) : (
-              <Play className="h-3.5 w-3.5 text-volt shrink-0" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-xs font-bold text-white">
+                {authorLabel.slice(0, 1).toUpperCase()}
+              </span>
             )}
-            <span className="truncate">{instant.musicTrack}</span>
-            <span className="shrink-0 rounded-full bg-carbon px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-volt">
-              {playing ? "Playing" : "Play"}
-            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-bold text-white">{authorLabel}</span>
+                {active.vibe && (
+                  <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+                    {active.vibe}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-[11px] text-white/65">
+                <span>{active.createdAt}</span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-0.5">
+                  <Clock className="h-2.5 w-2.5" strokeWidth={1.75} />
+                  {timeLeft}
+                </span>
+              </div>
+            </div>
           </button>
+
+          {canManage && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-white/85">
+              {active.audience === "followers" ? <Lock className="h-2.5 w-2.5" strokeWidth={1.75} /> : <Globe className="h-2.5 w-2.5" strokeWidth={1.75} />}
+              <span>{active.audience === "followers" ? "Followers" : "Everyone"}</span>
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          aria-label="Close Instant"
+          onClick={() => { stopAudio(); onClose(); }}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 active:scale-95"
+        >
+          <X className="h-5 w-5" strokeWidth={1.75} />
+        </button>
+      </div>
+
+      {/* Main Immersive Story Stage (Tap Left / Right to Step Frames) */}
+      <div className="relative mx-2 flex-1 overflow-hidden rounded-[28px] border border-white/10 bg-[#121215]">
+        {active.photo ? (
+          <>
+            <img
+              src={active.photo}
+              alt={active.vibe || "Story"}
+              className="h-full w-full object-cover"
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+          </>
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#121520] via-[#121215] to-[#0B161A] px-7 text-center">
+            {active.quote ? (
+              <p className="max-w-sm text-2xl font-bold leading-snug tracking-tight text-white">
+                {active.quote}
+              </p>
+            ) : (
+              <p className="text-sm font-medium text-white/60">Pulse Story</p>
+            )}
+          </div>
         )}
 
-        {canManage && (instant.syncError || instant.synced === false) && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/12 px-3 py-2 text-left text-[11px] text-ink">
-            <span className="min-w-0 flex-1 truncate">
-              {instant.syncError || "Not synced to cloud yet."}
+        {/* Invisible Left / Right Touch Zones */}
+        <button
+          type="button"
+          aria-label="Previous story"
+          onClick={(e) => { e.stopPropagation(); goPrev(); }}
+          className="absolute inset-y-0 left-0 z-10 w-[30%] cursor-pointer bg-transparent focus:outline-none"
+        />
+        <button
+          type="button"
+          aria-label="Next story"
+          onClick={(e) => { e.stopPropagation(); goNext(); }}
+          className="absolute inset-y-0 right-0 z-10 w-[70%] cursor-pointer bg-transparent focus:outline-none"
+        />
+
+        {/* Overlay Metadata anchored at bottom of Stage */}
+        <div
+          className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2.5 px-5 pb-5 text-center"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {active.photo && active.quote && (
+            <p className="max-w-sm text-base font-bold leading-snug text-white drop-shadow">
+              {active.quote}
+            </p>
+          )}
+
+          {active.pulseLabel && (
+            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/20 bg-black/55 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
+              <Zap className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" strokeWidth={2} />
+              <span className="truncate">{active.pulseLabel}</span>
+              {!canManage && active.workoutId && onRunWorkout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    tapFeedback();
+                    stopAudio();
+                    onClose();
+                    onRunWorkout(active.workoutId!);
+                  }}
+                  className="ml-1 shrink-0 rounded-full bg-[#F4F4F5] px-2.5 py-0.5 text-[10px] font-bold text-[#09090B] active:scale-95"
+                >
+                  Try workout
+                </button>
+              )}
+            </div>
+          )}
+
+          {active.musicTrack && (
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                unlockBeatAudio();
+                if (playing) {
+                  stopAudio();
+                } else if (track && track.bpm > 0) {
+                  stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
+                }
+              }}
+              className={`inline-flex max-w-full items-center gap-2.5 rounded-full border px-3.5 py-2 text-xs font-semibold backdrop-blur-md active:scale-95 ${
+                playing
+                  ? "border-sky-400/50 bg-sky-500/20 text-white"
+                  : "border-white/20 bg-black/55 text-white"
+              }`}
+            >
+              {playing ? (
+                <span className="flex h-3 items-end gap-[2px] shrink-0" aria-hidden>
+                  <span className="h-2 w-[2.5px] rounded-full bg-sky-400 animate-pulse" />
+                  <span className="h-3 w-[2.5px] rounded-full bg-sky-400 animate-pulse" style={{ animationDelay: "150ms" }} />
+                  <span className="h-1.5 w-[2.5px] rounded-full bg-sky-400 animate-pulse" style={{ animationDelay: "300ms" }} />
+                </span>
+              ) : (
+                <Play className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+              )}
+              <span className="truncate">{active.musicTrack}</span>
+              <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                {playing ? "Playing" : "Play"}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Sync Retry Banner (Owner Only, Only When Unsynced) */}
+      {canManage && (active.syncError || active.synced === false) && (
+        <div
+          className="mx-4 mt-2.5 flex items-center justify-between gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/15 px-3 py-2 text-left text-[11px] text-amber-100"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="min-w-0 flex-1 truncate">
+            {active.syncError || "Not synced to cloud yet."}
+          </span>
+          {onRetrySync && currentUid && (
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); onRetrySync(active.id); }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 font-bold text-white active:scale-95"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Footer Actions */}
+      <div
+        className="mx-auto mt-3 flex w-full max-w-md items-center justify-between gap-2 px-4"
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {canManage ? (
+          <>
+            <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white/90">
+              <Zap className="h-3.5 w-3.5 text-amber-400" strokeWidth={2} />
+              <span>{sparkCount} {sparkCount === 1 ? "Spark" : "Sparks"}</span>
             </span>
-            {onRetrySync && currentUid && (
+
+            <div className="flex items-center gap-2">
+              {onAddFrame && (
+                <button
+                  type="button"
+                  onClick={() => { tapFeedback(); stopAudio(); onAddFrame(); }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F4F5] px-3.5 text-xs font-bold text-[#09090B] active:scale-95"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Add</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => { tapFeedback(); onRetrySync(instant.id); }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-graphite px-2.5 py-1 font-bold text-ink active:scale-95"
+                aria-label="Edit Instant"
+                onClick={() => { tapFeedback(); stopAudio(); onEdit(active); }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/15"
               >
-                <RefreshCw className="h-3 w-3" />
-                <span>Retry</span>
+                <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Delete Instant"
+                onClick={() => {
+                  tapFeedback();
+                  stopAudio();
+                  const delId = active.id;
+                  onDelete(delId);
+                  if (deck.length <= 1) onClose();
+                  else setIdx((i) => Math.max(0, Math.min(i, deck.length - 2)));
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/15 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Delete</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => void toggleSpark()}
+              className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full border text-sm font-bold transition active:scale-95 ${
+                hasSparked
+                  ? "border-amber-400/50 bg-amber-400/20 text-amber-200"
+                  : "border-white/15 bg-white/10 text-white hover:bg-white/15"
+              }`}
+            >
+              <Zap className={`h-4 w-4 ${hasSparked ? "fill-amber-300 text-amber-300" : "text-sky-400"}`} strokeWidth={2} />
+              <span>{hasSparked ? `Sparked${sparkCount > 0 ? ` · ${sparkCount}` : ""}` : `Spark${sparkCount > 0 ? ` · ${sparkCount}` : ""}`}</span>
+            </button>
+            {active.ownerUid && active.ownerUid !== "guest" && (
+              <button
+                type="button"
+                aria-label="Report or block"
+                onClick={() => { tapFeedback(); setReporting(true); }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/75 hover:text-white"
+              >
+                <Flag className="h-4 w-4" strokeWidth={1.5} />
               </button>
             )}
-          </div>
+          </>
         )}
-
-        {canManage ? (
-          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-            <button
-              type="button"
-              aria-label="Edit Instant"
-              onClick={() => { tapFeedback(); stop(); onEdit(instant); }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink transition hover:border-line-strong"
-            >
-              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              aria-label="Delete Instant"
-              onClick={() => { tapFeedback(); stop(); onDelete(instant.id); onClose(); }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ember transition hover:border-ember/40"
-            >
-              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Delete</span>
-            </button>
-          </div>
-        ) : instant.ownerUid && instant.ownerUid !== "guest" ? (
-          <div className="flex justify-center border-t border-line pt-3">
-            <button
-              type="button"
-              onClick={() => { tapFeedback(); setReporting(true); }}
-              className="inline-flex min-h-[34px] items-center gap-1.5 px-3 text-xs font-semibold text-ink-3 transition hover:text-ink"
-            >
-              <Flag className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Report or block</span>
-            </button>
-          </div>
-        ) : null}
       </div>
-      {reporting && instant.ownerUid && (
+
+      {reporting && active.ownerUid && (
         <ReportSheet
           target={{
             type: "user",
-            targetId: instant.ownerUid,
-            ownerUid: instant.ownerUid,
-            ownerName: instant.ownerName || "Athlete",
+            targetId: active.ownerUid,
+            ownerUid: active.ownerUid,
+            ownerName: active.ownerName || "Athlete",
           }}
           onClose={() => setReporting(false)}
-          onDone={() => { setReporting(false); stop(); onClose(); }}
+          onDone={() => { setReporting(false); stopAudio(); onClose(); }}
         />
       )}
     </div>,

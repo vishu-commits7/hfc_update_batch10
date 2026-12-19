@@ -23,8 +23,11 @@ import { useProgress } from "../progress/progress";
 import { tapFeedback } from "../../core/haptics";
 import { useMyIdentity, setMyAvatarFromFile } from "../social/useSocial";
 import BiometricRecoveryHub from "../progress/BiometricRecoveryHub";
+import Avatar from "../../shared/ui/Avatar";
 import PublicProfileSheet from "../social/PublicProfileSheet";
 import ReelCreatorStudio, { type UserReel } from "../reels/ReelCreatorStudio";
+import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
+import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface AthleteProfileHubProps {
   profile: UserProfile;
@@ -52,11 +55,28 @@ function AthleteProfileHubInner({
   const [publicOpen, setPublicOpen] = useState(false);
   const [flexShareOpen, setFlexShareOpen] = useState(false);
   const avatarUrl = identity.avatar;
-  const [avatarLoadError, setAvatarLoadError] = useState(false);
-  useEffect(() => setAvatarLoadError(false), [avatarUrl]);
   const [activePlayingReel, setActivePlayingReel] = useState<UserReel | null>(null);
   const [showProfileDetails, setShowProfileDetails] = useState(false);
   const [showRecoveryDetails, setShowRecoveryDetails] = useState(false);
+  const {
+    uid: instantUid,
+    myInstants,
+    hasUnseenStoryForUser,
+    markInstantViewed,
+    addInstant,
+    updateInstant,
+    removeInstant,
+    retryInstantSync,
+  } = useUserInstants();
+  const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [editingStory, setEditingStory] = useState<UserInstant | null>(null);
+  const storyOwnerKey = instantUid ?? "guest";
+  const myChronoStories = useMemo(
+    () => [...myInstants].sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0)),
+    [myInstants],
+  );
+  const hasUnseenOwnStory = hasUnseenStoryForUser(storyOwnerKey);
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -145,39 +165,34 @@ function AthleteProfileHubInner({
       {/* -------------------- 1. ATHLETE PROFILE HEADER -------------------- */}
       <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2 shadow-sm">
         <div className="flex items-center justify-between gap-3">
-          {/* Avatar with Camera Trigger */}
-          <div className="relative shrink-0">
-            <div className="relative h-13 w-13 rounded-2xl overflow-hidden border border-line-strong bg-carbon flex items-center justify-center">
-              {avatarUrl && !avatarLoadError ? (
-                <img
-                  src={avatarUrl}
-                  alt=""
-                  onError={() => setAvatarLoadError(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="h-full w-full flex items-center justify-center bg-graphite text-ink text-lg font-bold">
-                  {displayName[0]?.toUpperCase() || "A"}
-                </div>
-              )}
-            </div>
-            <button
-              onClick={() => avatarInputRef.current?.click()}
-              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-lg bg-volt text-void border-2 border-void shadow-sm active:scale-95 transition"
-              title="Change Profile Photo"
-              aria-label="Upload photo"
-            >
-              <Camera className="h-3 w-3 stroke-[2.5]" />
-            </button>
-            <input
-              key="profile-avatar-file"
-              ref={avatarInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleAvatarChange}
-              className="hidden"
+          {/* Avatar -> View or Add 24h Story (camera photo upload moved cleanly away to avoid tap collision) */}
+          <button
+            type="button"
+            onClick={() => {
+              tapFeedback();
+              if (myChronoStories.length > 0) {
+                setStoryViewerOpen(true);
+              } else {
+                setEditingStory(null);
+                setStoryComposerOpen(true);
+              }
+            }}
+            aria-label={myChronoStories.length > 0 ? "View your Story" : "Add Story"}
+            className="relative shrink-0 rounded-full active:scale-95 transition"
+          >
+            <Avatar
+              src={avatarUrl}
+              name={displayName}
+              size={56}
+              shape="circle"
+              storyRing={hasUnseenOwnStory ? "unseen" : "none"}
             />
-          </div>
+            {myChronoStories.length === 0 && (
+              <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-carbon bg-volt text-void shadow-xs">
+                <Plus className="h-3 w-3" strokeWidth={2.5} />
+              </span>
+            )}
+          </button>
 
           {/* Profile Name & Status */}
           <div className="min-w-0 flex-1 pt-0.5">
@@ -192,18 +207,37 @@ function AthleteProfileHubInner({
             <p className="truncate text-xs font-medium text-ink-3">@{userHandle}</p>
           </div>
 
-          {/* Settings Trigger */}
-          <button
-            onClick={() => {
-              tapFeedback();
-              onOpenSettings();
-            }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink transition hover:border-line-strong active:scale-[0.98]"
-            title="App Settings"
-            aria-label="Settings"
-          >
-            <SettingsIcon className="h-4.5 w-4.5" strokeWidth={1.5} />
-          </button>
+          {/* Photo & Settings Triggers (separated from Story avatar ring) */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+              title="Change Profile Photo"
+              aria-label="Upload photo"
+            >
+              <Camera className="h-4.5 w-4.5" strokeWidth={1.5} />
+            </button>
+            <input
+              key="profile-avatar-file"
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarChange}
+              className="hidden"
+            />
+            <button
+              onClick={() => {
+                tapFeedback();
+                onOpenSettings();
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink transition hover:border-line-strong active:scale-[0.98]"
+              title="App Settings"
+              aria-label="Settings"
+            >
+              <SettingsIcon className="h-4.5 w-4.5" strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
 
         {/* Status & Nested Training Details */}
@@ -605,6 +639,41 @@ function AthleteProfileHubInner({
         />
       )}
       {publicOpen && identity.uid && <PublicProfileSheet uid={identity.uid} readOnly onClose={() => setPublicOpen(false)} />}
+      <InstantComposerModal
+        open={storyComposerOpen}
+        initial={editingStory}
+        titleLabel="Story"
+        pulseSuggestion={{
+          label: `${displayStreak}d streak · ${displayWorkouts} workouts`,
+          workoutId: logs[0]?.workoutId,
+        }}
+        onClose={() => { setStoryComposerOpen(false); setEditingStory(null); }}
+        onSave={(data) => {
+          if (editingStory) updateInstant(editingStory.id, data);
+          else addInstant(data);
+          setStoryComposerOpen(false);
+          setEditingStory(null);
+        }}
+      />
+      <InstantViewerModal
+        instant={storyViewerOpen ? (myChronoStories[0] ?? null) : null}
+        frames={storyViewerOpen ? myChronoStories : undefined}
+        currentUid={instantUid}
+        onClose={() => setStoryViewerOpen(false)}
+        onMarkViewed={markInstantViewed}
+        onRetrySync={retryInstantSync}
+        onAddFrame={() => {
+          setStoryViewerOpen(false);
+          setEditingStory(null);
+          setStoryComposerOpen(true);
+        }}
+        onEdit={(inst) => {
+          setStoryViewerOpen(false);
+          setEditingStory(inst);
+          setStoryComposerOpen(true);
+        }}
+        onDelete={removeInstant}
+      />
       {flexShareOpen && (
         <FlexCardSheet
           onClose={() => setFlexShareOpen(false)}

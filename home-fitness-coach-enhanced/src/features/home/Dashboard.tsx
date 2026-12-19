@@ -36,9 +36,10 @@ import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
 import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
-import { isInstantOwner, useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { formatTimeRemaining, useUserInstants, type UserInstant, type UserStoryGroup } from "../reels/instantsStore";
 import { unlockBeatAudio } from "../reels/musicTracks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
+import PublicProfileSheet from "../social/PublicProfileSheet";
 import BiometricRecoveryHub, { computeBiometrics } from "../progress/BiometricRecoveryHub";
 import { clearWorkoutCheckpoint, readWorkoutCheckpoint, type WorkoutCheckpoint } from "../workout/sessionCheckpoint";
 
@@ -156,13 +157,42 @@ function DashboardInner({
     savedWorkouts.length > 0 ? "custom" : "curated",
   );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
-  const { uid: instantUid, instants: userInstants, lastSyncError, clearSyncError, addInstant, updateInstant, removeInstant, retryInstantSync } = useUserInstants();
+  const {
+    uid: instantUid,
+    storiesByUser,
+    isSeen,
+    markInstantViewed,
+    lastSyncError,
+    clearSyncError,
+    addInstant,
+    updateInstant,
+    removeInstant,
+    retryInstantSync,
+  } = useUserInstants();
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
-  const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
-  const liveViewingInstant = viewingInstant
-    ? (userInstants.find((x) => x.id === viewingInstant.id) ?? viewingInstant)
-    : null;
+  const [viewingOwnerUid, setViewingOwnerUid] = useState<string | null>(null);
+  const [viewingInitialIdx, setViewingInitialIdx] = useState(0);
+  const [showViewedPeers, setShowViewedPeers] = useState(false);
+  const [storyProfileUid, setStoryProfileUid] = useState<string | null>(null);
+
+  const ownStoryKey = instantUid ?? "guest";
+  const myStoryGroup = storiesByUser.get(ownStoryKey) ?? null;
+  const peerStoryGroups = useMemo(
+    () => [...storiesByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
+    [storiesByUser],
+  );
+  const unseenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => g.hasUnseen), [peerStoryGroups]);
+  const seenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => !g.hasUnseen), [peerStoryGroups]);
+  const activeDeck = viewingOwnerUid ? (storiesByUser.get(viewingOwnerUid)?.items ?? []) : [];
+
+  const openStoryGroup = (grp: UserStoryGroup) => {
+    tapFeedback();
+    unlockBeatAudio();
+    const firstUnseen = grp.items.findIndex((x) => !isSeen(x.id));
+    setViewingInitialIdx(firstUnseen >= 0 ? firstUnseen : 0);
+    setViewingOwnerUid(grp.uid);
+  };
   const [resumeCp, setResumeCp] = useState<WorkoutCheckpoint | null>(() => readWorkoutCheckpoint());
   const resumeWorkout = useMemo(
     () =>
@@ -423,6 +453,15 @@ function DashboardInner({
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
             Instants
           </span>
+          {seenPeerGroups.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { tapFeedback(); setShowViewedPeers((v) => !v); }}
+              className="rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-semibold text-ink-3 hover:text-ink"
+            >
+              {showViewedPeers ? "Hide viewed" : `Viewed (${seenPeerGroups.length})`}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -442,49 +481,61 @@ function DashboardInner({
             </span>
           </button>
 
-          {userInstants.length > 0 && (
+          {(myStoryGroup || unseenPeerGroups.length > 0 || (showViewedPeers && seenPeerGroups.length > 0)) && (
             <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
-              {userInstants.map((inst) => {
-                const own = isInstantOwner(inst, instantUid);
-                const label = own ? (inst.vibe || inst.quote) : (inst.ownerName || inst.vibe || inst.quote);
+              {[
+                ...(myStoryGroup ? [myStoryGroup] : []),
+                ...unseenPeerGroups,
+                ...(showViewedPeers ? seenPeerGroups : []),
+              ].map((grp) => {
+                const latest = grp.items[grp.items.length - 1];
+                const label = grp.isMine ? (latest.vibe || latest.quote || "Your Story") : grp.name;
                 return (
-                <button
-                  key={inst.id}
-                  type="button"
-                  onClick={() => {
-                    tapFeedback();
-                    unlockBeatAudio();
-                    setViewingInstant(inst);
-                  }}
-                  className="group flex shrink-0 cursor-pointer flex-col items-center gap-1 transition-transform active:scale-[0.98]"
-                >
-          <div className="relative h-14 w-14 rounded-full border-2 border-volt p-[2px]">
-                    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-graphite">
-                      <span className="text-xs font-bold tracking-wider text-ink">
-                        {(label || "IN").trim().slice(0, 2).toUpperCase()}
-                      </span>
-                      {inst.photo ? (
-                        <img src={inst.photo} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
-                      ) : !own && inst.ownerAvatar ? (
-                        <img src={inst.ownerAvatar} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
-                      ) : null}
+                  <button
+                    key={grp.uid}
+                    type="button"
+                    onClick={() => openStoryGroup(grp)}
+                    className={`group flex shrink-0 cursor-pointer flex-col items-center gap-1 transition-transform active:scale-[0.98] ${
+                      !grp.isMine && !grp.hasUnseen ? "opacity-65" : ""
+                    }`}
+                  >
+                    <div
+                      className={`relative h-14 w-14 rounded-full p-[2px] ${
+                        grp.hasUnseen
+                          ? "bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981]"
+                          : "border border-line-strong"
+                      }`}
+                    >
+                      <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-carbon bg-graphite">
+                        <span className="text-xs font-bold tracking-wider text-ink">
+                          {(label || "IN").trim().slice(0, 2).toUpperCase()}
+                        </span>
+                        {latest.photo ? (
+                          <img src={latest.photo} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                        ) : !grp.isMine && grp.avatar ? (
+                          <img src={grp.avatar} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                        ) : null}
+                      </div>
+                      {latest.musicTrack && (
+                        <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-carbon bg-volt text-void">
+                          <Music className="h-2.5 w-2.5" />
+                        </span>
+                      )}
                     </div>
-                    {inst.musicTrack && (
-                      <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-carbon bg-volt text-void">
-                        <Music className="h-2.5 w-2.5" />
-                      </span>
-                    )}
-                  </div>
-                  <span className="max-w-[78px] truncate text-[11px] font-medium text-ink">
-                    {label}
-                  </span>
-                  {inst.musicTrack && (
-                    <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
-                      <Music className="h-2.5 w-2.5 shrink-0 text-volt" />
-                      <span className="truncate">{inst.musicTrack.split(" - ")[0]}</span>
+                    <span className="max-w-[78px] truncate text-[11px] font-medium text-ink">
+                      {label}
                     </span>
-                  )}
-                </button>
+                    {latest.musicTrack ? (
+                      <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
+                        <Music className="h-2.5 w-2.5 shrink-0 text-volt" />
+                        <span className="truncate">{latest.musicTrack.split(" - ")[0]}</span>
+                      </span>
+                    ) : grp.isMine && grp.nextExpiresAt ? (
+                      <span className="max-w-[78px] truncate text-[9px] font-medium text-ink-3">
+                        {formatTimeRemaining(grp.nextExpiresAt)}
+                      </span>
+                    ) : null}
+                  </button>
                 );
               })}
             </div>
@@ -763,6 +814,13 @@ function DashboardInner({
       <InstantComposerModal
         open={instantComposerOpen}
         initial={editingInstant}
+        titleLabel="Instant"
+        pulseSuggestion={{
+          label: analytics.currentStreak > 0
+            ? `${analytics.currentStreak}d streak · ${biometrics.recoveryScore}% ready`
+            : `${biometrics.recoveryScore}% ready${featured ? ` · ${featured.workoutTitle}` : ""}`,
+          workoutId: featured?.id,
+        }}
         onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
         onSave={(data) => {
           if (editingInstant) {
@@ -776,17 +834,34 @@ function DashboardInner({
       />
 
       <InstantViewerModal
-        instant={liveViewingInstant}
+        instant={activeDeck[0] ?? null}
+        frames={activeDeck}
+        initialIndex={viewingInitialIdx}
         currentUid={instantUid}
-        onClose={() => setViewingInstant(null)}
+        onClose={() => setViewingOwnerUid(null)}
+        onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}
+        onOpenProfile={(u) => setStoryProfileUid(u)}
+        onAddFrame={() => {
+          setViewingOwnerUid(null);
+          setEditingInstant(null);
+          setInstantComposerOpen(true);
+        }}
+        onRunWorkout={(wid) => {
+          const w = [...savedWorkouts, ...CURATED_WORKOUTS].find((x) => x.id === wid);
+          if (w) onSelectWorkout(w);
+        }}
         onEdit={(inst) => {
-          setViewingInstant(null);
+          setViewingOwnerUid(null);
           setEditingInstant(inst);
           setInstantComposerOpen(true);
         }}
         onDelete={removeInstant}
       />
+
+      {storyProfileUid && (
+        <PublicProfileSheet uid={storyProfileUid} onClose={() => setStoryProfileUid(null)} />
+      )}
 
       {/* Dismissible Streak Milestone Banner */}
       <AnimatePresence>

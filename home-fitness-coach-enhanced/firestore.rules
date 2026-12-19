@@ -139,6 +139,9 @@ service cloud.firestore {
     match /users/{uid}/backups/{id} {
       allow read, write: if isMe(uid);
     }
+    match /users/{uid}/storyMeta/{id} {
+      allow read, write: if isMe(uid);
+    }
     match /users/{uid}/trophies/{id} {
       allow read: if signedIn();
       allow write: if false;
@@ -152,12 +155,14 @@ service cloud.firestore {
       return d.ownerUid == request.auth.uid
         && (!isCreate || d.createdAt == request.time)
         && (isCreate || d.createdAt == resource.data.createdAt)
-        && d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerAvatar', 'quote', 'vibe', 'photo', 'musicTrack', 'createdAt', 'expiresAt'])
+        && d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerAvatar', 'quote', 'vibe', 'photo', 'musicTrack', 'pulseLabel', 'workoutId', 'createdAt', 'expiresAt'])
         && d.quote is string && d.quote.size() <= 160
         && (!('ownerName' in d) || (d.ownerName is string && d.ownerName.size() <= 60))
         && (!('ownerAvatar' in d) || (d.ownerAvatar is string && d.ownerAvatar.size() <= 500))
         && (!('vibe' in d) || (d.vibe is string && d.vibe.size() <= 24))
         && (!('musicTrack' in d) || (d.musicTrack is string && d.musicTrack.size() <= 80))
+        && (!('pulseLabel' in d) || (d.pulseLabel is string && d.pulseLabel.size() <= 48))
+        && (!('workoutId' in d) || (d.workoutId is string && d.workoutId.size() <= 64))
         && (!('photo' in d) || (d.photo is string && d.photo.size() <= 240000
               && (d.photo == '' || d.photo.matches('data:image/jpeg;base64,.*'))))
         && d.expiresAt is int && d.expiresAt > 0;
@@ -175,6 +180,14 @@ service cloud.firestore {
       allow create: if signedIn() && instantFieldsOk(true);
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && instantFieldsOk(false);
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    match /instantSparks/{instantId}/users/{uid} {
+      allow read: if signedIn();
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['createdAt', 'uid'])
+        && request.resource.data.uid == uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isMe(uid);
     }
     match /publicReels/{id} {
       allow read: if signedIn();

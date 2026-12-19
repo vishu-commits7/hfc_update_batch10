@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit as fsLimit,
   onSnapshot,
   orderBy,
@@ -30,6 +31,8 @@ export interface UserInstant {
   quote: string;
   photo?: string;
   musicTrack?: string;
+  pulseLabel?: string;
+  workoutId?: string;
   createdAt: string;
   createdAtMs?: number;
   expiresAt?: number;
@@ -38,9 +41,23 @@ export interface UserInstant {
   syncError?: string;
 }
 
+export interface UserStoryGroup {
+  uid: string;
+  name: string;
+  avatar?: string;
+  items: UserInstant[];
+  unseenCount: number;
+  hasUnseen: boolean;
+  latestMs: number;
+  nextExpiresAt?: number;
+  isMine: boolean;
+}
+
 export const USER_INSTANTS_KEY = "ap_user_instants_v1";
+const SEEN_STORIES_KEY = "ap_seen_stories_v1";
 const INSTANTS_EVENT = "ap_instants_updated";
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SEEN_RETENTION_MS = 36 * 60 * 60 * 1000;
 
 function activeUid(): string | null {
   return auth.currentUser?.uid ?? null;
@@ -48,6 +65,10 @@ function activeUid(): string | null {
 
 function keyForUid(uid: string | null): string {
   return uid ? `${USER_INSTANTS_KEY}:${uid}` : `${USER_INSTANTS_KEY}:guest`;
+}
+
+function seenKeyForUid(uid: string | null): string {
+  return uid ? `${SEEN_STORIES_KEY}:${uid}` : `${SEEN_STORIES_KEY}:guest`;
 }
 
 function clampChars(str: string, max: number): string {
@@ -63,6 +84,17 @@ export function formatRelativeAge(ms?: number): string {
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h`;
   return `${Math.floor(hrs / 24)}d`;
+}
+
+export function formatTimeRemaining(expiresAt?: number): string {
+  if (!expiresAt) return "24h left";
+  const rem = Math.max(0, expiresAt - Date.now());
+  if (rem === 0) return "Expired";
+  const mins = Math.floor(rem / 60_000);
+  if (mins < 1) return "<1m left";
+  if (mins < 60) return `${mins}m left`;
+  const hrs = Math.ceil(rem / 3_600_000);
+  return `${Math.min(24, hrs)}h left`;
 }
 
 export function isInstantOwner(
@@ -100,10 +132,39 @@ export function saveUserInstants(list: UserInstant[], uid: string | null = activ
   }
 }
 
+function pruneSeenMap(raw: Record<string, number>): Record<string, number> {
+  const cutoff = Date.now() - SEEN_RETENTION_MS;
+  const out: Record<string, number> = {};
+  for (const [id, ts] of Object.entries(raw)) {
+    if (typeof ts === "number" && ts > cutoff) out[id] = ts;
+  }
+  return out;
+}
+
+function loadSeenMap(uid: string | null): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(seenKeyForUid(uid));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+    return pruneSeenMap(parsed as Record<string, number>);
+  } catch {
+    return {};
+  }
+}
+
+function saveSeenMap(map: Record<string, number>, uid: string | null) {
+  try {
+    localStorage.setItem(seenKeyForUid(uid), JSON.stringify(pruneSeenMap(map)));
+  } catch {
+    /* ignore */
+  }
+}
+
 function friendlyInstantError(err: unknown): string {
   const code = (err as { code?: string })?.code || "";
   const msg = (err as { message?: string })?.message || "";
-  if (code === "permission-denied") return "Cloud permissions denied sharing this Instant.";
+  if (code === "permission-denied") return "Cloud permissions denied sharing this Story.";
   if (code === "unavailable" || /offline|network/i.test(msg)) return "Offline — saved on this device until connected.";
   return "Could not sync to cloud yet. Tap Retry.";
 }
@@ -129,6 +190,8 @@ function fromDoc(
     quote: String(d.quote || ""),
     photo: d.photo ? String(d.photo) : undefined,
     musicTrack: d.musicTrack ? String(d.musicTrack) : undefined,
+    pulseLabel: d.pulseLabel ? String(d.pulseLabel) : undefined,
+    workoutId: d.workoutId ? String(d.workoutId) : undefined,
     createdAtMs: createdMs,
     createdAt: formatRelativeAge(createdMs),
     expiresAt: typeof d.expiresAt === "number" ? d.expiresAt : createdMs + ONE_DAY_MS,
@@ -145,6 +208,8 @@ function buildPayload(item: {
   vibe?: string;
   photo?: string;
   musicTrack?: string;
+  pulseLabel?: string;
+  workoutId?: string;
   expiresAt: number;
 }) {
   return {
@@ -157,6 +222,8 @@ function buildPayload(item: {
       ? item.photo
       : "",
     musicTrack: clampChars(item.musicTrack ?? "", 80),
+    pulseLabel: clampChars(item.pulseLabel ?? "", 48),
+    workoutId: clampChars(item.workoutId ?? "", 64),
     createdAt: serverTimestamp(),
     expiresAt: Math.round(item.expiresAt),
   };
@@ -168,6 +235,7 @@ interface StoreState {
   uid: string | null;
   localList: UserInstant[];
   remoteList: UserInstant[];
+  seenMap: Record<string, number>;
   lastSyncError: string | null;
 }
 
@@ -175,6 +243,7 @@ let store: StoreState = {
   uid: null,
   localList: [],
   remoteList: [],
+  seenMap: {},
   lastSyncError: null,
 };
 
@@ -185,6 +254,7 @@ const inFlightUploads = new Map<string, Promise<boolean>>();
 let subCount = 0;
 let activeSubKey = "";
 let stopSubs: (() => void) | null = null;
+let seenSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
 function emitStore() {
   listeners.forEach((l) => l());
@@ -202,6 +272,21 @@ function emitRemoteBuckets() {
   setStore({ remoteList: deduped });
 }
 
+function scheduleSeenCloudSync(uid: string | null) {
+  if (!uid || DEMO) return;
+  if (seenSyncTimer) clearTimeout(seenSyncTimer);
+  seenSyncTimer = setTimeout(() => {
+    seenSyncTimer = null;
+    if (store.uid !== uid) return;
+    const pruned = pruneSeenMap(store.seenMap);
+    void setDoc(
+      doc(db, "users", uid, "storyMeta", "seen"),
+      { ids: pruned, updatedAt: serverTimestamp() },
+      { merge: true },
+    ).catch(() => { /* local seen map persists offline */ });
+  }, 600);
+}
+
 function syncSub(uid: string | null, followeeKey: string) {
   const key = `${uid ?? ""}|${followeeKey}`;
   if (key === activeSubKey && stopSubs) return;
@@ -211,12 +296,31 @@ function syncSub(uid: string | null, followeeKey: string) {
   activeSubKey = key;
   buckets.clear();
 
+  const initialSeen = loadSeenMap(uid ?? null);
   if (!uid || DEMO) {
-    setStore({ uid: uid ?? null, localList: loadUserInstants(uid ?? null), remoteList: [], lastSyncError: null });
+    setStore({
+      uid: uid ?? null,
+      localList: loadUserInstants(uid ?? null),
+      remoteList: [],
+      seenMap: initialSeen,
+      lastSyncError: null,
+    });
     return;
   }
 
-  setStore({ uid, localList: loadUserInstants(uid), remoteList: [] });
+  setStore({ uid, localList: loadUserInstants(uid), remoteList: [], seenMap: initialSeen });
+
+  // Hydrate persistent server seen state once per account session.
+  void getDoc(doc(db, "users", uid, "storyMeta", "seen"))
+    .then((snap) => {
+      if (store.uid !== uid || !snap.exists()) return;
+      const remoteIds = snap.data()?.ids as Record<string, number> | undefined;
+      if (!remoteIds || typeof remoteIds !== "object") return;
+      const merged = pruneSeenMap({ ...remoteIds, ...store.seenMap });
+      saveSeenMap(merged, uid);
+      setStore({ seenMap: merged });
+    })
+    .catch(() => { /* offline keeps local seen map */ });
 
   const unsubs: Array<() => void> = [];
   unsubs.push(
@@ -325,6 +429,8 @@ async function uploadInstantToCloud(
     vibe: item.vibe,
     photo: item.photo,
     musicTrack: item.musicTrack,
+    pulseLabel: item.pulseLabel,
+    workoutId: item.workoutId,
     expiresAt,
   });
 
@@ -335,6 +441,8 @@ async function uploadInstantToCloud(
           vibe: payload.vibe,
           photo: payload.photo,
           musicTrack: payload.musicTrack,
+          pulseLabel: payload.pulseLabel,
+          workoutId: payload.workoutId,
         }).catch((err) => {
           if ((err as { code?: string })?.code === "not-found") {
             return setDoc(doc(db, col, item.id), payload);
@@ -363,7 +471,7 @@ async function uploadInstantToCloud(
   return p;
 }
 
-/** Shared hook syncing local UID cache and multi-user Cloud Instants across Home & Reels. */
+/** Shared hook syncing local UID cache, multi-user Cloud Stories/Instants, and per-viewer Seen state. */
 export function useUserInstants() {
   const authState = useAuthUser();
   const me = useMyIdentity();
@@ -398,7 +506,7 @@ export function useUserInstants() {
   const ownerNameResolved = clampChars(me.name || auth.currentUser?.displayName || "Athlete", 60);
   const ownerAvatarResolved = me.avatar && me.avatar.length <= 480 ? me.avatar : "";
 
-  // Backfill any un-synced local Instants created offline or before Cloud Instants existed.
+  // Backfill any un-synced local Instants/Stories created offline or before Cloud sync existed.
   useEffect(() => {
     if (!uid || DEMO) return;
     const remoteIds = new Set(state.remoteList.map((r) => r.id));
@@ -447,10 +555,93 @@ export function useUserInstants() {
     });
   }, [state.remoteList, state.localList, blocked, uid]);
 
+  const isSeen = useCallback(
+    (id: string) => Boolean(state.seenMap[id]),
+    [state.seenMap],
+  );
+
+  const markInstantViewed = useCallback(
+    (id: string) => {
+      if (!id || state.seenMap[id]) return;
+      const nextSeen = { ...state.seenMap, [id]: Date.now() };
+      saveSeenMap(nextSeen, uid);
+      setStore({ seenMap: nextSeen });
+      scheduleSeenCloudSync(uid);
+    },
+    [state.seenMap, uid],
+  );
+
+  const storiesByUser = useMemo(() => {
+    const grouped = new Map<string, UserStoryGroup>();
+    for (const item of instants) {
+      const key = isInstantOwner(item, uid) ? (uid ?? "guest") : (item.ownerUid || "unknown");
+      if (!key || key === "unknown") continue;
+      let grp = grouped.get(key);
+      if (!grp) {
+        const isMine = key === (uid ?? "guest");
+        grp = {
+          uid: key,
+          name: isMine ? ownerNameResolved : (item.ownerName || "Athlete"),
+          avatar: isMine ? (ownerAvatarResolved || item.ownerAvatar) : item.ownerAvatar,
+          items: [],
+          unseenCount: 0,
+          hasUnseen: false,
+          latestMs: 0,
+          nextExpiresAt: undefined,
+          isMine,
+        };
+        grouped.set(key, grp);
+      }
+      grp.items.push(item);
+      if (!state.seenMap[item.id]) {
+        grp.unseenCount += 1;
+        grp.hasUnseen = true;
+      }
+      if ((item.createdAtMs ?? 0) > grp.latestMs) grp.latestMs = item.createdAtMs ?? 0;
+      if (item.expiresAt && (!grp.nextExpiresAt || item.expiresAt > grp.nextExpiresAt)) {
+        grp.nextExpiresAt = item.expiresAt;
+      }
+    }
+    // Inside each user's Story Deck, order chronologically (oldest -> newest frame) like Instagram Stories.
+    for (const grp of grouped.values()) {
+      grp.items.sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+    }
+    return grouped;
+  }, [instants, state.seenMap, uid, ownerNameResolved, ownerAvatarResolved]);
+
+  const hasUnseenStoryForUser = useCallback(
+    (targetUid: string | null | undefined) => {
+      if (!targetUid) return false;
+      return Boolean(storiesByUser.get(targetUid)?.hasUnseen);
+    },
+    [storiesByUser],
+  );
+
+  const getStoriesForUser = useCallback(
+    (targetUid: string | null | undefined): UserInstant[] => {
+      if (!targetUid) return [];
+      return storiesByUser.get(targetUid)?.items ?? [];
+    },
+    [storiesByUser],
+  );
+
+  const myInstants = useMemo(
+    () => instants.filter((x) => isInstantOwner(x, uid)),
+    [instants, uid],
+  );
+
+  const unseenPeerInstants = useMemo(
+    () => instants.filter((x) => !isInstantOwner(x, uid) && !state.seenMap[x.id]),
+    [instants, uid, state.seenMap],
+  );
+
+  const seenPeerInstants = useMemo(
+    () => instants.filter((x) => !isInstantOwner(x, uid) && Boolean(state.seenMap[x.id])),
+    [instants, uid, state.seenMap],
+  );
+
   const addInstant = (item: Omit<UserInstant, "id" | "createdAt">): UserInstant => {
     const curUid = activeUid() ?? uid;
-    // Always default to Public ("public") unless explicitly chosen "followers",
-    // so new accounts without an explicit `accountPublic` flag still appear across users.
     const audience: InstantAudience = item.audience === "followers" ? "followers" : "public";
     const id = `inst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nowMs = Date.now();
@@ -465,19 +656,21 @@ export function useUserInstants() {
       ownerName,
       ownerAvatar: safeAvatar || undefined,
       audience,
+      pulseLabel: item.pulseLabel ? clampChars(item.pulseLabel, 48) : undefined,
+      workoutId: item.workoutId ? clampChars(item.workoutId, 64) : undefined,
       createdAtMs: nowMs,
       createdAt: "Just now",
       expiresAt,
       remote: false,
       synced: DEMO ? true : (curUid ? undefined : false),
-      syncError: DEMO || curUid ? undefined : "Sign in so friends can see this Instant.",
+      syncError: DEMO || curUid ? undefined : "Sign in so friends can see this Story.",
     };
 
     const nextLocal = [created, ...loadUserInstants(curUid)].slice(0, 12);
     saveUserInstants(nextLocal, curUid);
     setStore({
       localList: nextLocal,
-      lastSyncError: DEMO || curUid ? null : "Sign in so friends can see this Instant.",
+      lastSyncError: DEMO || curUid ? null : "Sign in so friends can see this Story.",
     });
 
     if (curUid && !DEMO) {
@@ -491,7 +684,7 @@ export function useUserInstants() {
     if (DEMO) return;
     const curUid = activeUid() ?? uid;
     if (!curUid) {
-      setStore({ lastSyncError: "Sign in so friends can see this Instant." });
+      setStore({ lastSyncError: "Sign in so friends can see this Story." });
       return;
     }
     const target = instants.find((x) => x.id === id);
@@ -518,6 +711,8 @@ export function useUserInstants() {
           ? patch.photo
           : "",
       musicTrack: clampChars(patch.musicTrack ?? "", 80),
+      pulseLabel: clampChars(patch.pulseLabel ?? "", 48),
+      workoutId: clampChars(patch.workoutId ?? "", 64),
     };
     const mergedItem: UserInstant = { ...target, ...patch, ...cleanPatch, audience: nextAudience };
 
@@ -593,6 +788,14 @@ export function useUserInstants() {
   return {
     uid,
     instants,
+    myInstants,
+    unseenPeerInstants,
+    seenPeerInstants,
+    storiesByUser,
+    isSeen,
+    markInstantViewed,
+    hasUnseenStoryForUser,
+    getStoriesForUser,
     lastSyncError: state.lastSyncError,
     clearSyncError,
     addInstant,

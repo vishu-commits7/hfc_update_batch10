@@ -9,6 +9,8 @@ import { useMyIdentity, useFollowEdges } from "./useSocial";
 import { ErrorState, EmptyState, EmptyAction, SkeletonRows } from "../../shared/ui/StateViews";
 import { getAllFeedReels, getCreatorById } from "../reels/socialFeed";
 import { tapFeedback } from "../../core/haptics";
+import { InstantViewerModal } from "../reels/InstantModals";
+import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {
   onClose: () => void;
@@ -29,6 +31,8 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
+  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 250); return () => clearTimeout(t); }, []);
 
@@ -136,10 +140,27 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                 <ul className="space-y-1">
                   {people.filter(p => !blocked.has(p.uid)).map(p => {
                     const st = edges.outgoing.get(p.uid);
+                    const hasUnseen = hasUnseenStoryForUser(p.uid);
+                    const peerStories = getStoriesForUser(p.uid);
                     return (
                       <li key={p.uid} className="flex items-center gap-3 rounded-2xl px-1 py-2">
-                        <button onClick={() => onOpenProfile(p.uid)} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-70">
-                          <Avatar src={p.avatarUrl} name={p.displayName} size={46} />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            if (peerStories.length > 0) {
+                              e.stopPropagation();
+                              tapFeedback();
+                              setViewingStories(peerStories);
+                            } else {
+                              onOpenProfile(p.uid);
+                            }
+                          }}
+                          aria-label={hasUnseen ? `View ${p.displayName}'s Story` : `Open ${p.displayName}'s profile`}
+                          className="shrink-0 rounded-full active:scale-95"
+                        >
+                          <Avatar src={p.avatarUrl} name={p.displayName} size={46} storyRing={hasUnseen ? "unseen" : "none"} />
+                        </button>
+                        <button onClick={() => onOpenProfile(p.uid)} className="flex min-w-0 flex-1 items-center text-left active:opacity-70">
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold">{p.displayName}</span>
                             <span className="block truncate text-xs text-ink-3">@{p.handle}</span>
@@ -182,6 +203,17 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
           )}
         </div>
       </div>
+      <InstantViewerModal
+        instant={viewingStories?.[0] ?? null}
+        frames={viewingStories ?? undefined}
+        currentUid={instantUid}
+        onClose={() => setViewingStories(null)}
+        onMarkViewed={markInstantViewed}
+        onRetrySync={retryInstantSync}
+        onOpenProfile={(u) => { setViewingStories(null); onOpenProfile(u); }}
+        onEdit={() => {}}
+        onDelete={removeInstant}
+      />
     </OverlayPortal>
   );
 }

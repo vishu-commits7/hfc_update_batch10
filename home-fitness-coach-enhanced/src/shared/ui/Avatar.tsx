@@ -6,21 +6,32 @@ interface AvatarProps {
   size?: number;
   className?: string;
   ring?: boolean;
+  storyRing?: "unseen" | "none";
   shape?: "circle" | "squircle";
 }
 
-/** Avatar that falls back to a coloured initial instead of a broken image. */
-export default function Avatar({ src, name = "A", size = 40, className = "", ring = false, shape = "circle" }: AvatarProps) {
+/** Avatar that falls back to a coloured initial instead of a broken image, with optional Story ring. */
+export default function Avatar({
+  src,
+  name = "A",
+  size = 40,
+  className = "",
+  ring = false,
+  storyRing = "none",
+  shape = "circle",
+}: AvatarProps) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   const initial = (name.trim()[0] || "A").toUpperCase();
   const hue = [...name].reduce((a, c) => (a + c.charCodeAt(0)) % 360, 0);
   const radius = shape === "squircle" ? "rounded-2xl" : "rounded-full";
+  const innerRadius = shape === "squircle" ? "rounded-[13px]" : "rounded-full";
 
-  return (
+  const avatarContent = (
     <div
-      className={`relative shrink-0 overflow-hidden ${radius} bg-graphite ${ring ? "ring-2 ring-volt/70" : "border border-line"} ${className}`}
-      style={{ width: size, height: size }}
+      className={`relative h-full w-full overflow-hidden ${storyRing === "unseen" ? innerRadius : radius} bg-graphite ${
+        storyRing === "unseen" ? "" : ring ? "ring-2 ring-volt/70" : "border border-line"
+      }`}
     >
       {src && !failed ? (
         <img
@@ -40,6 +51,25 @@ export default function Avatar({ src, name = "A", size = 40, className = "", rin
           {initial}
         </div>
       )}
+    </div>
+  );
+
+  if (storyRing === "unseen") {
+    return (
+      <div
+        className={`relative shrink-0 ${radius} bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981] p-[2.5px] shadow-xs ${className}`}
+        style={{ width: size, height: size }}
+      >
+        <div className={`h-full w-full ${innerRadius} bg-carbon p-[1.5px]`}>
+          {avatarContent}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`relative shrink-0 ${className}`} style={{ width: size, height: size }}>
+      {avatarContent}
     </div>
   );
 }

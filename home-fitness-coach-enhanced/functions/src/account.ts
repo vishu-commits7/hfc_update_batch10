@@ -28,11 +28,11 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async req => {
   await getStorage().bucket().deleteFiles({ prefix: `reels/${uid}/` }).catch(() => {});
   await getStorage().bucket().deleteFiles({ prefix: `reels-private/${uid}/` }).catch(() => {});
 
-  // likes this user left on reels (doc id = uid under reelLikes/{reelId}/users)
+  // likes & story sparks this user left (doc id = uid under reelLikes/{id}/users or instantSparks/{id}/users)
   const likeQ = db().collectionGroup("users").where("uid", "==", uid);
   for (;;) {
     const snap = await likeQ.limit(300).get();
-    const likes = snap.docs.filter(d => d.ref.parent.parent?.parent.id === "reelLikes");
+    const likes = snap.docs.filter(d => ["reelLikes", "instantSparks"].includes(d.ref.parent.parent?.parent.id || ""));
     if (!likes.length) break;
     await Promise.all(likes.map(d => d.ref.delete()));
     if (likes.length < snap.size) break; // only the profile doc is left in the results

@@ -16,6 +16,8 @@ import { useMyIdentity, useFollowEdges, setMyAvatarFromFile } from "./useSocial"
 import { tapFeedback, successFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { useBlocked, unblockUser } from "../safety/blocks";
+import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
+import { formatTimeRemaining, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {
   uid: string;
@@ -49,6 +51,22 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   const nameRef = useRef<HTMLInputElement | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const {
+    uid: instantUid,
+    getStoriesForUser,
+    hasUnseenStoryForUser,
+    markInstantViewed,
+    addInstant,
+    updateInstant,
+    removeInstant,
+    retryInstantSync,
+  } = useUserInstants();
+  const userStories = getStoriesForUser(uid);
+  const hasUnseenStory = hasUnseenStoryForUser(uid);
+  const latestExpiresAt = userStories[userStories.length - 1]?.expiresAt;
+  const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [editingStory, setEditingStory] = useState<UserInstant | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -177,19 +195,31 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
             <>
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
-                  <Avatar src={shown.avatarUrl} name={shown.displayName} size={96} ring shape="squircle" />
+                  <button
+                    type="button"
+                    disabled={userStories.length === 0 && !(isMe && !readOnly)}
+                    onClick={() => {
+                      tapFeedback();
+                      if (userStories.length > 0) {
+                        setStoryViewerOpen(true);
+                      } else if (isMe && !readOnly) {
+                        setEditingStory(null);
+                        setStoryComposerOpen(true);
+                      }
+                    }}
+                    aria-label={userStories.length > 0 ? "View Story" : isMe ? "Add Story" : undefined}
+                    className="rounded-full transition active:scale-95 disabled:active:scale-100"
+                  >
+                    <Avatar
+                      src={shown.avatarUrl}
+                      name={shown.displayName}
+                      size={96}
+                      shape="circle"
+                      storyRing={hasUnseenStory ? "unseen" : "none"}
+                    />
+                  </button>
                   {isMe && !readOnly && (
-                    <>
-                      <button
-                        onClick={() => fileRef.current?.click()}
-                        disabled={avatarBusy}
-                        aria-label="Change profile photo"
-                        className="absolute -bottom-1 -right-1 flex h-10 w-10 items-center justify-center rounded-full border-2 border-void bg-volt text-void shadow active:scale-95"
-                      >
-                        {avatarBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-                      </button>
-                      <input key="public-avatar-file" ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickAvatar} />
-                    </>
+                    <input key="public-avatar-file" ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickAvatar} />
                   )}
                 </div>
 
@@ -231,6 +261,16 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   <>
                     <h2 className="mt-4 text-xl font-bold">{shown.displayName}</h2>
                     <p className="text-sm text-ink-3">@{shown.handle}</p>
+                    {hasUnseenStory && userStories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => { tapFeedback(); setStoryViewerOpen(true); }}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-volt/35 bg-volt/10 px-3 py-1 text-[11px] font-bold text-volt active:scale-95"
+                      >
+                        <span>View Story</span>
+                        {latestExpiresAt && <span className="text-ink-2">· {formatTimeRemaining(latestExpiresAt)}</span>}
+                      </button>
+                    )}
                     {isMe && !readOnly ? (
                       <button
                         type="button"
@@ -336,9 +376,21 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
 
               {isMe && !readOnly && !editing && (
                 <div className="mx-auto mt-5 max-w-sm space-y-2">
-                  <button type="button" onClick={() => startEdit("name")} className="flex min-h-[46px] w-full items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
-                    Edit name &amp; bio
-                  </button>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => startEdit("name")} className="flex min-h-[46px] flex-1 items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
+                      Edit name &amp; bio
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      disabled={avatarBusy}
+                      aria-label="Change profile photo"
+                      className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite px-4 text-sm font-semibold text-ink active:scale-95"
+                    >
+                      {avatarBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+                      <span>Photo</span>
+                    </button>
+                  </div>
                   <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-3">
                     {isAcctPublic ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
                     {isAcctPublic ? "Public account" : "Private account"} · change in Settings
@@ -353,6 +405,37 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
             </>
           )}
         </div>
+        <InstantComposerModal
+          open={storyComposerOpen}
+          initial={editingStory}
+          titleLabel="Story"
+          onClose={() => { setStoryComposerOpen(false); setEditingStory(null); }}
+          onSave={(data) => {
+            if (editingStory) updateInstant(editingStory.id, data);
+            else addInstant(data);
+            setStoryComposerOpen(false);
+            setEditingStory(null);
+          }}
+        />
+        <InstantViewerModal
+          instant={storyViewerOpen ? (userStories[0] ?? null) : null}
+          frames={storyViewerOpen ? userStories : undefined}
+          currentUid={instantUid}
+          onClose={() => setStoryViewerOpen(false)}
+          onMarkViewed={markInstantViewed}
+          onRetrySync={retryInstantSync}
+          onAddFrame={isMe && !readOnly ? () => {
+            setStoryViewerOpen(false);
+            setEditingStory(null);
+            setStoryComposerOpen(true);
+          } : undefined}
+          onEdit={(inst) => {
+            setStoryViewerOpen(false);
+            setEditingStory(inst);
+            setStoryComposerOpen(true);
+          }}
+          onDelete={removeInstant}
+        />
       </div>
     </OverlayPortal>
   );

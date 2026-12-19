@@ -6,7 +6,7 @@ import {
   Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus,
 } from "lucide-react";
 import { APP_MUSIC_TRACKS, startBeatLoop, unlockBeatAudio } from "./musicTracks";
-import { isInstantOwner, useUserInstants, type UserInstant } from "./instantsStore";
+import { formatTimeRemaining, useUserInstants, type UserInstant, type UserStoryGroup } from "./instantsStore";
 import { InstantComposerModal, InstantViewerModal } from "./InstantModals";
 import ReelCreatorStudio from "./ReelCreatorStudio";
 import ReelCommentsDrawer from "./ReelCommentsDrawer";
@@ -514,11 +514,42 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const [instantsOpen, setInstantsOpen] = useState(false);
   const [instantComposerOpen, setInstantComposerOpen] = useState(false);
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
-  const [viewingInstant, setViewingInstant] = useState<UserInstant | null>(null);
-  const { uid: instantUid, instants, lastSyncError, clearSyncError, addInstant, updateInstant, removeInstant, retryInstantSync } = useUserInstants();
-  const liveViewingInstant = viewingInstant
-    ? (instants.find((x) => x.id === viewingInstant.id) ?? viewingInstant)
-    : null;
+  const [viewingOwnerUid, setViewingOwnerUid] = useState<string | null>(null);
+  const [viewingInitialIdx, setViewingInitialIdx] = useState(0);
+  const [showViewedPeers, setShowViewedPeers] = useState(false);
+  const {
+    uid: instantUid,
+    storiesByUser,
+    isSeen,
+    markInstantViewed,
+    unseenPeerInstants,
+    hasUnseenStoryForUser,
+    lastSyncError,
+    clearSyncError,
+    addInstant,
+    updateInstant,
+    removeInstant,
+    retryInstantSync,
+  } = useUserInstants();
+  const ownStoryKey = instantUid ?? "guest";
+  const myStoryGroup = storiesByUser.get(ownStoryKey) ?? null;
+  const peerStoryGroups = useMemo(
+    () => [...storiesByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
+    [storiesByUser],
+  );
+  const unseenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => g.hasUnseen), [peerStoryGroups]);
+  const seenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => !g.hasUnseen), [peerStoryGroups]);
+  const activeDeck = viewingOwnerUid ? (storiesByUser.get(viewingOwnerUid)?.items ?? []) : [];
+  const hasUnreadInstants = unseenPeerInstants.length > 0 || hasUnseenStoryForUser(ownStoryKey);
+
+  const openStoryGroup = (grp: UserStoryGroup) => {
+    void tapFeedback();
+    unlockBeatAudio();
+    const firstUnseen = grp.items.findIndex((x) => !isSeen(x.id));
+    setInstantsOpen(false);
+    setViewingInitialIdx(firstUnseen >= 0 ? firstUnseen : 0);
+    setViewingOwnerUid(grp.uid);
+  };
   const [musicOpen, setMusicOpen] = useState(false);
 
   useBackClose(instantsOpen, () => setInstantsOpen(false));
@@ -686,7 +717,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
               }`}
             >
               <Zap className="h-4 w-4" />
-              {instants.length > 0 && (
+              {hasUnreadInstants && (
                 <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-volt" />
               )}
             </button>
@@ -739,46 +770,66 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                 <span className="text-[10px] font-semibold text-white/90">Add</span>
               </button>
 
-              {instants.length > 0 &&
-                instants.map((inst) => {
-                  const own = isInstantOwner(inst, instantUid);
-                  const label = own ? (inst.vibe || inst.quote) : (inst.ownerName || inst.vibe || inst.quote);
+              {(myStoryGroup || unseenPeerGroups.length > 0 || (showViewedPeers && seenPeerGroups.length > 0)) &&
+                [
+                  ...(myStoryGroup ? [myStoryGroup] : []),
+                  ...unseenPeerGroups,
+                  ...(showViewedPeers ? seenPeerGroups : []),
+                ].map((grp) => {
+                  const latest = grp.items[grp.items.length - 1];
+                  const label = grp.isMine ? (latest.vibe || latest.quote || "Your Story") : grp.name;
                   return (
                   <button
-                    key={inst.id}
+                    key={grp.uid}
                     type="button"
-                    onClick={() => {
-                      void tapFeedback();
-                      unlockBeatAudio();
-                      setInstantsOpen(false);
-                      setViewingInstant(inst);
-                    }}
-                    className="group flex shrink-0 flex-col items-center gap-1"
+                    onClick={() => openStoryGroup(grp)}
+                    className={`group flex shrink-0 flex-col items-center gap-1 ${
+                      !grp.isMine && !grp.hasUnseen ? "opacity-60" : ""
+                    }`}
                   >
-                    <span className="block h-12 w-12 rounded-full border-2 border-white/75 p-[2px]">
-                      <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-zinc-900 text-center text-[9px] font-bold text-white">
+                    <span
+                      className={`block h-12 w-12 rounded-full p-[2px] ${
+                        grp.hasUnseen
+                          ? "bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981]"
+                          : "border border-white/25"
+                      }`}
+                    >
+                      <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-black bg-zinc-900 text-center text-[9px] font-bold text-white">
                         <span className="text-[11px] font-bold tracking-wider">
                           {(label || "IN").trim().slice(0, 2).toUpperCase()}
                         </span>
-                        {inst.photo ? (
-                          <img src={inst.photo} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
-                        ) : !own && inst.ownerAvatar ? (
-                          <img src={inst.ownerAvatar} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                        {latest.photo ? (
+                          <img src={latest.photo} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                        ) : !grp.isMine && grp.avatar ? (
+                          <img src={grp.avatar} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
                         ) : null}
                       </span>
                     </span>
                     <span className="max-w-[80px] truncate text-center text-[10px] font-semibold text-white/90">
                       {label}
                     </span>
-                    {inst.musicTrack && (
+                    {latest.musicTrack ? (
                       <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/85">
                         <Music className="h-2.5 w-2.5 shrink-0" />
-                        <span className="truncate">{inst.musicTrack.split(" - ")[0]}</span>
+                        <span className="truncate">{latest.musicTrack.split(" - ")[0]}</span>
                       </span>
-                    )}
+                    ) : grp.isMine && grp.nextExpiresAt ? (
+                      <span className="max-w-[80px] truncate text-[9px] text-white/65">
+                        {formatTimeRemaining(grp.nextExpiresAt)}
+                      </span>
+                    ) : null}
                   </button>
                   );
                 })}
+              {seenPeerGroups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { void tapFeedback(); setShowViewedPeers((v) => !v); }}
+                  className="shrink-0 self-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/80"
+                >
+                  {showViewedPeers ? "Hide" : `Viewed (${seenPeerGroups.length})`}
+                </button>
+              )}
             </div>
             {lastSyncError && (
               <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
@@ -994,6 +1045,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
         open={instantComposerOpen}
         initial={editingInstant}
         darkSurface
+        titleLabel="Instant"
         onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
         onSave={(data) => {
           if (editingInstant) {
@@ -1007,13 +1059,22 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
       />
 
       <InstantViewerModal
-        instant={liveViewingInstant}
+        instant={activeDeck[0] ?? null}
+        frames={activeDeck}
+        initialIndex={viewingInitialIdx}
         currentUid={instantUid}
         darkSurface
-        onClose={() => setViewingInstant(null)}
+        onClose={() => setViewingOwnerUid(null)}
+        onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}
+        onOpenProfile={(u) => setProfileUid(u)}
+        onAddFrame={() => {
+          setViewingOwnerUid(null);
+          setEditingInstant(null);
+          setInstantComposerOpen(true);
+        }}
         onEdit={(inst) => {
-          setViewingInstant(null);
+          setViewingOwnerUid(null);
           setEditingInstant(inst);
           setInstantComposerOpen(true);
         }}

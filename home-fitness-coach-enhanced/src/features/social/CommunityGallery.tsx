@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Heart, MessageCircle, Camera, X, Send, Loader2,
-  Trash2, ImageOff, UserCircle2,
+  Trash2, ImageOff, Flag,
 } from "lucide-react";
 import { ErrorState, EmptyState, EmptyAction, SkeletonLines } from "../../shared/ui/StateViews";
 import { useAuthUser, getUserProfile, UserProfileDoc } from "../../core/useAuth";
@@ -18,7 +18,8 @@ import Avatar from "../../shared/ui/Avatar";
 import { useMyIdentity } from "./useSocial";
 import { useBlocked } from "../safety/blocks";
 import ReportSheet, { type ReportTarget } from "../safety/ReportSheet";
-import { Flag } from "lucide-react";
+import { InstantViewerModal } from "../reels/InstantModals";
+import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface CommunityGalleryProps {
   onBack: () => void;
@@ -63,6 +64,8 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
   const me = useMyIdentity();
   const blocked = useBlocked();
   const [feedMax, setFeedMax] = useState(30); // newest 30; "Load more" adds 30
+  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   useEffect(() => {
     setFeedError(null);
@@ -95,8 +98,8 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
             <h1 className="font-sans text-2xl font-black uppercase tracking-tight text-ink">Progress Feed</h1>
           </div>
         </div>
-        <button aria-label="Open your profile" onClick={() => setProfileUid(uid)} className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-graphite">
-          <Avatar src={me.avatar} name={me.name} size={40} />
+        <button aria-label="Open your profile" onClick={() => setProfileUid(uid)} className="flex shrink-0 items-center justify-center rounded-full">
+          <Avatar src={me.avatar} name={me.name} size={40} storyRing={hasUnseenStoryForUser(uid) ? "unseen" : "none"} />
         </button>
       </div>
       {tab === "feed" && (
@@ -127,6 +130,11 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
                 myUid={uid}
                 onOpenComments={() => setCommentsPost(post)}
                 onOpenProfile={() => setProfileUid(post.uid)}
+                onOpenStory={() => {
+                  const s = getStoriesForUser(post.uid);
+                  if (s.length > 0) setViewingStories(s);
+                }}
+                hasUnseenStory={hasUnseenStoryForUser(post.uid)}
                 onDeleted={() => {}}
               />
             ))}
@@ -147,6 +155,17 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
       {profileUid && (
         <PublicProfileSheet uid={profileUid} onClose={() => setProfileUid(null)} />
       )}
+      <InstantViewerModal
+        instant={viewingStories?.[0] ?? null}
+        frames={viewingStories ?? undefined}
+        currentUid={instantUid}
+        onClose={() => setViewingStories(null)}
+        onMarkViewed={markInstantViewed}
+        onRetrySync={retryInstantSync}
+        onOpenProfile={(u) => { setViewingStories(null); setProfileUid(u); }}
+        onEdit={() => {}}
+        onDelete={removeInstant}
+      />
     </div>
   );
 }
@@ -177,8 +196,8 @@ function PostCardSkeleton() {
   );
 }
 
-function PostCard({ post, myUid, onOpenComments, onOpenProfile, onDeleted }: {
-  key?: string; post: CommunityPost; myUid: string; onOpenComments: () => void; onOpenProfile: () => void; onDeleted: () => void;
+function PostCard({ post, myUid, onOpenComments, onOpenProfile, onOpenStory, hasUnseenStory, onDeleted }: {
+  key?: string; post: CommunityPost; myUid: string; onOpenComments: () => void; onOpenProfile: () => void; onOpenStory?: () => void; hasUnseenStory?: boolean; onDeleted: () => void;
 }) {
   const liked = post.likedBy?.includes(myUid);
   const [busy, setBusy] = useState(false);
@@ -199,26 +218,43 @@ function PostCard({ post, myUid, onOpenComments, onOpenProfile, onDeleted }: {
 
   return (
     <div className="overflow-hidden rounded-3xl border border-line bg-carbon shadow-sm">
-      <button onClick={onOpenProfile} className="flex w-full items-center gap-2.5 px-4 py-3 text-left">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-graphite">
-          {post.avatarUrl ? <img src={post.avatarUrl} className="h-full w-full object-cover" alt="" /> : <UserCircle2 className="h-5 w-5 text-ink-3" />}
-        </div>
-        <div className="min-w-0 flex-1">
+      <div className="flex w-full items-center gap-2.5 px-4 py-3 text-left">
+        <button
+          type="button"
+          onClick={() => {
+            if (hasUnseenStory && onOpenStory) {
+              tapFeedback();
+              onOpenStory();
+            } else {
+              onOpenProfile();
+            }
+          }}
+          aria-label={hasUnseenStory ? `View ${post.displayName || "Athlete"}'s Story` : `Open ${post.displayName || "Athlete"}'s profile`}
+          className="shrink-0 rounded-full active:scale-95"
+        >
+          <Avatar
+            src={post.avatarUrl}
+            name={post.displayName || "Athlete"}
+            size={34}
+            storyRing={hasUnseenStory ? "unseen" : "none"}
+          />
+        </button>
+        <button type="button" onClick={onOpenProfile} className="min-w-0 flex-1 text-left">
           <p className="truncate text-xs font-black text-ink">{post.displayName || "Anonymous"}</p>
           <p className="text-[11px] text-ink-3">{timeAgo(post.createdAt)}</p>
-        </div>
+        </button>
         {post.uid === myUid ? (
-          <span onClick={(e) => { e.stopPropagation(); handleDelete(); }} className="rounded-full p-1.5 text-ink-3 hover:bg-red-50 hover:text-red-400">
+          <span onClick={() => handleDelete()} className="cursor-pointer rounded-full p-1.5 text-ink-3 hover:bg-red-50 hover:text-red-400">
             <Trash2 className="h-4 w-4" />
           </span>
         ) : (
-          <span role="button" aria-label="Report this post" onClick={(e) => { e.stopPropagation(); tapFeedback(); setReport({ type: "post", targetId: post.id, ownerUid: post.uid, ownerName: post.displayName || "this person" }); }} className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3">
+          <span role="button" aria-label="Report this post" onClick={() => { tapFeedback(); setReport({ type: "post", targetId: post.id, ownerUid: post.uid, ownerName: post.displayName || "this person" }); }} className="flex h-11 w-11 items-center justify-center rounded-full text-ink-3">
             <Flag className="h-4 w-4" />
           </span>
         )}
-        {report && <span onClick={e => e.stopPropagation()}><ReportSheet target={report} onClose={() => setReport(null)} onDone={msg => setReportMsg(msg)} /></span>}
+        {report && <ReportSheet target={report} onClose={() => setReport(null)} onDone={msg => setReportMsg(msg)} />}
         {reportMsg && <span className="sr-only" role="status">{reportMsg}</span>}
-      </button>
+      </div>
 
       <img src={post.photoUrl} alt={post.caption} className="aspect-square w-full object-cover" />
 
