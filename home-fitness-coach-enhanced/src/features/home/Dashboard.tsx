@@ -18,6 +18,7 @@ import {
   Sparkles,
   Target,
   Trophy,
+  UserPlus,
   Zap,
   CalendarDays,
   BarChart3,
@@ -33,6 +34,7 @@ import { milestoneCard, streakCard, type FlexCardData } from "../progress/flexCa
 import FlexCardSheet from "../progress/FlexCardSheet";
 import { computeAnalytics } from "../progress/analytics";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
+import { goToScreen } from "../../core/navEvents";
 import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
 import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
@@ -40,6 +42,8 @@ import { formatTimeRemaining, useUserInstants, type UserInstant, type UserStoryG
 import { unlockBeatAudio } from "../reels/musicTracks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
 import PublicProfileSheet from "../social/PublicProfileSheet";
+import PeopleSearch from "../social/PeopleSearch";
+import { useMyIdentity } from "../social/useSocial";
 import BiometricRecoveryHub, { computeBiometrics } from "../progress/BiometricRecoveryHub";
 import { clearWorkoutCheckpoint, readWorkoutCheckpoint, type WorkoutCheckpoint } from "../workout/sessionCheckpoint";
 
@@ -157,9 +161,11 @@ function DashboardInner({
     savedWorkouts.length > 0 ? "custom" : "curated",
   );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
+  const myIdentity = useMyIdentity();
   const {
     uid: instantUid,
-    storiesByUser,
+    instantsByUser,
+    friendCount,
     isSeen,
     markInstantViewed,
     lastSyncError,
@@ -175,16 +181,17 @@ function DashboardInner({
   const [viewingInitialIdx, setViewingInitialIdx] = useState(0);
   const [showViewedPeers, setShowViewedPeers] = useState(false);
   const [storyProfileUid, setStoryProfileUid] = useState<string | null>(null);
+  const [findFriendsOpen, setFindFriendsOpen] = useState(false);
 
   const ownStoryKey = instantUid ?? "guest";
-  const myStoryGroup = storiesByUser.get(ownStoryKey) ?? null;
+  const myStoryGroup = instantsByUser.get(ownStoryKey) ?? null;
   const peerStoryGroups = useMemo(
-    () => [...storiesByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
-    [storiesByUser],
+    () => [...instantsByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
+    [instantsByUser],
   );
   const unseenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => g.hasUnseen), [peerStoryGroups]);
   const seenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => !g.hasUnseen), [peerStoryGroups]);
-  const activeDeck = viewingOwnerUid ? (storiesByUser.get(viewingOwnerUid)?.items ?? []) : [];
+  const activeDeck = viewingOwnerUid ? (instantsByUser.get(viewingOwnerUid)?.items ?? []) : [];
 
   const openStoryGroup = (grp: UserStoryGroup) => {
     tapFeedback();
@@ -447,11 +454,11 @@ function DashboardInner({
         <HydrationTrackerCard />
       </motion.div>
 
-      {/* ====================== INSTANTS (1 ROW ONLY) ====================== */}
+      {/* ====================== INSTANTS (6h · FRIENDS ONLY) ====================== */}
       <motion.div variants={staggerChild} className="w-full">
         <div className="mb-2 flex items-center justify-between px-0.5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
-            Instants
+            Instants · Friends
           </span>
           {seenPeerGroups.length > 0 && (
             <button
@@ -481,7 +488,7 @@ function DashboardInner({
             </span>
           </button>
 
-          {(myStoryGroup || unseenPeerGroups.length > 0 || (showViewedPeers && seenPeerGroups.length > 0)) && (
+          {(myStoryGroup || unseenPeerGroups.length > 0 || (showViewedPeers && seenPeerGroups.length > 0) || (myIdentity.signedIn && friendCount === 0)) && (
             <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
               {[
                 ...(myStoryGroup ? [myStoryGroup] : []),
@@ -489,7 +496,7 @@ function DashboardInner({
                 ...(showViewedPeers ? seenPeerGroups : []),
               ].map((grp) => {
                 const latest = grp.items[grp.items.length - 1];
-                const label = grp.isMine ? (latest.vibe || latest.quote || "Your Story") : grp.name;
+                const label = grp.isMine ? "You" : grp.name;
                 return (
                   <button
                     key={grp.uid}
@@ -508,12 +515,12 @@ function DashboardInner({
                     >
                       <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-carbon bg-graphite">
                         <span className="text-xs font-bold tracking-wider text-ink">
-                          {(label || "IN").trim().slice(0, 2).toUpperCase()}
+                          {(grp.name || "A").trim().slice(0, 1).toUpperCase()}
                         </span>
                         {latest.photo ? (
-                          <img src={latest.photo} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
-                        ) : !grp.isMine && grp.avatar ? (
-                          <img src={grp.avatar} alt={label || "Instant"} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                          <img src={latest.photo} alt={label} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
+                        ) : grp.avatar ? (
+                          <img src={grp.avatar} alt={label} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
                         ) : null}
                       </div>
                       {latest.musicTrack && (
@@ -532,12 +539,27 @@ function DashboardInner({
                       </span>
                     ) : grp.isMine && grp.nextExpiresAt ? (
                       <span className="max-w-[78px] truncate text-[9px] font-medium text-ink-3">
-                        {formatTimeRemaining(grp.nextExpiresAt)}
+                        {formatTimeRemaining(grp.nextExpiresAt, "instant")}
                       </span>
                     ) : null}
                   </button>
                 );
               })}
+
+              {myIdentity.signedIn && friendCount === 0 && (
+                <button
+                  type="button"
+                  onClick={() => { tapFeedback(); setFindFriendsOpen(true); }}
+                  className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
+                >
+                  <div className="flex h-14 w-14 items-center justify-center rounded-full border border-dashed border-line-strong bg-graphite text-ink-2 group-hover:text-ink">
+                    <UserPlus className="h-5 w-5" strokeWidth={1.5} />
+                  </div>
+                  <span className="max-w-[72px] truncate text-[11px] font-medium text-ink-2">
+                    Friends
+                  </span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -814,7 +836,8 @@ function DashboardInner({
       <InstantComposerModal
         open={instantComposerOpen}
         initial={editingInstant}
-        titleLabel="Instant"
+        defaultKind="instant"
+        accountPublic={myIdentity.profile?.accountPublic === true}
         pulseSuggestion={{
           label: analytics.currentStreak > 0
             ? `${analytics.currentStreak}d streak · ${biometrics.recoveryScore}% ready`
@@ -838,6 +861,7 @@ function DashboardInner({
         frames={activeDeck}
         initialIndex={viewingInitialIdx}
         currentUid={instantUid}
+        accountPublic={myIdentity.profile?.accountPublic === true}
         onClose={() => setViewingOwnerUid(null)}
         onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}
@@ -861,6 +885,14 @@ function DashboardInner({
 
       {storyProfileUid && (
         <PublicProfileSheet uid={storyProfileUid} onClose={() => setStoryProfileUid(null)} />
+      )}
+
+      {findFriendsOpen && (
+        <PeopleSearch
+          onClose={() => setFindFriendsOpen(false)}
+          onOpenProfile={(u) => { setFindFriendsOpen(false); setStoryProfileUid(u); }}
+          onPickReel={() => { setFindFriendsOpen(false); goToScreen("reels"); }}
+        />
       )}
 
       {/* Dismissible Streak Milestone Banner */}

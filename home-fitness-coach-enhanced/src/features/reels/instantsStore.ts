@@ -6,7 +6,6 @@ import {
   getDoc,
   limit as fsLimit,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -16,13 +15,16 @@ import {
 import { auth, db } from "../../core/firebase";
 import { DEMO } from "../../core/demo";
 import { useAuthUser } from "../../core/useAuth";
+import { listMutualFriends } from "../social/social";
 import { useFollowEdges, useMyIdentity } from "../social/useSocial";
 import { useBlocked } from "../safety/blocks";
 
-export type InstantAudience = "public" | "followers";
+export type EphemeralKind = "instant" | "story";
+export type InstantAudience = "friends" | "public" | "followers";
 
 export interface UserInstant {
   id: string;
+  kind?: EphemeralKind;
   ownerUid?: string;
   ownerName?: string;
   ownerAvatar?: string;
@@ -53,11 +55,14 @@ export interface UserStoryGroup {
   isMine: boolean;
 }
 
-export const USER_INSTANTS_KEY = "ap_user_instants_v1";
+export const USER_INSTANTS_KEY = "ap_user_instants_v2";
 const SEEN_STORIES_KEY = "ap_seen_stories_v1";
 const INSTANTS_EVENT = "ap_instants_updated";
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+export const INSTANT_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (Friends only, Home + Feed)
+export const STORY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (Profile Public/Private)
 const SEEN_RETENTION_MS = 36 * 60 * 60 * 1000;
+const EXPIRY_QUERY_GRACE_MS = 30_000;
 
 function activeUid(): string | null {
   return auth.currentUser?.uid ?? null;
@@ -75,6 +80,18 @@ function clampChars(str: string, max: number): string {
   return Array.from(str).slice(0, max).join("");
 }
 
+export function ttlForKind(kind: EphemeralKind): number {
+  return kind === "story" ? STORY_TTL_MS : INSTANT_TTL_MS;
+}
+
+export function itemKind(item: Pick<UserInstant, "kind">): EphemeralKind {
+  return item.kind === "story" ? "story" : "instant";
+}
+
+function colForKind(kind: EphemeralKind): "friendInstants" | "userStories" {
+  return kind === "story" ? "userStories" : "friendInstants";
+}
+
 export function formatRelativeAge(ms?: number): string {
   if (!ms) return "Just now";
   const diff = Math.max(0, Date.now() - ms);
@@ -86,15 +103,16 @@ export function formatRelativeAge(ms?: number): string {
   return `${Math.floor(hrs / 24)}d`;
 }
 
-export function formatTimeRemaining(expiresAt?: number): string {
-  if (!expiresAt) return "24h left";
+export function formatTimeRemaining(expiresAt?: number, kind?: EphemeralKind): string {
+  const maxHrs = kind === "instant" ? 6 : 24;
+  if (!expiresAt) return `${maxHrs}h left`;
   const rem = Math.max(0, expiresAt - Date.now());
   if (rem === 0) return "Expired";
   const mins = Math.floor(rem / 60_000);
   if (mins < 1) return "<1m left";
   if (mins < 60) return `${mins}m left`;
   const hrs = Math.ceil(rem / 3_600_000);
-  return `${Math.min(24, hrs)}h left`;
+  return `${Math.min(maxHrs, hrs)}h left`;
 }
 
 export function isInstantOwner(
@@ -161,31 +179,30 @@ function saveSeenMap(map: Record<string, number>, uid: string | null) {
   }
 }
 
-function friendlyInstantError(err: unknown): string {
+function friendlyInstantError(err: unknown, kind: EphemeralKind): string {
   const code = (err as { code?: string })?.code || "";
   const msg = (err as { message?: string })?.message || "";
-  if (code === "permission-denied") return "Cloud permissions denied sharing this Story.";
+  const label = kind === "story" ? "Story" : "Instant";
+  if (code === "permission-denied") return `Cloud permissions denied sharing this ${label}.`;
   if (code === "unavailable" || /offline|network/i.test(msg)) return "Offline — saved on this device until connected.";
+  if (code === "failed-precondition") return `${label} index is warming up. Try again shortly.`;
   return "Could not sync to cloud yet. Tap Retry.";
-}
-
-function colFor(aud: InstantAudience): "publicInstants" | "followerInstants" {
-  return aud === "followers" ? "followerInstants" : "publicInstants";
 }
 
 function fromDoc(
   id: string,
   d: Record<string, any>,
-  audience: InstantAudience,
+  kind: EphemeralKind,
   hasPendingWrites: boolean,
 ): UserInstant {
   const createdMs = typeof d.createdAt?.toMillis === "function" ? d.createdAt.toMillis() : Date.now();
   return {
     id,
+    kind,
     ownerUid: String(d.ownerUid || ""),
     ownerName: d.ownerName ? String(d.ownerName) : undefined,
     ownerAvatar: d.ownerAvatar ? String(d.ownerAvatar) : undefined,
-    audience,
+    audience: kind === "instant" ? "friends" : "public",
     vibe: d.vibe ? String(d.vibe) : undefined,
     quote: String(d.quote || ""),
     photo: d.photo ? String(d.photo) : undefined,
@@ -194,7 +211,7 @@ function fromDoc(
     workoutId: d.workoutId ? String(d.workoutId) : undefined,
     createdAtMs: createdMs,
     createdAt: formatRelativeAge(createdMs),
-    expiresAt: typeof d.expiresAt === "number" ? d.expiresAt : createdMs + ONE_DAY_MS,
+    expiresAt: typeof d.expiresAt === "number" ? d.expiresAt : createdMs + ttlForKind(kind),
     remote: true,
     synced: !hasPendingWrites,
   };
@@ -204,6 +221,7 @@ function buildPayload(item: {
   ownerUid: string;
   ownerName: string;
   ownerAvatar: string;
+  kind: EphemeralKind;
   quote: string;
   vibe?: string;
   photo?: string;
@@ -216,6 +234,7 @@ function buildPayload(item: {
     ownerUid: item.ownerUid,
     ownerName: clampChars(item.ownerName || "Athlete", 60),
     ownerAvatar: item.ownerAvatar && item.ownerAvatar.length <= 480 ? item.ownerAvatar : "",
+    kind: item.kind,
     quote: clampChars(item.quote || "", 160),
     vibe: clampChars(item.vibe ?? "", 24),
     photo: item.photo && item.photo.startsWith("data:image/jpeg;base64,") && item.photo.length <= 240_000
@@ -234,7 +253,8 @@ function buildPayload(item: {
 interface StoreState {
   uid: string | null;
   localList: UserInstant[];
-  remoteList: UserInstant[];
+  remoteInstants: UserInstant[];
+  remoteStories: UserInstant[];
   seenMap: Record<string, number>;
   lastSyncError: string | null;
 }
@@ -242,13 +262,16 @@ interface StoreState {
 let store: StoreState = {
   uid: null,
   localList: [],
-  remoteList: [],
+  remoteInstants: [],
+  remoteStories: [],
   seenMap: {},
   lastSyncError: null,
 };
 
 const listeners = new Set<() => void>();
-const buckets = new Map<string, UserInstant[]>();
+const instantBuckets = new Map<string, UserInstant[]>();
+const storyBuckets = new Map<string, UserInstant[]>();
+const watchedStoryUnsubs = new Map<string, { refs: number; unsub: () => void }>();
 const syncedBackfillAttempted = new Set<string>();
 const inFlightUploads = new Map<string, Promise<boolean>>();
 let subCount = 0;
@@ -265,11 +288,18 @@ function setStore(next: Partial<StoreState>) {
   emitStore();
 }
 
-function emitRemoteBuckets() {
-  const merged = [...buckets.values()].flat().filter(notExpired);
+function dedupeLive(bucketMap: Map<string, UserInstant[]>): UserInstant[] {
+  const merged = [...bucketMap.values()].flat().filter(notExpired);
   const seen = new Set<string>();
-  const deduped = merged.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
-  setStore({ remoteList: deduped });
+  return merged.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
+}
+
+function emitInstantBuckets() {
+  setStore({ remoteInstants: dedupeLive(instantBuckets) });
+}
+
+function emitStoryBuckets() {
+  setStore({ remoteStories: dedupeLive(storyBuckets) });
 }
 
 function scheduleSeenCloudSync(uid: string | null) {
@@ -287,28 +317,104 @@ function scheduleSeenCloudSync(uid: string | null) {
   }, 600);
 }
 
-function syncSub(uid: string | null, followeeKey: string) {
-  const key = `${uid ?? ""}|${followeeKey}`;
+/**
+ * Live-subscribes to one specific user's 24h Profile Stories (`userStories`).
+ * Enforced server-side by `ownerIsPublic(ownerUid) || accepted(me, ownerUid) || ownerUid == me`.
+ */
+export function retainProfileStories(targetUid: string | null | undefined): () => void {
+  if (!targetUid || DEMO || !store.uid) return () => {};
+  const existing = watchedStoryUnsubs.get(targetUid);
+  if (existing) {
+    existing.refs += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      existing.refs -= 1;
+      if (existing.refs <= 0) {
+        existing.unsub();
+        watchedStoryUnsubs.delete(targetUid);
+        storyBuckets.delete(`w:${targetUid}`);
+        emitStoryBuckets();
+      }
+    };
+  }
+
+  const minExpires = Date.now() + EXPIRY_QUERY_GRACE_MS;
+  const unsub = onSnapshot(
+    query(
+      collection(db, "userStories"),
+      where("ownerUid", "==", targetUid),
+      where("expiresAt", ">", minExpires),
+      fsLimit(12),
+    ),
+    (snap) => {
+      storyBuckets.set(
+        `w:${targetUid}`,
+        snap.docs.map((d) =>
+          fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "story", d.metadata.hasPendingWrites),
+        ),
+      );
+      emitStoryBuckets();
+    },
+    (err) => {
+      if ((err as { code?: string })?.code === "permission-denied") {
+        // Private profile or switched Public->Private mid-session: immediately purge cached Stories.
+        storyBuckets.delete(`w:${targetUid}`);
+        emitStoryBuckets();
+        return;
+      }
+      console.warn("userStories watch notice:", err);
+    },
+  );
+  const entry = { refs: 1, unsub };
+  watchedStoryUnsubs.set(targetUid, entry);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    entry.refs -= 1;
+    if (entry.refs <= 0) {
+      entry.unsub();
+      watchedStoryUnsubs.delete(targetUid);
+      storyBuckets.delete(`w:${targetUid}`);
+      emitStoryBuckets();
+    }
+  };
+}
+
+function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
+  const key = `${uid ?? ""}|${friendKey}|${followeeKey}`;
   if (key === activeSubKey && stopSubs) return;
 
   stopSubs?.();
   stopSubs = null;
   activeSubKey = key;
-  buckets.clear();
+  instantBuckets.clear();
+  for (const k of [...storyBuckets.keys()]) {
+    if (!k.startsWith("w:")) storyBuckets.delete(k);
+  }
 
   const initialSeen = loadSeenMap(uid ?? null);
   if (!uid || DEMO) {
     setStore({
       uid: uid ?? null,
       localList: loadUserInstants(uid ?? null),
-      remoteList: [],
+      remoteInstants: [],
+      remoteStories: [],
       seenMap: initialSeen,
       lastSyncError: null,
     });
     return;
   }
 
-  setStore({ uid, localList: loadUserInstants(uid), remoteList: [], seenMap: initialSeen });
+  setStore({
+    uid,
+    localList: loadUserInstants(uid),
+    remoteInstants: [],
+    remoteStories: dedupeLive(storyBuckets),
+    seenMap: initialSeen,
+  });
 
   // Hydrate persistent server seen state once per account session.
   void getDoc(doc(db, "users", uid, "storyMeta", "seen"))
@@ -322,61 +428,112 @@ function syncSub(uid: string | null, followeeKey: string) {
     })
     .catch(() => { /* offline keeps local seen map */ });
 
+  const minExpires = Date.now() + EXPIRY_QUERY_GRACE_MS;
   const unsubs: Array<() => void> = [];
-  unsubs.push(
-    onSnapshot(
-      query(collection(db, "publicInstants"), orderBy("createdAt", "desc"), fsLimit(30)),
-      (snap) => {
-        buckets.set(
-          "public",
-          snap.docs.map((d) =>
-            fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "public", d.metadata.hasPendingWrites),
-          ),
-        );
-        emitRemoteBuckets();
-      },
-      (err) => {
-        console.warn("publicInstants listener notice:", err);
-      },
-    ),
-  );
 
+  // 1) Own 6h Instants (`friendInstants`)
   unsubs.push(
     onSnapshot(
-      query(collection(db, "followerInstants"), where("ownerUid", "==", uid), fsLimit(15)),
+      query(
+        collection(db, "friendInstants"),
+        where("ownerUid", "==", uid),
+        where("expiresAt", ">", minExpires),
+        fsLimit(12),
+      ),
       (snap) => {
-        buckets.set(
+        instantBuckets.set(
           "mine",
           snap.docs.map((d) =>
-            fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "followers", d.metadata.hasPendingWrites),
+            fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "instant", d.metadata.hasPendingWrites),
           ),
         );
-        emitRemoteBuckets();
+        emitInstantBuckets();
       },
-      (err) => {
-        console.warn("own followerInstants listener notice:", err);
-      },
+      (err) => console.warn("own friendInstants listener notice:", err),
     ),
   );
 
-  const followees = followeeKey ? followeeKey.split(",").filter(Boolean).slice(0, 15) : [];
-  followees.forEach((fid) => {
+  // 2) Mutual Friends' 6h Instants (`friendInstants`, max 20 live listeners)
+  const friends = friendKey ? friendKey.split(",").filter(Boolean).slice(0, 20) : [];
+  friends.forEach((fid) => {
     unsubs.push(
       onSnapshot(
-        query(collection(db, "followerInstants"), where("ownerUid", "==", fid), fsLimit(10)),
+        query(
+          collection(db, "friendInstants"),
+          where("ownerUid", "==", fid),
+          where("expiresAt", ">", minExpires),
+          fsLimit(8),
+        ),
         (snap) => {
-          buckets.set(
-            `f:${fid}`,
+          instantBuckets.set(
+            `fr:${fid}`,
             snap.docs.map((d) =>
-              fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "followers", d.metadata.hasPendingWrites),
+              fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "instant", d.metadata.hasPendingWrites),
             ),
           );
-          emitRemoteBuckets();
+          emitInstantBuckets();
         },
         (err) => {
-          if ((err as { code?: string })?.code !== "permission-denied") {
-            console.warn("followee followerInstants listener notice:", err);
+          if ((err as { code?: string })?.code === "permission-denied") {
+            instantBuckets.delete(`fr:${fid}`);
+            emitInstantBuckets();
+            return;
           }
+          console.warn("friendInstants listener notice:", err);
+        },
+      ),
+    );
+  });
+
+  // 3) Own 24h Profile Stories (`userStories`)
+  unsubs.push(
+    onSnapshot(
+      query(
+        collection(db, "userStories"),
+        where("ownerUid", "==", uid),
+        where("expiresAt", ">", minExpires),
+        fsLimit(12),
+      ),
+      (snap) => {
+        storyBuckets.set(
+          "mine",
+          snap.docs.map((d) =>
+            fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "story", d.metadata.hasPendingWrites),
+          ),
+        );
+        emitStoryBuckets();
+      },
+      (err) => console.warn("own userStories listener notice:", err),
+    ),
+  );
+
+  // 4) Followees' & Friends' 24h Profile Stories (`userStories`, max 20 live listeners for avatar rings)
+  const storyPeers = [...new Set([...friends, ...(followeeKey ? followeeKey.split(",").filter(Boolean) : [])])].slice(0, 20);
+  storyPeers.forEach((pid) => {
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, "userStories"),
+          where("ownerUid", "==", pid),
+          where("expiresAt", ">", minExpires),
+          fsLimit(8),
+        ),
+        (snap) => {
+          storyBuckets.set(
+            `p:${pid}`,
+            snap.docs.map((d) =>
+              fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "story", d.metadata.hasPendingWrites),
+            ),
+          );
+          emitStoryBuckets();
+        },
+        (err) => {
+          if ((err as { code?: string })?.code === "permission-denied") {
+            storyBuckets.delete(`p:${pid}`);
+            emitStoryBuckets();
+            return;
+          }
+          console.warn("peer userStories listener notice:", err);
         },
       ),
     );
@@ -409,7 +566,7 @@ function patchLocalInstant(uid: string | null, id: string, patch: Partial<UserIn
   }
 }
 
-async function uploadInstantToCloud(
+async function uploadToCloud(
   item: UserInstant,
   uid: string,
   ownerName: string,
@@ -418,13 +575,17 @@ async function uploadInstantToCloud(
   const existing = inFlightUploads.get(item.id);
   if (existing) return existing;
 
-  const audience: InstantAudience = item.audience === "followers" ? "followers" : "public";
-  const col = colFor(audience);
-  const expiresAt = item.expiresAt ?? (item.createdAtMs ?? Date.now()) + ONE_DAY_MS;
+  const kind = itemKind(item);
+  const col = colForKind(kind);
+  const maxExpiry = Date.now() + ttlForKind(kind);
+  const rawExpiry = item.expiresAt ?? maxExpiry;
+  const expiresAt = Math.min(rawExpiry, maxExpiry);
+
   const payload = buildPayload({
     ownerUid: uid,
     ownerName,
     ownerAvatar,
+    kind,
     quote: item.quote,
     vibe: item.vibe,
     photo: item.photo,
@@ -452,14 +613,14 @@ async function uploadInstantToCloud(
       : setDoc(doc(db, col, item.id), payload)
   )
     .then(() => {
-      patchLocalInstant(uid, item.id, { remote: true, synced: true, syncError: undefined, audience });
+      patchLocalInstant(uid, item.id, { remote: true, synced: true, syncError: undefined, kind, expiresAt });
       if (store.uid === uid) setStore({ lastSyncError: null });
       return true;
     })
     .catch((err) => {
-      const msg = friendlyInstantError(err);
-      console.warn("Instant cloud publish failed:", err);
-      patchLocalInstant(uid, item.id, { synced: false, syncError: msg, audience });
+      const msg = friendlyInstantError(err, kind);
+      console.warn(`${col} publish failed:`, err);
+      patchLocalInstant(uid, item.id, { synced: false, syncError: msg, kind });
       if (store.uid === uid) setStore({ lastSyncError: msg });
       return false;
     })
@@ -471,7 +632,81 @@ async function uploadInstantToCloud(
   return p;
 }
 
-/** Shared hook syncing local UID cache, multi-user Cloud Stories/Instants, and per-viewer Seen state. */
+function buildGroups(
+  list: UserInstant[],
+  seenMap: Record<string, number>,
+  uid: string | null,
+  ownerNameResolved: string,
+  ownerAvatarResolved: string,
+): Map<string, UserStoryGroup> {
+  const grouped = new Map<string, UserStoryGroup>();
+  for (const item of list) {
+    const key = isInstantOwner(item, uid) ? (uid ?? "guest") : (item.ownerUid || "unknown");
+    if (!key || key === "unknown") continue;
+    let grp = grouped.get(key);
+    if (!grp) {
+      const isMine = key === (uid ?? "guest");
+      grp = {
+        uid: key,
+        name: isMine ? ownerNameResolved : (item.ownerName || "Athlete"),
+        avatar: isMine ? (ownerAvatarResolved || item.ownerAvatar) : item.ownerAvatar,
+        items: [],
+        unseenCount: 0,
+        hasUnseen: false,
+        latestMs: 0,
+        nextExpiresAt: undefined,
+        isMine,
+      };
+      grouped.set(key, grp);
+    }
+    grp.items.push(item);
+    if (!seenMap[item.id]) {
+      grp.unseenCount += 1;
+      grp.hasUnseen = true;
+    }
+    if ((item.createdAtMs ?? 0) > grp.latestMs) grp.latestMs = item.createdAtMs ?? 0;
+    if (item.expiresAt && (!grp.nextExpiresAt || item.expiresAt > grp.nextExpiresAt)) {
+      grp.nextExpiresAt = item.expiresAt;
+    }
+  }
+  for (const grp of grouped.values()) {
+    grp.items.sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+  }
+  return grouped;
+}
+
+function mergeWithLocal(
+  remoteItems: UserInstant[],
+  localList: UserInstant[],
+  kind: EphemeralKind,
+  blocked: ReadonlySet<string>,
+  uid: string | null,
+): UserInstant[] {
+  const map = new Map<string, UserInstant>();
+  for (const item of remoteItems) {
+    if (item.ownerUid && blocked.has(item.ownerUid) && item.ownerUid !== uid) continue;
+    if (notExpired(item)) map.set(item.id, item);
+  }
+  for (const item of localList) {
+    if (itemKind(item) !== kind || !isInstantOwner(item, uid) || !notExpired(item)) continue;
+    const existing = map.get(item.id);
+    if (!existing) {
+      map.set(item.id, item);
+    } else if (item.synced && !existing.synced) {
+      map.set(item.id, { ...existing, synced: true, syncError: undefined });
+    } else if (item.synced === false && item.syncError) {
+      map.set(item.id, { ...existing, synced: false, syncError: item.syncError });
+    }
+  }
+  return [...map.values()].sort((a, b) => {
+    const aOwn = isInstantOwner(a, uid) ? 1 : 0;
+    const bOwn = isInstantOwner(b, uid) ? 1 : 0;
+    if (aOwn !== bOwn) return bOwn - aOwn;
+    return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+  });
+}
+
+/** Shared hook syncing 6h Friends-only Instants (`friendInstants`) and 24h Profile Stories (`userStories`). */
 export function useUserInstants() {
   const authState = useAuthUser();
   const me = useMyIdentity();
@@ -479,6 +714,8 @@ export function useUserInstants() {
   const blocked = useBlocked();
 
   const uid = me.uid ?? authState.user?.uid ?? null;
+  const mutualFriends = useMemo(() => listMutualFriends(edges), [edges]);
+  const friendKey = mutualFriends.join(",");
   const followeeKey = [...edges.outgoing].filter(([, s]) => s === "accepted").map(([u]) => u).sort().join(",");
 
   const state = useSyncExternalStore(
@@ -500,16 +737,19 @@ export function useUserInstants() {
   );
 
   useEffect(() => {
-    syncSub(uid, followeeKey);
-  }, [uid, followeeKey]);
+    syncSub(uid, friendKey, followeeKey);
+  }, [uid, friendKey, followeeKey]);
 
   const ownerNameResolved = clampChars(me.name || auth.currentUser?.displayName || "Athlete", 60);
   const ownerAvatarResolved = me.avatar && me.avatar.length <= 480 ? me.avatar : "";
 
-  // Backfill any un-synced local Instants/Stories created offline or before Cloud sync existed.
+  // Backfill any un-synced local Instants/Stories created offline.
   useEffect(() => {
     if (!uid || DEMO) return;
-    const remoteIds = new Set(state.remoteList.map((r) => r.id));
+    const remoteIds = new Set([
+      ...state.remoteInstants.map((r) => r.id),
+      ...state.remoteStories.map((r) => r.id),
+    ]);
     for (const localItem of state.localList) {
       if (!isInstantOwner(localItem, uid) || !notExpired(localItem)) continue;
       if (remoteIds.has(localItem.id)) {
@@ -520,40 +760,27 @@ export function useUserInstants() {
       }
       if (!localItem.remote && !syncedBackfillAttempted.has(localItem.id)) {
         syncedBackfillAttempted.add(localItem.id);
-        void uploadInstantToCloud(
-          { ...localItem, audience: localItem.audience ?? "public" },
+        void uploadToCloud(
+          localItem,
           uid,
           localItem.ownerName || ownerNameResolved,
           localItem.ownerAvatar || ownerAvatarResolved,
         );
       }
     }
-  }, [uid, state.localList, state.remoteList, ownerNameResolved, ownerAvatarResolved]);
+  }, [uid, state.localList, state.remoteInstants, state.remoteStories, ownerNameResolved, ownerAvatarResolved]);
 
-  const instants = useMemo(() => {
-    const map = new Map<string, UserInstant>();
-    for (const item of state.remoteList) {
-      if (item.ownerUid && blocked.has(item.ownerUid) && item.ownerUid !== uid) continue;
-      if (notExpired(item)) map.set(item.id, item);
-    }
-    for (const item of state.localList) {
-      if (!isInstantOwner(item, uid) || !notExpired(item)) continue;
-      const existing = map.get(item.id);
-      if (!existing) {
-        map.set(item.id, item);
-      } else if (item.synced && !existing.synced) {
-        map.set(item.id, { ...existing, synced: true, syncError: undefined });
-      } else if (item.synced === false && item.syncError) {
-        map.set(item.id, { ...existing, synced: false, syncError: item.syncError });
-      }
-    }
-    return [...map.values()].sort((a, b) => {
-      const aOwn = isInstantOwner(a, uid) ? 1 : 0;
-      const bOwn = isInstantOwner(b, uid) ? 1 : 0;
-      if (aOwn !== bOwn) return bOwn - aOwn;
-      return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
-    });
-  }, [state.remoteList, state.localList, blocked, uid]);
+  // 6h Friends-only Instants (Home TRAIN + Feed rail)
+  const instants = useMemo(
+    () => mergeWithLocal(state.remoteInstants, state.localList, "instant", blocked, uid),
+    [state.remoteInstants, state.localList, blocked, uid],
+  );
+
+  // 24h Profile Stories (Profile rings + PublicProfileSheet)
+  const stories = useMemo(
+    () => mergeWithLocal(state.remoteStories, state.localList, "story", blocked, uid),
+    [state.remoteStories, state.localList, blocked, uid],
+  );
 
   const isSeen = useCallback(
     (id: string) => Boolean(state.seenMap[id]),
@@ -571,43 +798,15 @@ export function useUserInstants() {
     [state.seenMap, uid],
   );
 
-  const storiesByUser = useMemo(() => {
-    const grouped = new Map<string, UserStoryGroup>();
-    for (const item of instants) {
-      const key = isInstantOwner(item, uid) ? (uid ?? "guest") : (item.ownerUid || "unknown");
-      if (!key || key === "unknown") continue;
-      let grp = grouped.get(key);
-      if (!grp) {
-        const isMine = key === (uid ?? "guest");
-        grp = {
-          uid: key,
-          name: isMine ? ownerNameResolved : (item.ownerName || "Athlete"),
-          avatar: isMine ? (ownerAvatarResolved || item.ownerAvatar) : item.ownerAvatar,
-          items: [],
-          unseenCount: 0,
-          hasUnseen: false,
-          latestMs: 0,
-          nextExpiresAt: undefined,
-          isMine,
-        };
-        grouped.set(key, grp);
-      }
-      grp.items.push(item);
-      if (!state.seenMap[item.id]) {
-        grp.unseenCount += 1;
-        grp.hasUnseen = true;
-      }
-      if ((item.createdAtMs ?? 0) > grp.latestMs) grp.latestMs = item.createdAtMs ?? 0;
-      if (item.expiresAt && (!grp.nextExpiresAt || item.expiresAt > grp.nextExpiresAt)) {
-        grp.nextExpiresAt = item.expiresAt;
-      }
-    }
-    // Inside each user's Story Deck, order chronologically (oldest -> newest frame) like Instagram Stories.
-    for (const grp of grouped.values()) {
-      grp.items.sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
-    }
-    return grouped;
-  }, [instants, state.seenMap, uid, ownerNameResolved, ownerAvatarResolved]);
+  const instantsByUser = useMemo(
+    () => buildGroups(instants, state.seenMap, uid, ownerNameResolved, ownerAvatarResolved),
+    [instants, state.seenMap, uid, ownerNameResolved, ownerAvatarResolved],
+  );
+
+  const storiesByUser = useMemo(
+    () => buildGroups(stories, state.seenMap, uid, ownerNameResolved, ownerAvatarResolved),
+    [stories, state.seenMap, uid, ownerNameResolved, ownerAvatarResolved],
+  );
 
   const hasUnseenStoryForUser = useCallback(
     (targetUid: string | null | undefined) => {
@@ -615,6 +814,14 @@ export function useUserInstants() {
       return Boolean(storiesByUser.get(targetUid)?.hasUnseen);
     },
     [storiesByUser],
+  );
+
+  const hasUnseenInstantForUser = useCallback(
+    (targetUid: string | null | undefined) => {
+      if (!targetUid) return false;
+      return Boolean(instantsByUser.get(targetUid)?.hasUnseen);
+    },
+    [instantsByUser],
   );
 
   const getStoriesForUser = useCallback(
@@ -630,6 +837,11 @@ export function useUserInstants() {
     [instants, uid],
   );
 
+  const myStories = useMemo(
+    () => stories.filter((x) => isInstantOwner(x, uid)),
+    [stories, uid],
+  );
+
   const unseenPeerInstants = useMemo(
     () => instants.filter((x) => !isInstantOwner(x, uid) && !state.seenMap[x.id]),
     [instants, uid, state.seenMap],
@@ -642,20 +854,21 @@ export function useUserInstants() {
 
   const addInstant = (item: Omit<UserInstant, "id" | "createdAt">): UserInstant => {
     const curUid = activeUid() ?? uid;
-    const audience: InstantAudience = item.audience === "followers" ? "followers" : "public";
-    const id = `inst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const kind: EphemeralKind = item.kind === "story" ? "story" : "instant";
+    const id = `${kind === "story" ? "st" : "inst"}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nowMs = Date.now();
-    const expiresAt = nowMs + ONE_DAY_MS;
+    const expiresAt = nowMs + ttlForKind(kind);
     const ownerName = clampChars(me.name || auth.currentUser?.displayName || "Athlete", 60);
     const safeAvatar = me.avatar && me.avatar.length <= 480 ? me.avatar : "";
 
     const created: UserInstant = {
       ...item,
       id,
+      kind,
       ownerUid: curUid ?? "guest",
       ownerName,
       ownerAvatar: safeAvatar || undefined,
-      audience,
+      audience: kind === "instant" ? "friends" : (me.profile?.accountPublic ? "public" : "followers"),
       pulseLabel: item.pulseLabel ? clampChars(item.pulseLabel, 48) : undefined,
       workoutId: item.workoutId ? clampChars(item.workoutId, 64) : undefined,
       createdAtMs: nowMs,
@@ -663,19 +876,19 @@ export function useUserInstants() {
       expiresAt,
       remote: false,
       synced: DEMO ? true : (curUid ? undefined : false),
-      syncError: DEMO || curUid ? undefined : "Sign in so friends can see this Story.",
+      syncError: DEMO || curUid ? undefined : `Sign in to share this ${kind === "story" ? "Story" : "Instant"}.`,
     };
 
-    const nextLocal = [created, ...loadUserInstants(curUid)].slice(0, 12);
+    const nextLocal = [created, ...loadUserInstants(curUid)].slice(0, 20);
     saveUserInstants(nextLocal, curUid);
     setStore({
       localList: nextLocal,
-      lastSyncError: DEMO || curUid ? null : "Sign in so friends can see this Story.",
+      lastSyncError: DEMO || curUid ? null : `Sign in to share this ${kind === "story" ? "Story" : "Instant"}.`,
     });
 
     if (curUid && !DEMO) {
       syncedBackfillAttempted.add(id);
-      void uploadInstantToCloud(created, curUid, ownerName, safeAvatar);
+      void uploadToCloud(created, curUid, ownerName, safeAvatar);
     }
     return created;
   };
@@ -684,25 +897,22 @@ export function useUserInstants() {
     if (DEMO) return;
     const curUid = activeUid() ?? uid;
     if (!curUid) {
-      setStore({ lastSyncError: "Sign in so friends can see this Story." });
+      setStore({ lastSyncError: "Sign in to share with your friends." });
       return;
     }
-    const target = instants.find((x) => x.id === id);
+    const target = [...instants, ...stories].find((x) => x.id === id);
     if (!target || !isInstantOwner(target, curUid)) return;
     patchLocalInstant(curUid, id, { syncError: undefined, synced: undefined });
     setStore({ lastSyncError: null });
-    void uploadInstantToCloud(target, curUid, target.ownerName || ownerNameResolved, target.ownerAvatar || ownerAvatarResolved);
+    void uploadToCloud(target, curUid, target.ownerName || ownerNameResolved, target.ownerAvatar || ownerAvatarResolved);
   };
 
   const updateInstant = (id: string, patch: Partial<Omit<UserInstant, "id">>): UserInstant | null => {
     const curUid = activeUid() ?? uid;
-    const target = instants.find((x) => x.id === id);
+    const target = [...instants, ...stories].find((x) => x.id === id);
     if (!target || !isInstantOwner(target, curUid)) return null;
 
-    const prevAudience: InstantAudience = target.audience === "followers" ? "followers" : "public";
-    const nextAudience: InstantAudience = patch.audience
-      ? (patch.audience === "followers" ? "followers" : "public")
-      : prevAudience;
+    const kind = itemKind(target);
     const cleanPatch = {
       quote: clampChars(patch.quote ?? target.quote, 160),
       vibe: clampChars(patch.vibe ?? "", 24),
@@ -714,49 +924,44 @@ export function useUserInstants() {
       pulseLabel: clampChars(patch.pulseLabel ?? "", 48),
       workoutId: clampChars(patch.workoutId ?? "", 64),
     };
-    const mergedItem: UserInstant = { ...target, ...patch, ...cleanPatch, audience: nextAudience };
+    const mergedItem: UserInstant = { ...target, ...patch, ...cleanPatch, kind };
 
     const curLocal = loadUserInstants(curUid);
     const hasLocal = curLocal.some((x) => x.id === id);
     const nextLocal = hasLocal
       ? curLocal.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x))
-      : [mergedItem, ...curLocal].slice(0, 12);
+      : [mergedItem, ...curLocal].slice(0, 20);
     saveUserInstants(nextLocal, curUid);
-    setStore({
-      localList: nextLocal,
-      remoteList: state.remoteList.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x)),
-    });
+    if (kind === "story") {
+      setStore({
+        localList: nextLocal,
+        remoteStories: state.remoteStories.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x)),
+      });
+    } else {
+      setStore({
+        localList: nextLocal,
+        remoteInstants: state.remoteInstants.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x)),
+      });
+    }
 
     if (curUid && !DEMO) {
-      if (prevAudience !== nextAudience) {
-        void (async () => {
-          const ok = await uploadInstantToCloud(
-            { ...mergedItem, remote: false },
-            curUid,
-            ownerNameResolved,
-            ownerAvatarResolved,
-          );
-          if (ok && target.remote) {
-            void deleteDoc(doc(db, colFor(prevAudience), id)).catch(() => {});
-          }
-        })();
-      } else if (target.remote) {
-        void updateDoc(doc(db, colFor(nextAudience), id), cleanPatch)
+      if (target.remote) {
+        void updateDoc(doc(db, colForKind(kind), id), cleanPatch)
           .then(() => {
             patchLocalInstant(curUid, id, { remote: true, synced: true, syncError: undefined });
             setStore({ lastSyncError: null });
           })
           .catch((err) => {
             if ((err as { code?: string })?.code === "not-found") {
-              void uploadInstantToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
+              void uploadToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
               return;
             }
-            const msg = friendlyInstantError(err);
+            const msg = friendlyInstantError(err, kind);
             patchLocalInstant(curUid, id, { synced: false, syncError: msg });
             setStore({ lastSyncError: msg });
           });
       } else {
-        void uploadInstantToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
+        void uploadToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
       }
     }
     return mergedItem;
@@ -764,21 +969,29 @@ export function useUserInstants() {
 
   const removeInstant = (id: string) => {
     const curUid = activeUid() ?? uid;
-    const target = instants.find((x) => x.id === id);
+    const target = [...instants, ...stories].find((x) => x.id === id);
     if (!target || !isInstantOwner(target, curUid)) return;
 
+    const kind = itemKind(target);
     const nextLocal = loadUserInstants(curUid).filter((x) => x.id !== id);
     saveUserInstants(nextLocal, curUid);
-    buckets.forEach((list, k) => buckets.set(k, list.filter((x) => x.id !== id)));
-    setStore({
-      localList: nextLocal,
-      remoteList: state.remoteList.filter((x) => x.id !== id),
-    });
+    if (kind === "story") {
+      storyBuckets.forEach((list, k) => storyBuckets.set(k, list.filter((x) => x.id !== id)));
+      setStore({
+        localList: nextLocal,
+        remoteStories: state.remoteStories.filter((x) => x.id !== id),
+      });
+    } else {
+      instantBuckets.forEach((list, k) => instantBuckets.set(k, list.filter((x) => x.id !== id)));
+      setStore({
+        localList: nextLocal,
+        remoteInstants: state.remoteInstants.filter((x) => x.id !== id),
+      });
+    }
 
     if (curUid && !DEMO) {
-      const col = colFor(target.audience === "followers" ? "followers" : "public");
-      void deleteDoc(doc(db, col, id)).catch((err) => {
-        console.warn("Instant delete failed:", err);
+      void deleteDoc(doc(db, colForKind(kind), id)).catch((err) => {
+        console.warn(`${colForKind(kind)} delete failed:`, err);
       });
     }
   };
@@ -788,13 +1001,18 @@ export function useUserInstants() {
   return {
     uid,
     instants,
+    stories,
     myInstants,
+    myStories,
+    friendCount: mutualFriends.length,
     unseenPeerInstants,
     seenPeerInstants,
+    instantsByUser,
     storiesByUser,
     isSeen,
     markInstantViewed,
     hasUnseenStoryForUser,
+    hasUnseenInstantForUser,
     getStoriesForUser,
     lastSyncError: state.lastSyncError,
     clearSyncError,

@@ -520,11 +520,11 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const [showViewedPeers, setShowViewedPeers] = useState(false);
   const {
     uid: instantUid,
-    storiesByUser,
+    instantsByUser,
     isSeen,
     markInstantViewed,
     unseenPeerInstants,
-    hasUnseenStoryForUser,
+    hasUnseenInstantForUser,
     lastSyncError,
     clearSyncError,
     addInstant,
@@ -533,15 +533,15 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
     retryInstantSync,
   } = useUserInstants();
   const ownStoryKey = instantUid ?? "guest";
-  const myStoryGroup = storiesByUser.get(ownStoryKey) ?? null;
+  const myStoryGroup = instantsByUser.get(ownStoryKey) ?? null;
   const peerStoryGroups = useMemo(
-    () => [...storiesByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
-    [storiesByUser],
+    () => [...instantsByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
+    [instantsByUser],
   );
   const unseenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => g.hasUnseen), [peerStoryGroups]);
   const seenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => !g.hasUnseen), [peerStoryGroups]);
-  const activeDeck = viewingOwnerUid ? (storiesByUser.get(viewingOwnerUid)?.items ?? []) : [];
-  const hasUnreadInstants = unseenPeerInstants.length > 0 || hasUnseenStoryForUser(ownStoryKey);
+  const activeDeck = viewingOwnerUid ? (instantsByUser.get(viewingOwnerUid)?.items ?? []) : [];
+  const hasUnreadInstants = unseenPeerInstants.length > 0 || hasUnseenInstantForUser(ownStoryKey);
 
   const openStoryGroup = (grp: UserStoryGroup) => {
     void tapFeedback();
@@ -778,7 +778,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                   ...(showViewedPeers ? seenPeerGroups : []),
                 ].map((grp) => {
                   const latest = grp.items[grp.items.length - 1];
-                  const label = grp.isMine ? (latest.vibe || latest.quote || "Your Story") : grp.name;
+                  const label = grp.isMine ? "You" : grp.name;
                   return (
                   <button
                     key={grp.uid}
@@ -797,11 +797,11 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     >
                       <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-black bg-zinc-900 text-center text-[9px] font-bold text-white">
                         <span className="text-[11px] font-bold tracking-wider">
-                          {(label || "IN").trim().slice(0, 2).toUpperCase()}
+                          {(grp.name || "A").trim().slice(0, 1).toUpperCase()}
                         </span>
                         {latest.photo ? (
                           <img src={latest.photo} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
-                        ) : !grp.isMine && grp.avatar ? (
+                        ) : grp.avatar ? (
                           <img src={grp.avatar} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 h-full w-full object-cover" />
                         ) : null}
                       </span>
@@ -816,7 +816,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                       </span>
                     ) : grp.isMine && grp.nextExpiresAt ? (
                       <span className="max-w-[80px] truncate text-[9px] text-white/65">
-                        {formatTimeRemaining(grp.nextExpiresAt)}
+                        {formatTimeRemaining(grp.nextExpiresAt, "instant")}
                       </span>
                     ) : null}
                   </button>
@@ -1046,7 +1046,8 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
         open={instantComposerOpen}
         initial={editingInstant}
         darkSurface
-        titleLabel="Instant"
+        defaultKind="instant"
+        accountPublic={me.profile?.accountPublic === true}
         onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
         onSave={(data) => {
           if (editingInstant) {
@@ -1064,6 +1065,7 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
         frames={activeDeck}
         initialIndex={viewingInitialIdx}
         currentUid={instantUid}
+        accountPublic={me.profile?.accountPublic === true}
         darkSurface
         onClose={() => setViewingOwnerUid(null)}
         onMarkViewed={markInstantViewed}

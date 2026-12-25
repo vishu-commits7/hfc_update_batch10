@@ -56,6 +56,7 @@ public class MainActivity extends BridgeActivity {
             if (window == null) return;
             WindowCompat.setDecorFitsSystemWindows(window, false);
             window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(lightIcons ? Color.parseColor("#09090B") : Color.parseColor("#F3F4F6"));
             WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(window, window.getDecorView());
             if (controller != null) {

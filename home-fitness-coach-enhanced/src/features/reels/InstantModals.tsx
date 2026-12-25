@@ -15,10 +15,12 @@ import {
   RefreshCw,
   Tag,
   Trash2,
+  Users,
   X,
   Zap,
 } from "lucide-react";
 import { useBackClose } from "../../core/backStack";
+import { pushDarkSystemBars } from "../../core/nativeBridge";
 import { compressImageToDataUrl } from "../../core/imageCompress";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
@@ -26,7 +28,8 @@ import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } fr
 import {
   formatTimeRemaining,
   isInstantOwner,
-  type InstantAudience,
+  itemKind,
+  type EphemeralKind,
   type UserInstant,
 } from "./instantsStore";
 import { useStorySpark } from "./storySparks";
@@ -43,17 +46,19 @@ interface InstantComposerModalProps {
   open: boolean;
   initial?: UserInstant | null;
   darkSurface?: boolean;
+  defaultKind?: EphemeralKind;
+  accountPublic?: boolean;
   titleLabel?: string;
   pulseSuggestion?: PulseSuggestion | null;
   onClose: () => void;
   onSave: (data: {
+    kind: EphemeralKind;
     vibe?: string;
     quote: string;
     photo?: string;
     musicTrack?: string;
     pulseLabel?: string;
     workoutId?: string;
-    audience: InstantAudience;
   }) => void;
 }
 
@@ -61,18 +66,19 @@ export function InstantComposerModal({
   open,
   initial,
   darkSurface = false,
-  titleLabel = "Story",
+  defaultKind = "instant",
+  accountPublic = false,
   pulseSuggestion = null,
   onClose,
   onSave,
 }: InstantComposerModalProps) {
   useBackClose(open, onClose);
+  const [kind, setKind] = useState<EphemeralKind>(defaultKind);
   const [caption, setCaption] = useState("");
   const [vibe, setVibe] = useState<string>("");
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [musicTrack, setMusicTrack] = useState<string | undefined>(undefined);
   const [attachPulse, setAttachPulse] = useState(false);
-  const [audience, setAudience] = useState<InstantAudience>("public");
   const [showTags, setShowTags] = useState(false);
   const [showMusic, setShowMusic] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -89,16 +95,16 @@ export function InstantComposerModal({
       stopAudio();
       return;
     }
+    setKind(initial ? itemKind(initial) : defaultKind);
     setCaption(initial?.quote ?? "");
     setVibe(initial?.vibe ?? "");
     setPhoto(initial?.photo);
     setMusicTrack(initial?.musicTrack);
     setAttachPulse(Boolean(initial?.pulseLabel));
-    setAudience(initial?.audience === "followers" ? "followers" : "public");
     setShowTags(Boolean(initial?.vibe));
     setShowMusic(false);
     return stopAudio;
-  }, [open, initial]);
+  }, [open, initial, defaultKind]);
 
   if (!open || typeof document === "undefined") return null;
 
@@ -149,15 +155,25 @@ export function InstantComposerModal({
     stopAudio();
     celebrateFeedback();
     onSave({
+      kind,
       vibe: vibe.trim() || undefined,
       quote: clean,
       photo,
       musicTrack,
       pulseLabel: activePulseLabel,
       workoutId: activeWorkoutId,
-      audience,
     });
   };
+
+  const kindTitle = kind === "story" ? "Story" : "Instant";
+  const ttlText = kind === "story" ? "24h" : "6h";
+  const AudienceIcon = kind === "instant" ? Users : accountPublic ? Globe : Lock;
+  const audienceNote =
+    kind === "instant"
+      ? "Friends only · 6h"
+      : accountPublic
+        ? "Public profile · 24h"
+        : "Private profile · Followers · 24h";
 
   return createPortal(
     <div
@@ -178,21 +194,49 @@ export function InstantComposerModal({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="font-display text-base font-bold text-ink">
-              {initial ? `Edit ${titleLabel}` : titleLabel}
+              {initial ? `Edit ${kindTitle}` : `Create ${kindTitle}`}
             </h2>
-            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-graphite px-2 py-0.5 text-[10px] font-semibold text-ink-3">
-              <Clock className="h-2.5 w-2.5" strokeWidth={1.75} /> 24h
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-graphite px-2 py-0.5 text-[10px] font-semibold text-ink-3">
+              <Clock className="h-2.5 w-2.5" strokeWidth={1.75} /> {ttlText}
             </span>
           </div>
           <button
             type="button"
-            aria-label={`Close Post ${titleLabel}`}
+            aria-label={`Close ${kindTitle}`}
             onClick={() => { stopAudio(); onClose(); }}
             className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
+
+        {!initial && (
+          <div role="radiogroup" aria-label="Post type" className="grid grid-cols-2 rounded-2xl border border-line bg-graphite p-1">
+            {(
+              [
+                ["instant", "Instant · 6h", Zap],
+                ["story", "Story · 24h", Clock],
+              ] as const
+            ).map(([val, label, Icon]) => {
+              const active = kind === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => { tapFeedback(); setKind(val); }}
+                  className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
+                    active ? "bg-carbon text-ink shadow-xs" : "text-ink-3 hover:text-ink"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <span className="whitespace-nowrap">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <textarea
           rows={3}
@@ -356,32 +400,9 @@ export function InstantComposerModal({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <div role="radiogroup" aria-label="Audience" className="grid w-full grid-cols-2 rounded-2xl border border-line bg-graphite p-1">
-            {(
-              [
-                ["public", "Everyone", Globe],
-                ["followers", "Followers", Lock],
-              ] as const
-            ).map(([val, label, Icon]) => {
-              const active = audience === val;
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => { tapFeedback(); setAudience(val); }}
-                  className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
-                    active ? "bg-carbon text-ink shadow-xs" : "text-ink-3 hover:text-ink"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite/70 px-3 py-1.5 text-[11px] font-medium text-ink-2">
+          <AudienceIcon className="h-3.5 w-3.5 shrink-0 text-volt" strokeWidth={1.75} />
+          <span className="truncate">{audienceNote}</span>
         </div>
 
         <button
@@ -389,7 +410,7 @@ export function InstantComposerModal({
           disabled={!canSubmit}
           className="flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-volt text-sm font-bold text-void transition active:scale-[0.98] disabled:opacity-40"
         >
-          {initial ? "Save" : "Share"}
+          {initial ? "Save" : `Share ${kindTitle}`}
         </button>
       </form>
     </div>,
@@ -402,6 +423,7 @@ interface InstantViewerModalProps {
   frames?: UserInstant[];
   initialIndex?: number;
   currentUid?: string | null;
+  accountPublic?: boolean;
   darkSurface?: boolean;
   onClose: () => void;
   onEdit?: (instant: UserInstant) => void;
@@ -418,6 +440,7 @@ export function InstantViewerModal({
   frames,
   initialIndex = 0,
   currentUid = null,
+  accountPublic,
   onClose,
   onEdit,
   onDelete,
@@ -468,6 +491,12 @@ export function InstantViewerModal({
     setPlaying(false);
   };
 
+  // Force white Android status bar icons + dark nav bar while this dark fullscreen viewer is mounted.
+  useEffect(() => {
+    if (!isOpen) return;
+    return pushDarkSystemBars();
+  }, [isOpen]);
+
   // Mark active frame viewed immediately so unseen rings & rails clear once watched.
   useEffect(() => {
     if (!active?.id) return;
@@ -511,8 +540,11 @@ export function InstantViewerModal({
 
   if (!active || typeof document === "undefined") return null;
   const track = findTrackByTitle(active.musicTrack);
-  const timeLeft = formatTimeRemaining(active.expiresAt);
-  const authorLabel = canManage ? "Your Story" : (active.ownerName || "Athlete");
+  const kind = itemKind(active);
+  const timeLeft = formatTimeRemaining(active.expiresAt, kind);
+  const authorLabel = canManage ? (kind === "story" ? "Your Story" : "Your Instant") : (active.ownerName || "Athlete");
+  const avatarInitial = (active.ownerName || "A").trim().slice(0, 1).toUpperCase() || "A";
+  const isPublicStory = accountPublic ?? active.audience === "public";
 
   const goPrev = () => {
     tapFeedback();
@@ -579,7 +611,7 @@ export function InstantViewerModal({
               <img src={active.ownerAvatar} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/15 object-cover" />
             ) : (
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-xs font-bold text-white">
-                {authorLabel.slice(0, 1).toUpperCase()}
+                {avatarInitial}
               </span>
             )}
             <div className="min-w-0">
@@ -594,7 +626,7 @@ export function InstantViewerModal({
               <div className="flex items-center gap-2 text-[11px] text-white/65">
                 <span>{active.createdAt}</span>
                 <span>·</span>
-                <span className="inline-flex items-center gap-0.5">
+                <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
                   <Clock className="h-2.5 w-2.5" strokeWidth={1.75} />
                   {timeLeft}
                 </span>
@@ -603,9 +635,23 @@ export function InstantViewerModal({
           </button>
 
           {canManage && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-white/85">
-              {active.audience === "followers" ? <Lock className="h-2.5 w-2.5" strokeWidth={1.75} /> : <Globe className="h-2.5 w-2.5" strokeWidth={1.75} />}
-              <span>{active.audience === "followers" ? "Followers" : "Everyone"}</span>
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-white/85">
+              {kind === "instant" ? (
+                <>
+                  <Users className="h-2.5 w-2.5" strokeWidth={1.75} />
+                  <span>Friends</span>
+                </>
+              ) : isPublicStory ? (
+                <>
+                  <Globe className="h-2.5 w-2.5" strokeWidth={1.75} />
+                  <span>Public</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-2.5 w-2.5" strokeWidth={1.75} />
+                  <span>Private</span>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -757,36 +803,35 @@ export function InstantViewerModal({
       >
         {canManage ? (
           <>
-            <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white/90">
-              <Zap className="h-3.5 w-3.5 text-amber-400" strokeWidth={2} />
+            <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold tabular-nums text-white/90">
+              <Zap className="h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={2} />
               <span>{sparkCount} {sparkCount === 1 ? "Spark" : "Sparks"}</span>
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {onAddFrame && (
                 <button
                   type="button"
                   onClick={() => { tapFeedback(); stopAudio(); onAddFrame(); }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#F4F4F5] px-3.5 text-xs font-bold text-[#09090B] active:scale-95"
+                  className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F4F4F5] px-4 text-xs font-bold text-[#09090B] active:scale-95"
                 >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                   <span>Add</span>
                 </button>
               )}
               {onEdit && (
                 <button
                   type="button"
-                  aria-label="Edit Instant"
+                  aria-label="Edit"
                   onClick={() => { tapFeedback(); stopAudio(); onEdit(active); }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white hover:bg-white/15 active:scale-95"
                 >
-                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>Edit</span>
+                  <Pencil className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               )}
               <button
                 type="button"
-                aria-label="Delete Instant"
+                aria-label="Delete"
                 onClick={() => {
                   tapFeedback();
                   stopAudio();
@@ -795,10 +840,9 @@ export function InstantViewerModal({
                   if (deck.length <= 1) onClose();
                   else setIdx((i) => Math.max(0, Math.min(i, deck.length - 2)));
                 }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/15 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-rose-500/35 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 active:scale-95"
               >
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>Delete</span>
+                <Trash2 className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
           </>

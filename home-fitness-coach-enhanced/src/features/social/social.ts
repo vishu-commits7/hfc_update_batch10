@@ -280,6 +280,29 @@ export function canChatWith(edges: FollowEdges, other: string): boolean {
   return edges.outgoing.get(other) === "accepted" || edges.incoming.get(other) === "accepted";
 }
 
+/** True when both users follow each other (accepted both ways) — unlocks 6h Friends-only Instants. */
+export function isMutualFriend(edges: FollowEdges, other: string): boolean {
+  return edges.outgoing.get(other) === "accepted" && edges.incoming.get(other) === "accepted";
+}
+
+/** All uids with mutual accepted follow edges (Friends). */
+export function listMutualFriends(edges: FollowEdges): string[] {
+  const out: string[] = [];
+  edges.outgoing.forEach((st, uid) => {
+    if (st === "accepted" && edges.incoming.get(uid) === "accepted") out.push(uid);
+  });
+  return out.sort();
+}
+
+/** Users who already follow me (accepted) that I haven't followed back yet — candidates for "Make Friend". */
+export function listFollowersToFriend(edges: FollowEdges): string[] {
+  const out: string[] = [];
+  edges.incoming.forEach((st, uid) => {
+    if (st === "accepted" && !edges.outgoing.has(uid)) out.push(uid);
+  });
+  return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* direct messages                                                     */
 /* ------------------------------------------------------------------ */

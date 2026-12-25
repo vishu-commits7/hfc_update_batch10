@@ -60,7 +60,7 @@ function AthleteProfileHubInner({
   const [showRecoveryDetails, setShowRecoveryDetails] = useState(false);
   const {
     uid: instantUid,
-    myInstants,
+    myStories,
     hasUnseenStoryForUser,
     markInstantViewed,
     addInstant,
@@ -73,8 +73,8 @@ function AthleteProfileHubInner({
   const [editingStory, setEditingStory] = useState<UserInstant | null>(null);
   const storyOwnerKey = instantUid ?? "guest";
   const myChronoStories = useMemo(
-    () => [...myInstants].sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0)),
-    [myInstants],
+    () => [...myStories].sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0)),
+    [myStories],
   );
   const hasUnseenOwnStory = hasUnseenStoryForUser(storyOwnerKey);
 
@@ -642,7 +642,8 @@ function AthleteProfileHubInner({
       <InstantComposerModal
         open={storyComposerOpen}
         initial={editingStory}
-        titleLabel="Story"
+        defaultKind="story"
+        accountPublic={identity.profile?.accountPublic === true}
         pulseSuggestion={{
           label: `${displayStreak}d streak · ${displayWorkouts} workouts`,
           workoutId: logs[0]?.workoutId,
@@ -659,6 +660,7 @@ function AthleteProfileHubInner({
         instant={storyViewerOpen ? (myChronoStories[0] ?? null) : null}
         frames={storyViewerOpen ? myChronoStories : undefined}
         currentUid={instantUid}
+        accountPublic={identity.profile?.accountPublic === true}
         onClose={() => setStoryViewerOpen(false)}
         onMarkViewed={markInstantViewed}
         onRetrySync={retryInstantSync}

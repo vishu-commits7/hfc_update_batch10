@@ -40,10 +40,32 @@ export const ApexNative = registerPlugin<ApexNativePlugin>("ApexNative");
 
 export const isNative = () => Capacitor.isNativePlatform();
 
+let baseLightIcons = false;
+let darkOverlayDepth = 0;
+
+function applyEffectiveBars(): void {
+  if (!isNative()) return;
+  const lightIcons = darkOverlayDepth > 0 ? true : baseLightIcons;
+  void ApexNative.setStatusBarStyle({ lightIcons }).catch(() => {});
+}
+
 /** Updates Android system bar icon contrast safely (no-op on web). */
 export function syncNativeSystemBars(lightIcons: boolean): void {
-  if (!isNative()) return;
-  void ApexNative.setStatusBarStyle({ lightIcons }).catch(() => {});
+  baseLightIcons = lightIcons;
+  applyEffectiveBars();
+}
+
+/** Ref-counted override for fullscreen dark overlays (Story/Instant viewer) even in Light mode. */
+export function pushDarkSystemBars(): () => void {
+  darkOverlayDepth += 1;
+  applyEffectiveBars();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    darkOverlayDepth = Math.max(0, darkOverlayDepth - 1);
+    applyEffectiveBars();
+  };
 }
 
 /** Public page people land on from a shared link. */

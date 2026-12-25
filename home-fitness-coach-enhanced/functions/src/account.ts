@@ -25,6 +25,8 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async req => {
   await deleteWhere(db().collection("followerReels").where("ownerUid", "==", uid));
   await deleteWhere(db().collection("publicInstants").where("ownerUid", "==", uid));
   await deleteWhere(db().collection("followerInstants").where("ownerUid", "==", uid));
+  await deleteWhere(db().collection("friendInstants").where("ownerUid", "==", uid));
+  await deleteWhere(db().collection("userStories").where("ownerUid", "==", uid));
   await getStorage().bucket().deleteFiles({ prefix: `reels/${uid}/` }).catch(() => {});
   await getStorage().bucket().deleteFiles({ prefix: `reels-private/${uid}/` }).catch(() => {});
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Search, X, UserPlus, UserCheck, Clock, Film } from "lucide-react";
 import OverlayPortal from "../../shared/ui/OverlayPortal";
 import Avatar from "../../shared/ui/Avatar";
-import { searchProfiles, requestFollow, cancelFollow, friendlySocialError, type SocialProfile } from "./social";
+import { searchProfiles, requestFollow, cancelFollow, isMutualFriend, friendlySocialError, type SocialProfile } from "./social";
 import { useMyIdentity, useFollowEdges } from "./useSocial";
 import { ErrorState, EmptyState, EmptyAction, SkeletonRows } from "../../shared/ui/StateViews";
 import { getAllFeedReels, getCreatorById } from "../reels/socialFeed";
@@ -140,6 +140,10 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                 <ul className="space-y-1">
                   {people.filter(p => !blocked.has(p.uid)).map(p => {
                     const st = edges.outgoing.get(p.uid);
+                    const inc = edges.incoming.get(p.uid);
+                    const mutual = isMutualFriend(edges, p.uid);
+                    const makeFriendCandidate = inc === "accepted" && !st;
+                    const friendRequested = inc === "accepted" && st === "pending";
                     const hasUnseen = hasUnseenStoryForUser(p.uid);
                     const peerStories = getStoriesForUser(p.uid);
                     return (
@@ -163,17 +167,37 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                         <button onClick={() => onOpenProfile(p.uid)} className="flex min-w-0 flex-1 items-center text-left active:opacity-70">
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold">{p.displayName}</span>
-                            <span className="block truncate text-xs text-ink-3">@{p.handle}</span>
+                            <span className="block truncate text-xs text-ink-3">
+                              @{p.handle}{makeFriendCandidate ? " · follows you" : ""}
+                            </span>
                           </span>
                         </button>
                         <button
                           onClick={() => toggleFollow(p.uid)}
                           disabled={busyUid === p.uid}
                           className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold active:scale-95 ${
-                            st === "accepted" ? "border border-line bg-graphite text-ink-2" : st === "pending" ? "border border-line bg-graphite text-ink-3" : "bg-volt text-void"
+                            mutual
+                              ? "border border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+                              : st === "accepted"
+                                ? "border border-line bg-graphite text-ink-2"
+                                : st === "pending"
+                                  ? "border border-line bg-graphite text-ink-3"
+                                  : "bg-volt text-void"
                           }`}
                         >
-                          {st === "accepted" ? <><UserCheck className="h-3.5 w-3.5" /> Following</> : st === "pending" ? <><Clock className="h-3.5 w-3.5" /> Requested</> : <><UserPlus className="h-3.5 w-3.5" /> Follow</>}
+                          {mutual ? (
+                            <><UserCheck className="h-3.5 w-3.5" /> Friends</>
+                          ) : st === "accepted" ? (
+                            <><UserCheck className="h-3.5 w-3.5" /> Following</>
+                          ) : friendRequested ? (
+                            <><Clock className="h-3.5 w-3.5" /> Requested</>
+                          ) : st === "pending" ? (
+                            <><Clock className="h-3.5 w-3.5" /> Requested</>
+                          ) : makeFriendCandidate ? (
+                            <><UserPlus className="h-3.5 w-3.5" /> Make Friend</>
+                          ) : (
+                            <><UserPlus className="h-3.5 w-3.5" /> Follow</>
+                          )}
                         </button>
                       </li>
                     );

@@ -10,14 +10,14 @@ import { auth } from "../../core/firebase";
 import { logOut } from "../../core/useAuth";
 import {
   getProfile, getFollowCounts, requestFollow, cancelFollow, acceptFollow, declineFollow,
-  updateMyProfile, canChatWith, friendlySocialError, type SocialProfile,
+  updateMyProfile, canChatWith, isMutualFriend, friendlySocialError, type SocialProfile,
 } from "./social";
 import { useMyIdentity, useFollowEdges, setMyAvatarFromFile } from "./useSocial";
 import { tapFeedback, successFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { useBlocked, unblockUser } from "../safety/blocks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
-import { formatTimeRemaining, useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { formatTimeRemaining, retainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {
   uid: string;
@@ -84,6 +84,8 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   };
 
   useEffect(() => { void load(); /* eslint-disable-next-line */ }, [uid]);
+  // Live-subscribe to this user's 24h Profile Stories (enforced server-side by ownerIsPublic || accepted follower).
+  useEffect(() => retainProfileStories(uid), [uid, edges]);
   // refresh counts whenever my follow graph changes
   useEffect(() => {
     const run = () => getFollowCounts(uid).then(setCounts).catch(() => {});
@@ -109,6 +111,8 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
 
   const outgoing = edges.outgoing.get(uid);
   const incoming = edges.incoming.get(uid);
+  const isFriend = isMutualFriend(edges, uid);
+  const makeFriendCandidate = incoming === "accepted" && !outgoing;
   const chatOk = canChatWith(edges, uid);
 
   const run = async (fn: () => Promise<void>) => {
@@ -268,7 +272,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                         className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-volt/35 bg-volt/10 px-3 py-1 text-[11px] font-bold text-volt active:scale-95"
                       >
                         <span>View Story</span>
-                        {latestExpiresAt && <span className="text-ink-2">· {formatTimeRemaining(latestExpiresAt)}</span>}
+                        {latestExpiresAt && <span className="text-ink-2">· {formatTimeRemaining(latestExpiresAt, "story")}</span>}
                       </button>
                     )}
                     {isMe && !readOnly ? (
@@ -310,22 +314,52 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
               {!isMe && me.signedIn && (
                 <div className="mx-auto mt-5 max-w-sm space-y-2">
                   {incoming === "pending" && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-carbon p-3">
-                      <p className="text-xs text-ink-2">{shown.displayName} wants to follow you</p>
-                      <div className="flex gap-2">
-                        <button onClick={() => run(() => acceptFollow(me.uid!, uid))} className="rounded-lg bg-volt px-3 py-1.5 text-xs font-bold text-void">Accept</button>
-                        <button onClick={() => run(() => declineFollow(me.uid!, uid))} aria-label="Decline" className="rounded-lg bg-graphite px-2.5 py-1.5 text-ink-2"><X className="h-3.5 w-3.5" /></button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-carbon p-3">
+                      <p className="min-w-0 flex-1 text-xs text-ink-2">{shown.displayName} wants to follow you</p>
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          onClick={() => run(async () => {
+                            await acceptFollow(me.uid!, uid);
+                            if (!outgoing) await requestFollow(me.uid!, uid);
+                          })}
+                          className="rounded-lg bg-volt px-2.5 py-1.5 text-xs font-bold text-void"
+                        >
+                          Make Friend
+                        </button>
+                        <button onClick={() => run(() => acceptFollow(me.uid!, uid))} className="rounded-lg border border-line bg-graphite px-2.5 py-1.5 text-xs font-semibold text-ink">Accept</button>
+                        <button onClick={() => run(() => declineFollow(me.uid!, uid))} aria-label="Decline" className="rounded-lg bg-graphite px-2 py-1.5 text-ink-2"><X className="h-3.5 w-3.5" /></button>
                       </div>
                     </div>
                   )}
+                  {makeFriendCandidate && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-volt/25 bg-volt/10 p-3">
+                      <p className="min-w-0 flex-1 text-xs font-medium text-ink">
+                        {shown.displayName} follows you — make friend to share 6h Instants
+                      </p>
+                      <button
+                        onClick={() => run(() => requestFollow(me.uid!, uid))}
+                        className="shrink-0 rounded-lg bg-volt px-3 py-1.5 text-xs font-bold text-void"
+                      >
+                        Make Friend
+                      </button>
+                    </div>
+                  )}
                   <div className="flex gap-2">
-                    {outgoing === "accepted" ? (
+                    {isFriend ? (
+                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-sm font-semibold text-emerald-400">
+                        <UserCheck className="h-4 w-4" /> Friends
+                      </button>
+                    ) : outgoing === "accepted" ? (
                       <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
                         <UserCheck className="h-4 w-4" /> Following
                       </button>
                     ) : outgoing === "pending" ? (
                       <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-sm font-semibold text-ink-2">
-                        <Clock className="h-4 w-4" /> Requested
+                        <Clock className="h-4 w-4" /> {incoming === "accepted" ? "Friend requested" : "Requested"}
+                      </button>
+                    ) : makeFriendCandidate ? (
+                      <button onClick={() => run(() => requestFollow(me.uid!, uid))} disabled={busy} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt text-sm font-bold text-void active:scale-95">
+                        <UserPlus className="h-4 w-4" /> Make Friend
                       </button>
                     ) : (
                       <button onClick={() => run(() => requestFollow(me.uid!, uid))} disabled={busy} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt text-sm font-bold text-void active:scale-95">
@@ -408,7 +442,8 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
         <InstantComposerModal
           open={storyComposerOpen}
           initial={editingStory}
-          titleLabel="Story"
+          defaultKind="story"
+          accountPublic={shown?.accountPublic === true}
           onClose={() => { setStoryComposerOpen(false); setEditingStory(null); }}
           onSave={(data) => {
             if (editingStory) updateInstant(editingStory.id, data);
@@ -421,6 +456,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
           instant={storyViewerOpen ? (userStories[0] ?? null) : null}
           frames={storyViewerOpen ? userStories : undefined}
           currentUid={instantUid}
+          accountPublic={shown?.accountPublic === true}
           onClose={() => setStoryViewerOpen(false)}
           onMarkViewed={markInstantViewed}
           onRetrySync={retryInstantSync}

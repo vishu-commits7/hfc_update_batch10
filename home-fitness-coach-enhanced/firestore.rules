@@ -54,6 +54,13 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/follows/$(a + '_' + b))
         && get(/databases/$(database)/documents/follows/$(a + '_' + b)).data.status == 'accepted';
     }
+    function isFriend(a, b) {
+      return accepted(a, b) && accepted(b, a);
+    }
+    function ownerIsPublic(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.accountPublic == true;
+    }
     // otherMember: use getAfter so it works for new chats created in the same batch
     function otherMemberAfter(chatId) {
       return getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members[0] == request.auth.uid
@@ -150,12 +157,12 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    function instantFieldsOk(isCreate) {
+    function ephemeralFieldsOk(isCreate, maxTtlMs) {
       let d = request.resource.data;
       return d.ownerUid == request.auth.uid
         && (!isCreate || d.createdAt == request.time)
         && (isCreate || d.createdAt == resource.data.createdAt)
-        && d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerAvatar', 'quote', 'vibe', 'photo', 'musicTrack', 'pulseLabel', 'workoutId', 'createdAt', 'expiresAt'])
+        && d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerAvatar', 'quote', 'vibe', 'photo', 'musicTrack', 'pulseLabel', 'workoutId', 'createdAt', 'expiresAt', 'kind'])
         && d.quote is string && d.quote.size() <= 160
         && (!('ownerName' in d) || (d.ownerName is string && d.ownerName.size() <= 60))
         && (!('ownerAvatar' in d) || (d.ownerAvatar is string && d.ownerAvatar.size() <= 500))
@@ -163,22 +170,43 @@ service cloud.firestore {
         && (!('musicTrack' in d) || (d.musicTrack is string && d.musicTrack.size() <= 80))
         && (!('pulseLabel' in d) || (d.pulseLabel is string && d.pulseLabel.size() <= 48))
         && (!('workoutId' in d) || (d.workoutId is string && d.workoutId.size() <= 64))
+        && (!('kind' in d) || d.kind in ['instant', 'story'])
         && (!('photo' in d) || (d.photo is string && d.photo.size() <= 240000
               && (d.photo == '' || d.photo.matches('data:image/jpeg;base64,.*'))))
-        && d.expiresAt is int && d.expiresAt > 0;
+        && d.expiresAt is int
+        && (!isCreate || (d.expiresAt > request.time.toMillis() && d.expiresAt <= request.time.toMillis() + maxTtlMs))
+        && (isCreate || d.expiresAt == resource.data.expiresAt);
     }
+    // Instants: 6-hour lifetime, strictly visible to owner + mutual Friends (A->B and B->A accepted).
+    match /friendInstants/{id} {
+      allow read: if signedIn()
+        && request.time.toMillis() < resource.data.expiresAt
+        && (resource.data.ownerUid == request.auth.uid
+            || isFriend(request.auth.uid, resource.data.ownerUid));
+      allow create: if signedIn() && ephemeralFieldsOk(true, 6 * 60 * 60 * 1000 + 120000);
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && ephemeralFieldsOk(false, 6 * 60 * 60 * 1000 + 120000);
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    // Profile Stories: 24-hour lifetime, strictly follows owner's live accountPublic flag (Public = anyone, Private = accepted followers/friends).
+    match /userStories/{id} {
+      allow read: if signedIn()
+        && request.time.toMillis() < resource.data.expiresAt
+        && (resource.data.ownerUid == request.auth.uid
+            || ownerIsPublic(resource.data.ownerUid)
+            || accepted(request.auth.uid, resource.data.ownerUid));
+      allow create: if signedIn() && ephemeralFieldsOk(true, 24 * 60 * 60 * 1000 + 120000);
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && ephemeralFieldsOk(false, 24 * 60 * 60 * 1000 + 120000);
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+    // Legacy collections: owner read/delete only so old docs never leak past the new privacy rules.
     match /publicInstants/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn() && instantFieldsOk(true);
-      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && instantFieldsOk(false);
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update: if false;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
     match /followerInstants/{id} {
-      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
-        || (exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + resource.data.ownerUid))
-            && get(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + resource.data.ownerUid)).data.status == 'accepted'));
-      allow create: if signedIn() && instantFieldsOk(true);
-      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && instantFieldsOk(false);
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update: if false;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
     match /instantSparks/{instantId}/users/{uid} {

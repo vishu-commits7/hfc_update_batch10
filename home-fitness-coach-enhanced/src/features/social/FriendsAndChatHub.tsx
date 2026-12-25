@@ -5,8 +5,8 @@ import { ArrowLeft, X, Send, Swords, UserCheck, MessageCircle, Check, CheckCheck
 import OverlayPortal from "../../shared/ui/OverlayPortal";
 import Avatar from "../../shared/ui/Avatar";
 import {
-  subscribeChats, subscribeMessages, sendMessage, chatIdFor, acceptFollow, declineFollow,
-  canChatWith, friendlySocialError, subscribeChatReceipts, markChatRead, type ChatSummary, type ChatMessage, type ChatReceipts,
+  subscribeChats, subscribeMessages, sendMessage, chatIdFor, acceptFollow, declineFollow, requestFollow,
+  listFollowersToFriend, canChatWith, friendlySocialError, subscribeChatReceipts, markChatRead, type ChatSummary, type ChatMessage, type ChatReceipts,
 } from "./social";
 import { setActiveChat } from "./inbox";
 import { useMyIdentity, useFollowEdges } from "./useSocial";
@@ -66,6 +66,10 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
     () => [...edges.incoming.entries()].filter(([u, s]) => s === "pending" && !blockedSet.has(u)).map(([u]) => u),
     [edges, blockedSet],
   );
+  const followersToFriend = useMemo(
+    () => listFollowersToFriend(edges).filter(u => !blockedSet.has(u)),
+    [edges, blockedSet],
+  );
   const friends = useMemo(() => {
     const set = new Set<string>();
     edges.outgoing.forEach((s, u) => { if (s === "accepted") set.add(u); });
@@ -74,7 +78,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
   }, [edges]);
 
   const chatOthers = (chats || []).map(c => c.members.find(m => m !== me.uid) || "");
-  const profiles = useProfiles([...new Set([...chatOthers, ...requests, ...friends, ...(activeUid ? [activeUid] : [])])].filter(Boolean));
+  const profiles = useProfiles([...new Set([...chatOthers, ...requests, ...followersToFriend, ...friends, ...(activeUid ? [activeUid] : [])])].filter(Boolean));
 
   if (!isOpen) return null;
 
@@ -118,8 +122,8 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                   className={`relative flex-1 rounded-xl py-2.5 text-xs font-bold capitalize transition ${tab === t ? "bg-volt text-void" : "border border-line bg-carbon text-ink-2"}`}
                 >
                   {t}
-                  {t === "requests" && requests.length > 0 && (
-                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white">{requests.length}</span>
+                  {t === "requests" && (requests.length + followersToFriend.length) > 0 && (
+                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white">{requests.length + followersToFriend.length}</span>
                   )}
                 </button>
               ))}
@@ -129,43 +133,107 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
               {!me.signedIn ? (
                 <p className="rounded-xl border border-line bg-carbon p-4 text-center text-sm text-ink-2">Sign in to message other athletes.</p>
               ) : tab === "requests" ? (
-                requests.length === 0 ? (
+                requests.length === 0 && followersToFriend.length === 0 ? (
                   <EmptyState icon={<UserCheck className="h-6 w-6" />} title="No requests" body="" action={<EmptyAction label="Find athletes" onClick={() => { onClose(); goToScreen("reels"); }} />} />
                 ) : (
-                  <ul className="space-y-1">
-                    {requests.map(uid => {
-                      const p = profiles.get(uid);
-                      const hasUnseen = hasUnseenStoryForUser(uid);
-                      const stories = getStoriesForUser(uid);
-                      return (
-                        <li key={uid} className="flex items-center gap-3 py-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (stories.length > 0 && hasUnseen) {
-                                tapFeedback();
-                                setViewingStories(stories);
-                              } else {
-                                onOpenProfile?.(uid);
-                              }
-                            }}
-                            aria-label={hasUnseen ? `View ${p?.displayName || "Athlete"}'s Story` : `Open ${p?.displayName || "Athlete"}'s profile`}
-                            className="shrink-0 rounded-full active:scale-95"
-                          >
-                            <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={46} storyRing={hasUnseen ? "unseen" : "none"} />
-                          </button>
-                          <button onClick={() => onOpenProfile?.(uid)} className="flex min-w-0 flex-1 items-center text-left">
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
-                              <span className="block text-xs text-ink-3">wants to follow you</span>
-                            </span>
-                          </button>
-                          <button onClick={() => me.uid && acceptFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} className="rounded-full bg-volt px-3.5 py-2 text-xs font-bold text-void active:scale-95">Accept</button>
-                          <button onClick={() => me.uid && declineFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} aria-label="Decline" className="flex h-9 w-9 items-center justify-center rounded-full bg-graphite text-ink-2 active:scale-95"><X className="h-4 w-4" /></button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <div className="space-y-5">
+                    {requests.length > 0 && (
+                      <ul className="space-y-1">
+                        {requests.map(uid => {
+                          const p = profiles.get(uid);
+                          const hasUnseen = hasUnseenStoryForUser(uid);
+                          const stories = getStoriesForUser(uid);
+                          return (
+                            <li key={uid} className="rounded-2xl border border-line bg-carbon p-3 space-y-2.5">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (stories.length > 0 && hasUnseen) {
+                                      tapFeedback();
+                                      setViewingStories(stories);
+                                    } else {
+                                      onOpenProfile?.(uid);
+                                    }
+                                  }}
+                                  aria-label={hasUnseen ? `View ${p?.displayName || "Athlete"}'s Story` : `Open ${p?.displayName || "Athlete"}'s profile`}
+                                  className="shrink-0 rounded-full active:scale-95"
+                                >
+                                  <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={44} storyRing={hasUnseen ? "unseen" : "none"} />
+                                </button>
+                                <button onClick={() => onOpenProfile?.(uid)} className="flex min-w-0 flex-1 items-center text-left">
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
+                                    <span className="block text-xs text-ink-3">wants to follow you</span>
+                                  </span>
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => {
+                                    if (!me.uid) return;
+                                    void acceptFollow(me.uid, uid)
+                                      .then(() => { if (!edges.outgoing.has(uid)) return requestFollow(me.uid!, uid); })
+                                      .catch(e => setError(friendlySocialError(e)));
+                                  }}
+                                  className="flex-1 rounded-full bg-volt px-3 py-2 text-xs font-bold text-void active:scale-95"
+                                >
+                                  Make Friend
+                                </button>
+                                <button onClick={() => me.uid && acceptFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} className="flex-1 rounded-full border border-line bg-graphite px-3 py-2 text-xs font-semibold text-ink active:scale-95">Accept only</button>
+                                <button onClick={() => me.uid && declineFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} aria-label="Decline" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-graphite text-ink-2 active:scale-95"><X className="h-4 w-4" /></button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+
+                    {followersToFriend.length > 0 && (
+                      <div>
+                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                          Followers · Make Friends
+                        </p>
+                        <ul className="space-y-1">
+                          {followersToFriend.map(uid => {
+                            const p = profiles.get(uid);
+                            const hasUnseen = hasUnseenStoryForUser(uid);
+                            const stories = getStoriesForUser(uid);
+                            return (
+                              <li key={uid} className="flex items-center gap-3 py-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (stories.length > 0 && hasUnseen) {
+                                      tapFeedback();
+                                      setViewingStories(stories);
+                                    } else {
+                                      onOpenProfile?.(uid);
+                                    }
+                                  }}
+                                  className="shrink-0 rounded-full active:scale-95"
+                                >
+                                  <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={44} storyRing={hasUnseen ? "unseen" : "none"} />
+                                </button>
+                                <button onClick={() => onOpenProfile?.(uid)} className="flex min-w-0 flex-1 items-center text-left">
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
+                                    <span className="block text-xs text-ink-3">follows you · tap to share Instants</span>
+                                  </span>
+                                </button>
+                                <button
+                                  onClick={() => me.uid && requestFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))}
+                                  className="shrink-0 rounded-full bg-volt px-3.5 py-2 text-xs font-bold text-void active:scale-95"
+                                >
+                                  Make Friend
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                 )
               ) : chatsFailed ? (
                 <ErrorState message="Couldn't load your chats." onRetry={() => setChatsTry(n => n + 1)} />
