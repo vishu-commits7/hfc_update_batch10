@@ -207,7 +207,7 @@ export function SessionPacing({
         <div className="font-numeric mt-1.5 flex items-center justify-between text-[10px] font-medium text-ink-3 tabular-nums">
           <span>0m</span>
           <span>Work · Rest intervals</span>
-          <span>{totalMin}m active</span>
+          <span>{totalMin}m total</span>
         </div>
       )}
     </div>

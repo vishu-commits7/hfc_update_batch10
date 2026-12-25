@@ -92,7 +92,7 @@ export default function HubCommandCenter({
     <nav
       aria-label="Bottom Navigation Bar"
       style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 10px)" }}
-      className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t transition-colors ${
+      className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t ${
         isReels
           ? "keep-dark border-white/10 bg-[#0A0B0F] text-white"
           : "border-line bg-void shadow-[0_-4px_20px_rgba(0,0,0,0.05)]"
@@ -122,7 +122,7 @@ export default function HubCommandCenter({
                 className="relative flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-2 py-1 focus:outline-none cursor-pointer select-none active:scale-[0.98]"
               >
                 <div
-                  className={`flex h-9 w-11 items-center justify-center rounded-xl transition-colors duration-150 ${
+                  className={`flex h-9 w-11 items-center justify-center rounded-xl ${
                     isActive
                       ? "bg-volt text-void"
                       : isReels
@@ -136,7 +136,7 @@ export default function HubCommandCenter({
                   />
                 </div>
                 <span
-                  className={`text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                  className={`text-[10px] font-semibold uppercase tracking-wider ${
                     isActive ? (isReels ? "text-white" : "text-volt") : isReels ? "text-white/60" : "text-ink-3"
                   }`}
                 >
@@ -197,7 +197,7 @@ export default function HubCommandCenter({
                 ) : (
                   <Icon
                     style={{ width: "19px", height: "19px", flexShrink: 0 }}
-                    className={`transition-colors duration-150 ${
+                    className={
                       isActive
                         ? isReels
                           ? "text-white"
@@ -205,12 +205,12 @@ export default function HubCommandCenter({
                         : isReels
                           ? "text-white/60 hover:text-white/85"
                           : "text-ink-3 hover:text-ink-2"
-                    }`}
+                    }
                     strokeWidth={1.5}
                   />
                 )}
                 <span
-                  className={`text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                  className={`text-[10px] font-semibold uppercase tracking-wider ${
                     isActive
                       ? isReels
                         ? "text-white"

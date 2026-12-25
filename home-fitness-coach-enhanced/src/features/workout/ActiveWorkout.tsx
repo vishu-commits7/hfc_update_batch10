@@ -563,6 +563,11 @@ function ActiveWorkoutInner({
     return out;
   }, [workout]);
 
+  const plannedMinutes = useMemo(() => {
+    const secs = segments.reduce((s, seg) => s + seg.seconds, 0);
+    return secs > 0 ? Math.max(1, Math.round(secs / 60)) : workout.totalDurationMinutes;
+  }, [segments, workout.totalDurationMinutes]);
+
   /** Planned seconds consumed so far — where the playhead sits. */
   const plannedElapsed = useMemo(() => {
     let total = 0;
@@ -710,10 +715,10 @@ function ActiveWorkoutInner({
                       {workout.workoutDescription}
                     </p>
                   )}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <span className="font-numeric inline-flex items-center gap-1.5 rounded-full border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold text-ink">
                       <Clock className="h-3 w-3 text-cyan" />
-                      {t("wo.minShort", { n: workout.totalDurationMinutes })}
+                      {t("wo.minShort", { n: plannedMinutes })}
                       {workoutProp.wrap && wrapOn ? " · incl. warm-up" : ""}
                     </span>
                     <span className="font-numeric inline-flex items-center gap-1.5 rounded-full border border-line bg-graphite px-2.5 py-1 text-[11px] font-bold text-ink">

@@ -505,7 +505,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
 
   return (
     <div
-      className="mx-auto flex min-h-[420px] w-full max-w-md flex-col overflow-x-hidden text-ink animate-fade-in"
+      className="no-scrollbar mx-auto flex min-h-[420px] w-full max-w-md flex-col overflow-x-hidden text-ink animate-fade-in"
       style={{ height: "calc(100dvh - max(env(safe-area-inset-top, 0px), 36px) - max(env(safe-area-inset-bottom, 0px), 16px) - 164px)" }}
     >
       {/* Minimal Header */}
@@ -655,7 +655,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         <div className="flex min-h-0 flex-1 flex-col space-y-2">
           {/* Demo Channel Pills Bar */}
           {!isCloud && (
-            <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto pr-8 pb-0.5 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
               <button
                 type="button"
                 onClick={() => { void tapFeedback(); setActiveChannel("lobby"); }}

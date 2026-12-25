@@ -37,8 +37,8 @@ export default function Avatar({
         <img
           src={src}
           alt=""
-          loading="lazy"
-          decoding="async"
+          loading="eager"
+          decoding="sync"
           draggable={false}
           onError={() => setFailed(true)}
           className="h-full w-full object-cover"

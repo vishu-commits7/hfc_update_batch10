@@ -958,6 +958,14 @@ export default function App() {
   }, [currentView, theme, storyReelOpen, flexStudioOpen]);
 
   /* ------------------------------ render ------------------------------ */
+  const authBlocking =
+    !DEMO &&
+    !showOnboarding &&
+    !authLoading &&
+    !user &&
+    !inSession &&
+    (authGate === "login-first" || logs.length > 0);
+
   return (
     <div
       className="min-h-[100dvh] antialiased selection:bg-volt selection:text-void relative"
@@ -968,6 +976,7 @@ export default function App() {
           on large fixed layers is repainted every frame on Android WebView and
           was a major cause of scroll lag and GPU memory pressure.) */}
 
+      {!authBlocking && (
       <LayoutGroup id="app-chrome">
         <div className="mx-auto flex w-full max-w-[1340px] justify-center lg:gap-8 lg:px-6">
           {/* ------------------------ SIDE RAIL (Desktop) ------------------------ */}
@@ -1440,6 +1449,7 @@ export default function App() {
           />
         )}
       </LayoutGroup>
+      )}
 
       {/* --------------------------- OVERLAYS --------------------------- */}
       {/* loaded the first time each is opened, then kept so closing still animates */}
@@ -1588,7 +1598,7 @@ export default function App() {
           once the first workout is logged (see lib/flags.ts for how to switch). Never during a workout. */}
       {!DEMO && !showOnboarding && !authLoading && !user && !inSession && (authGate === "login-first" || logs.length > 0) && (
         <div className="fixed inset-0 z-[200] overflow-y-auto bg-void">
-          <Suspense fallback={null}>
+          <Suspense fallback={<ScreenSkeleton />}>
             <AuthScreen required onBack={() => {}} onAuthed={() => {}} />
           </Suspense>
         </div>
@@ -1630,13 +1640,14 @@ export default function App() {
  */
 function ScreenSkeleton() {
   return (
-    <div className="flex flex-col gap-4 py-3 animate-pulse opacity-40" aria-hidden>
-      <div className="h-6 w-32 rounded-lg bg-zinc-800/60" />
-      <div className="h-44 w-full rounded-2xl bg-zinc-900/60" />
+    <div className="flex min-h-[60dvh] flex-col gap-4 py-3 animate-pulse" aria-hidden>
+      <div className="h-7 w-36 rounded-xl bg-graphite" />
+      <div className="h-44 w-full rounded-[24px] border border-line bg-carbon" />
       <div className="grid grid-cols-2 gap-3">
-        <div className="h-24 rounded-2xl bg-zinc-900/40" />
-        <div className="h-24 rounded-2xl bg-zinc-900/40" />
+        <div className="h-28 rounded-[20px] border border-line bg-carbon" />
+        <div className="h-28 rounded-[20px] border border-line bg-carbon" />
       </div>
+      <div className="h-20 w-full rounded-[20px] border border-line bg-carbon" />
     </div>
   );
 }

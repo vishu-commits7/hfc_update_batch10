@@ -248,6 +248,7 @@ interface CardReel {
   id: string;
   type: "video" | "photo";
   mediaUrl: string;
+  thumbnailUrl?: string;
   caption: string;
   badges?: never;
   badge: string;
@@ -337,7 +338,7 @@ const ReelCard = memo(function ReelCard({
       {reel.remote ? (
         reel.type === "video" ? <ReelVideo loader={loadMedia} thumb={reel.remote.thumb} onDoubleTapLike={() => { if (!liked) void toggle(); }} /> : <RemoteImage load={loadMedia} />
       ) : reel.type === "video" ? (
-        <ReelVideo src={reel.mediaUrl} onDoubleTapLike={() => { if (!liked) void toggle(); }} />
+        <ReelVideo src={reel.mediaUrl} thumb={reel.thumbnailUrl} onDoubleTapLike={() => { if (!liked) void toggle(); }} />
       ) : (
         <img src={reel.mediaUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       )}
@@ -712,11 +713,11 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
               type="button"
               onClick={() => { void tapFeedback(); setInstantsOpen(s => !s); }}
               aria-label="Instants"
-              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full backdrop-blur-md transition active:scale-90 ${
-                instantsOpen ? "bg-white text-[#141416]" : "bg-black/35 text-white hover:bg-black/50"
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full backdrop-blur-md transition-transform active:scale-90 ${
+                instantsOpen ? "bg-[#F4F4F5] text-[#09090B] shadow-sm" : "bg-black/35 text-white hover:bg-black/50"
               }`}
             >
-              <Zap className="h-4 w-4" />
+              <Zap className="h-4 w-4" strokeWidth={instantsOpen ? 2.2 : 1.75} />
               {hasUnreadInstants && (
                 <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-volt" />
               )}

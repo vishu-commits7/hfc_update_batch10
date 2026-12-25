@@ -111,6 +111,12 @@ function ExerciseThumbInner({
     if (norm.includes("scorpion")) {
       return "/thumbnails/prone-scorpion.jpg";
     }
+    if (norm.includes("arm circle")) {
+      return "/thumbnails/arm-circles.jpg";
+    }
+    if (norm.includes("standing knee raise")) {
+      return "/thumbnails/standing-knee-raises.jpg";
+    }
     if (norm.includes("scapular") || norm.includes("glide")) {
       return "/thumbnails/shoulder-taps.jpg";
     }
@@ -167,8 +173,8 @@ function ExerciseThumbInner({
       <img
         src={activeSignaturePose}
         alt={name}
-        loading="lazy"
-        decoding="async"
+        loading="eager"
+        decoding="sync"
         onError={handleImageError}
         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
       />

@@ -150,7 +150,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
       </div>
 
       {/* Centered streamlined auth container */}
-      <div className="my-auto py-4 sm:rounded-[28px] sm:border sm:border-line sm:bg-carbon sm:p-7 sm:shadow-sm">
+      <div className="mt-6 mb-auto py-2 sm:my-auto sm:rounded-[28px] sm:border sm:border-line sm:bg-carbon sm:p-7 sm:shadow-sm">
         <div className="mb-5">
           {!required && (
             <img src="/app-logo.jpg" alt="Apex Pulse" className="mb-3 h-11 w-11 rounded-2xl border border-line object-cover" />

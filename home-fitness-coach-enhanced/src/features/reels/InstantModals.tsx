@@ -235,10 +235,10 @@ export function InstantComposerModal({
           </div>
         )}
 
-        {/* Compact action row: Photo | Music | Tag | Pulse */}
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-line bg-graphite px-3 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
-            <ImagePlus className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} />
+        {/* Compact single-row action bar: Photo | Music | Tag | Pulse */}
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+          <label className="flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
+            <ImagePlus className="h-3.5 w-3.5 shrink-0 text-volt" strokeWidth={1.5} />
             <span>{photo ? "Photo ✓" : "Photo"}</span>
             <input type="file" accept="image/*" onChange={handlePhotoPick} className="hidden" />
           </label>
@@ -246,7 +246,7 @@ export function InstantComposerModal({
           <button
             type="button"
             onClick={() => { tapFeedback(); setShowMusic((m) => !m); }}
-            className={`flex min-h-[38px] max-w-[170px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`flex min-h-[36px] max-w-[132px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
               musicTrack || showMusic
                 ? "border-volt/40 bg-volt/10 text-volt"
                 : "border-line bg-graphite text-ink-2 hover:text-ink"
@@ -259,13 +259,13 @@ export function InstantComposerModal({
           <button
             type="button"
             onClick={() => { tapFeedback(); setShowTags((t) => !t); }}
-            className={`flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
               vibe || showTags
                 ? "border-volt/40 bg-volt/10 text-volt"
                 : "border-line bg-graphite text-ink-2 hover:text-ink"
             }`}
           >
-            <Tag className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <Tag className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
             <span>{vibe || "Tag"}</span>
           </button>
 
@@ -273,13 +273,13 @@ export function InstantComposerModal({
             <button
               type="button"
               onClick={() => { tapFeedback(); setAttachPulse((v) => !v); }}
-              className={`flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
                 attachPulse
                   ? "border-volt/40 bg-volt/10 text-volt"
                   : "border-line bg-graphite text-ink-2 hover:text-ink"
               }`}
             >
-              <Zap className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <Zap className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
               <span>Pulse</span>
             </button>
           )}
@@ -303,7 +303,7 @@ export function InstantComposerModal({
         )}
 
         {showMusic && (
-          <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-2xl border border-line bg-graphite p-2 no-scrollbar">
+          <div className="no-scrollbar max-h-48 space-y-1.5 overflow-y-auto rounded-2xl border border-line bg-graphite p-2 pb-4 [mask-image:linear-gradient(to_bottom,black_0%,black_84%,transparent_100%)]">
             {APP_MUSIC_TRACKS.filter((t) => t.bpm > 0).map((tr) => {
               const selected = musicTrack === tr.title;
               const playing = previewId === tr.id;

@@ -257,7 +257,7 @@ export default function ReelCreatorStudio({
                 }}
                 className={`flex items-center gap-1 px-3 py-1 rounded-full transition ${
                   captureSource === "gallery"
-                    ? "bg-white text-[#141416] shadow-sm"
+                    ? "bg-[#F4F4F5] text-[#09090B] shadow-sm"
                     : "text-white/75 hover:text-white"
                 }`}
               >
@@ -279,7 +279,7 @@ export default function ReelCreatorStudio({
             disabled={!mediaUrl || publishing}
             className={`font-numeric flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums transition ${
               mediaUrl && !publishing
-                ? "bg-white text-[#141416] active:scale-[0.98]"
+                ? "bg-[#F4F4F5] text-[#09090B] active:scale-[0.98]"
                 : "cursor-not-allowed bg-white/15 text-white/45"
             }`}
           >

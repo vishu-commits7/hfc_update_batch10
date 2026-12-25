@@ -7,6 +7,7 @@
 import { getAnalytics, isSupported, logEvent, type Analytics } from "firebase/analytics";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { firebaseApp } from "./firebase";
+import { DEMO } from "./demo";
 import { EV, type EventName, type EventParams } from "./analyticsEvents";
 
 const ApexAnalytics = registerPlugin<{ log(o: { name: string; params?: EventParams }): Promise<void> }>("ApexAnalytics");
@@ -22,7 +23,7 @@ function send(name: EventName, params?: EventParams) {
 }
 
 export function initAnalytics() {
-  if (ready) return;
+  if (DEMO || ready) return;
   if (isAndroidApp()) { ready = true; return; }
   isSupported()
     .then(ok => { if (ok) analytics = getAnalytics(firebaseApp); })
@@ -35,6 +36,7 @@ export function initAnalytics() {
 }
 
 export function track(name: EventName, params?: EventParams) {
+  if (DEMO) return;
   try {
     if (!ready) { if (queue.length < 30) queue.push([name, params]); return; }
     send(name, params);
