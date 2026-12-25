@@ -66,7 +66,15 @@ export function ReelViewer({ reel, onClose, onTag }: { reel: SharedReel; onClose
 }
 
 /** Reels grid on a profile. Shows what the viewer is allowed to see. */
-export function ProfileReelsGrid({ uid, onEmptyAction }: { uid: string; onEmptyAction?: { label: string; run: () => void } }) {
+export function ProfileReelsGrid({
+  uid,
+  onEmptyAction,
+  hideTitle = false,
+}: {
+  uid: string;
+  onEmptyAction?: { label: string; run: () => void };
+  hideTitle?: boolean;
+}) {
   const [reels, setReels] = useState<SharedReel[] | null>(null);
   const [open, setOpen] = useState<SharedReel | null>(null);
   const [tag, setTag] = useState<string | null>(null);
@@ -74,11 +82,13 @@ export function ProfileReelsGrid({ uid, onEmptyAction }: { uid: string; onEmptyA
   const [tryN, setTryN] = useState(0);
   useEffect(() => { setReels(null); setFailed(false); return subscribeUserReels(uid, setReels, () => setFailed(true)); }, [uid, tryN]);
   return (
-    <div className="mx-auto mt-6 w-full max-w-sm text-left">
-      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold"><Film className="h-4 w-4 text-volt" /> Reels</h3>
+    <div className={`mx-auto w-full max-w-sm text-left ${hideTitle ? "mt-3" : "mt-6"}`}>
+      {!hideTitle && (
+        <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold"><Film className="h-4 w-4 text-volt" /> Reels</h3>
+      )}
       {failed ? <ErrorState message="Couldn't load reels." onRetry={() => setTryN(n => n + 1)} />
         : reels === null ? <SkeletonGrid count={3} />
-        : reels.length === 0 ? <EmptyState icon={<Film className="h-6 w-6" />} title="No reels to show yet" action={onEmptyAction ? <EmptyAction label={onEmptyAction.label} onClick={onEmptyAction.run} /> : undefined} />
+        : reels.length === 0 ? <EmptyState icon={<Film className="h-6 w-6" />} title="No reels" action={onEmptyAction ? <EmptyAction label={onEmptyAction.label} onClick={onEmptyAction.run} /> : undefined} />
         : <div className="grid grid-cols-3 gap-1.5">{reels.map(r => <Tile key={r.id} r={r} onOpen={setOpen} />)}</div>}
       {open && <ReelViewer reel={open} onClose={() => setOpen(null)} onTag={t => { setOpen(null); setTag(t); }} />}
       {tag && <TagFeed tag={tag} onClose={() => setTag(null)} />}

@@ -54,7 +54,6 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   const {
     uid: instantUid,
     getStoriesForUser,
-    hasUnseenStoryForUser,
     getStoryRingState,
     markInstantViewed,
     addInstant,
@@ -63,11 +62,11 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
     retryInstantSync,
   } = useUserInstants();
   const userStories = getStoriesForUser(uid);
-  const hasUnseenStory = hasUnseenStoryForUser(uid);
   const storyRing = getStoryRingState(uid);
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<UserInstant | null>(null);
+  const [profileTab, setProfileTab] = useState<"reels" | "stats" | "trophies" | "matches">("reels");
 
   const outgoing = edges.outgoing.get(uid);
   const incoming = edges.incoming.get(uid);
@@ -173,13 +172,18 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
           <button onClick={onClose} aria-label="Back" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink-2 active:scale-95">
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="text-sm font-bold">{readOnly ? "Public Preview" : isMe ? "My profile" : "Profile"}</h1>
-          <div className="flex min-w-[68px] justify-end">
-            {readOnly && (
+          <h1 className="truncate text-sm font-bold">{shown ? `@${shown.handle}` : ""}</h1>
+          <div className="flex min-w-[44px] justify-end">
+            {readOnly ? (
               <span className="rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-bold text-ink-2">
-                Read-only
+                Preview
               </span>
-            )}
+            ) : isMe ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-graphite px-2 py-0.5 text-[10px] font-semibold text-ink-3">
+                {isAcctPublic ? <Globe className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+                <span>{isAcctPublic ? "Public" : "Private"}</span>
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -264,58 +268,44 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   </div>
                 ) : (
                   <>
-                    <h2 className="mt-4 text-xl font-bold">{shown.displayName}</h2>
-                    <p className="text-sm text-ink-3">@{shown.handle}</p>
-                    {hasUnseenStory && userStories.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => { tapFeedback(); setViewingStories(userStories); }}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-volt/35 bg-volt/10 px-3 py-1 text-[11px] font-bold text-volt active:scale-95"
-                      >
-                        <span>View Story</span>
-                      </button>
-                    )}
+                    <h2 className="mt-3 text-xl font-bold">{shown.displayName}</h2>
                     {isMe && !readOnly ? (
                       <button
                         type="button"
                         onClick={() => startEdit("bio")}
-                        className="mt-2 inline-flex max-w-xs items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm text-ink-2 hover:bg-graphite active:scale-95 transition-all cursor-pointer"
+                        className="mt-1.5 inline-flex max-w-xs items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm text-ink-2 hover:bg-graphite active:scale-95 transition-all cursor-pointer"
                       >
                         <span className={shown.bio ? "text-ink-2" : "text-ink-3"}>
-                          {shown.bio || "Add a short bio"}
+                          {shown.bio || "Bio"}
                         </span>
                         <Pencil className="h-3 w-3 shrink-0 text-ink-3" />
                       </button>
                     ) : shown.bio ? (
-                      <p className="mt-2 max-w-xs text-sm text-ink-2">{shown.bio}</p>
+                      <p className="mt-1.5 max-w-xs text-sm text-ink-2">{shown.bio}</p>
                     ) : null}
                   </>
                 )}
               </div>
 
-              <div className="mx-auto mt-6 grid max-w-sm grid-cols-4 gap-2">
+              <div className="mx-auto mt-5 grid max-w-sm grid-cols-4 gap-2">
                 {[
                   { k: "Followers", v: counts.followers },
                   { k: "Following", v: counts.following },
-                  { k: "Arena wins", v: shown.arenaWins || 0 },
+                  { k: "Wins", v: shown.arenaWins || 0 },
                   { k: "Workouts", v: shown.totalWorkouts || 0 },
                 ].map(s => (
-                  <div key={s.k} className="rounded-xl border border-line bg-carbon py-3 text-center">
+                  <div key={s.k} className="rounded-xl border border-line bg-carbon py-2.5 text-center">
                     <p className="text-lg font-bold tabular-nums">{s.v}</p>
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-ink-3">{s.k}</p>
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-ink-3">{s.k}</p>
                   </div>
                 ))}
               </div>
 
-              <ProgressSummary uid={shown.uid} hideStats />
-
-              <ProfileReelsGrid uid={shown.uid} onEmptyAction={{ label: "Back", run: onClose }} />
-
               {!isMe && me.signedIn && (
-                <div className="mx-auto mt-5 max-w-sm space-y-2">
+                <div className="mx-auto mt-3.5 max-w-sm space-y-2">
                   {incoming === "pending" && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-carbon p-3">
-                      <p className="min-w-0 flex-1 text-xs text-ink-2">{shown.displayName} wants to follow you</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-carbon p-2.5">
+                      <p className="min-w-0 flex-1 truncate text-xs font-medium text-ink-2">{shown.displayName}</p>
                       <div className="flex shrink-0 gap-1.5">
                         <button
                           onClick={() => run(async () => {
@@ -331,71 +321,98 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                       </div>
                     </div>
                   )}
-                  {makeFriendCandidate && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-volt/25 bg-volt/10 p-3">
-                      <p className="min-w-0 flex-1 text-xs font-medium text-ink">
-                        {shown.displayName} follows you
-                      </p>
-                      <button
-                        onClick={() => run(() => requestFollow(me.uid!, uid))}
-                        className="shrink-0 rounded-lg bg-volt px-3 py-1.5 text-xs font-bold text-void"
-                      >
-                        Make Friend
-                      </button>
-                    </div>
-                  )}
                   <div className="flex gap-2">
                     {isFriend ? (
-                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-sm font-semibold text-emerald-400">
+                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-sm font-semibold text-emerald-400">
                         <UserCheck className="h-4 w-4" /> Friends
                       </button>
                     ) : outgoing === "accepted" ? (
-                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
+                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
                         <UserCheck className="h-4 w-4" /> Following
                       </button>
                     ) : outgoing === "pending" ? (
-                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-sm font-semibold text-ink-2">
-                        <Clock className="h-4 w-4" /> {incoming === "accepted" ? "Friend requested" : "Requested"}
+                      <button onClick={() => run(() => cancelFollow(me.uid!, uid))} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-sm font-semibold text-ink-2">
+                        <Clock className="h-4 w-4" /> Requested
                       </button>
                     ) : makeFriendCandidate ? (
-                      <button onClick={() => run(() => requestFollow(me.uid!, uid))} disabled={busy} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt text-sm font-bold text-void active:scale-95">
+                      <button onClick={() => run(() => requestFollow(me.uid!, uid))} disabled={busy} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt text-sm font-bold text-void active:scale-95">
                         <UserPlus className="h-4 w-4" /> Make Friend
                       </button>
                     ) : (
-                      <button onClick={() => run(() => requestFollow(me.uid!, uid))} disabled={busy} className="flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt text-sm font-bold text-void active:scale-95">
+                      <button onClick={() => run(() => requestFollow(me.uid!, uid))} disabled={busy} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-volt text-sm font-bold text-void active:scale-95">
                         <UserPlus className="h-4 w-4" /> Follow
                       </button>
                     )}
                     {onMessage && (
                       <button
-                        onClick={() => chatOk ? onMessage(uid) : setError("You can message each other once a follow request is accepted.")}
-                        className={`flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold ${chatOk ? "bg-graphite text-ink" : "bg-carbon text-ink-3"}`}
+                        onClick={() => chatOk ? onMessage(uid) : setError("Follow required.")}
+                        className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold ${chatOk ? "bg-graphite text-ink" : "bg-carbon text-ink-3"}`}
                       >
                         <MessageCircle className="h-4 w-4" /> Message
                       </button>
                     )}
-                  </div>
-                  {onChallenge && (
-                    <button onClick={() => onChallenge(uid)} className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-carbon text-sm font-semibold text-ink-2">
-                      <Swords className="h-4 w-4" /> Challenge in Arena
+                    {onChallenge && (
+                      <button
+                        onClick={() => onChallenge(uid)}
+                        aria-label="Challenge"
+                        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 active:scale-95"
+                      >
+                        <Swords className="h-4 w-4" />
+                      </button>
+                    )}
+                    {iBlocked && (
+                      <button
+                        onClick={() => { void unblockUser(uid); setFlash("Unblocked."); }}
+                        aria-label="Unblock"
+                        className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 active:scale-95"
+                      >
+                        <Ban className="h-4 w-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setReporting(true)}
+                      aria-label="Report or block"
+                      className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 active:scale-95"
+                    >
+                      <Flag className="h-4 w-4" />
                     </button>
-                  )}
+                  </div>
                 </div>
               )}
 
-              {!isMe && me.signedIn && (
-                <div className="mx-auto mt-3 flex max-w-sm gap-2">
-                  {iBlocked ? (
-                    <button onClick={() => { void unblockUser(uid); setFlash("Unblocked."); }} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-semibold text-ink-2">
-                      <Ban className="h-4 w-4" /> Unblock
-                    </button>
-                  ) : null}
-                  <button onClick={() => setReporting(true)} className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite text-xs font-semibold text-ink-2">
-                    <Flag className="h-4 w-4" /> Report / block
+              {isMe && !readOnly && !editing && (
+                <div className="mx-auto mt-3.5 flex max-w-sm gap-2">
+                  <button type="button" onClick={() => startEdit("name")} className="flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={avatarBusy}
+                    aria-label="Change profile photo"
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite px-4 text-sm font-semibold text-ink active:scale-95"
+                  >
+                    {avatarBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+                    <span>Photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { void logOut(); onClose(); }}
+                    aria-label="Log out"
+                    className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-line bg-graphite text-rose-400 active:scale-95"
+                  >
+                    <LogOut className="h-4 w-4" />
                   </button>
                 </div>
               )}
+
+              {!isMe && !me.signedIn && (
+                <p className="mx-auto mt-3.5 max-w-sm text-center text-xs text-ink-3">Sign in to follow</p>
+              )}
+
               {flash && <p className="mx-auto mt-3 max-w-sm rounded-xl bg-graphite px-3 py-2 text-center text-xs text-ink-2">{flash}</p>}
+              {error && <p className="mx-auto mt-3 max-w-sm rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">{error}</p>}
+
               {reporting && shown && (
                 <ReportSheet
                   target={{ type: "user", targetId: uid, ownerUid: uid, ownerName: shown.displayName }}
@@ -404,38 +421,34 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                 />
               )}
 
-              {!isMe && !me.signedIn && (
-                <p className="mx-auto mt-5 max-w-sm text-center text-xs text-ink-3">Sign in to follow athletes and send messages.</p>
-              )}
-
-              {isMe && !readOnly && !editing && (
-                <div className="mx-auto mt-5 max-w-sm space-y-2">
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => startEdit("name")} className="flex min-h-[46px] flex-1 items-center justify-center rounded-xl border border-line bg-graphite text-sm font-semibold text-ink">
-                      Edit name &amp; bio
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileRef.current?.click()}
-                      disabled={avatarBusy}
-                      aria-label="Change profile photo"
-                      className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite px-4 text-sm font-semibold text-ink active:scale-95"
-                    >
-                      {avatarBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-                      <span>Photo</span>
-                    </button>
-                  </div>
-                  <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-3">
-                    {isAcctPublic ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                    {isAcctPublic ? "Public account" : "Private account"} · change in Settings
-                  </p>
-                  <button onClick={() => { void logOut(); onClose(); }} className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-rose-400">
-                    <LogOut className="h-4 w-4" /> Log out
+              {/* Click-to-reveal profile tabs (keeps profile minimal, no wall of text) */}
+              <div className="mx-auto mt-5 flex max-w-sm gap-1 rounded-2xl border border-line bg-carbon p-1">
+                {(
+                  [
+                    ["reels", "Reels"],
+                    ["stats", "Stats"],
+                    ["trophies", "Trophies"],
+                    ["matches", "Arena"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => { tapFeedback(); setProfileTab(k); }}
+                    className={`min-h-[38px] flex-1 rounded-xl text-xs font-semibold transition ${
+                      profileTab === k ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
+                    }`}
+                  >
+                    {label}
                   </button>
-                </div>
-              )}
+                ))}
+              </div>
 
-              {error && <p className="mx-auto mt-4 max-w-sm rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">{error}</p>}
+              {profileTab === "reels" ? (
+                <ProfileReelsGrid uid={shown.uid} hideTitle />
+              ) : (
+                <ProgressSummary uid={shown.uid} hideStats section={profileTab} />
+              )}
             </>
           )}
         </div>
