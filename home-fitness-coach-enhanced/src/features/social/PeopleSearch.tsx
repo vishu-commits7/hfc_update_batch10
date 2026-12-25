@@ -41,6 +41,8 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
 
   useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 250); return () => clearTimeout(t); }, []);
 
+  const hasQuery = Boolean(term.trim());
+
   // debounce Firestore search
   useEffect(() => {
     if (!me.signedIn) { setPeople([]); return; }
@@ -54,9 +56,9 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
       } catch {
         if (id === seq.current) { setPeople([]); setSearchFailed(true); }
       }
-    }, term ? 280 : 0);
+    }, hasQuery ? 280 : 0);
     return () => clearTimeout(t);
-  }, [term, me.uid, me.signedIn, searchTry]);
+  }, [term, hasQuery, me.uid, me.signedIn, searchTry]);
 
   const videos = useMemo(() => {
     const q = term.trim().toLowerCase();
@@ -134,13 +136,18 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
 
           {me.signedIn && (
             <>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{term ? "People" : "People on Apex"}</p>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{hasQuery ? "People" : "Top creators"}</p>
               {searchFailed ? (
                 <ErrorState message="Couldn't search right now." onRetry={() => { setPeople(null); setSearchTry(n => n + 1); }} />
               ) : people === null ? (
                 <SkeletonRows rows={5} />
               ) : people.length === 0 ? (
-                <EmptyState icon={<Search className="h-6 w-6" />} title={term ? "No athletes found" : "No other athletes yet"} body={term ? "Check the spelling or try another name." : "Be one of the first. Invite a friend to join."} action={term ? <EmptyAction label="Clear search" onClick={() => setTerm("")} /> : <EmptyAction label="Invite a friend" onClick={() => { const text = "Train with me on Apex Pulse."; if (navigator.share) void navigator.share({ text }).catch(() => {}); else void navigator.clipboard?.writeText(text).catch(() => {}); }} />} />
+                <EmptyState
+                  icon={<Search className="h-6 w-6" />}
+                  title={hasQuery ? "No athletes found" : "Search athletes"}
+                  body={hasQuery ? "Check the spelling or try another name." : "Type a name or @handle to find someone."}
+                  action={hasQuery ? <EmptyAction label="Clear search" onClick={() => setTerm("")} /> : undefined}
+                />
               ) : (
                 <ul className="space-y-1">
                   {visiblePeople.map(p => {
@@ -173,7 +180,12 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold">{p.displayName}</span>
                             <span className="block truncate text-xs text-ink-3">
-                              @{p.handle}{makeFriendCandidate ? " · follows you" : ""}
+                              @{p.handle}
+                              {!hasQuery && (p.followerCount ?? 0) > 0
+                                ? ` · ${p.followerCount} ${p.followerCount === 1 ? "follower" : "followers"}`
+                                : makeFriendCandidate
+                                  ? " · follows you"
+                                  : ""}
                             </span>
                           </span>
                         </button>

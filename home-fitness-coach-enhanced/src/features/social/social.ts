@@ -75,6 +75,7 @@ export interface SocialProfile {
   arenaMatches?: number;
   totalWorkouts?: number;
   streakDays?: number;
+  followerCount?: number;
 }
 
 function normalizeProfile(uid: string, d: Record<string, any> | undefined, fallbackName = "Athlete"): SocialProfile {
@@ -91,6 +92,7 @@ function normalizeProfile(uid: string, d: Record<string, any> | undefined, fallb
     arenaMatches: d?.arenaMatches || 0,
     totalWorkouts: d?.totalWorkouts || 0,
     streakDays: d?.streakDays || 0,
+    followerCount: typeof d?.followerCount === "number" ? d.followerCount : 0,
   };
 }
 
@@ -168,8 +170,18 @@ export async function searchProfiles(term: string, myUid?: string | null): Promi
   };
 
   if (!t) {
-    push(await withTimeout(getDocs(query(collection(db, "users"), fsLimit(24))), 9000, "Search"));
-    return [...out.values()];
+    // Default view: only the top 5 creators ranked by followerCount (single-field desc index, no extra index deploy).
+    push(
+      await withTimeout(
+        getDocs(query(collection(db, "users"), orderBy("followerCount", "desc"), fsLimit(10))),
+        9000,
+        "Search",
+      ),
+    );
+    return [...out.values()]
+      .filter(p => (p.followerCount ?? 0) > 0)
+      .sort((a, b) => (b.followerCount ?? 0) - (a.followerCount ?? 0))
+      .slice(0, 5);
   }
   const end = t + "";
   const [byHandle, byName] = await withTimeout(
