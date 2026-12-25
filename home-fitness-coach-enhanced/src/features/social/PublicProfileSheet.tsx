@@ -17,7 +17,7 @@ import { tapFeedback, successFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { useBlocked, unblockUser } from "../safety/blocks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
-import { formatTimeRemaining, retainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { retainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {
   uid: string;
@@ -63,10 +63,15 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   } = useUserInstants();
   const userStories = getStoriesForUser(uid);
   const hasUnseenStory = hasUnseenStoryForUser(uid);
-  const latestExpiresAt = userStories[userStories.length - 1]?.expiresAt;
-  const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<UserInstant | null>(null);
+
+  const outgoing = edges.outgoing.get(uid);
+  const incoming = edges.incoming.get(uid);
+  const isFriend = isMutualFriend(edges, uid);
+  const makeFriendCandidate = incoming === "accepted" && !outgoing;
+  const chatOk = canChatWith(edges, uid);
 
   const load = async () => {
     setLoading(true);
@@ -85,7 +90,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
 
   useEffect(() => { void load(); /* eslint-disable-next-line */ }, [uid]);
   // Live-subscribe to this user's 24h Profile Stories (enforced server-side by ownerIsPublic || accepted follower).
-  useEffect(() => retainProfileStories(uid), [uid, edges]);
+  useEffect(() => retainProfileStories(uid), [uid, instantUid, outgoing, incoming]);
   // refresh counts whenever my follow graph changes
   useEffect(() => {
     const run = () => getFollowCounts(uid).then(setCounts).catch(() => {});
@@ -108,12 +113,6 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
         totalWorkouts: me.profile?.totalWorkouts,
       }
     : profile;
-
-  const outgoing = edges.outgoing.get(uid);
-  const incoming = edges.incoming.get(uid);
-  const isFriend = isMutualFriend(edges, uid);
-  const makeFriendCandidate = incoming === "accepted" && !outgoing;
-  const chatOk = canChatWith(edges, uid);
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -205,7 +204,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                     onClick={() => {
                       tapFeedback();
                       if (userStories.length > 0) {
-                        setStoryViewerOpen(true);
+                        setViewingStories(userStories);
                       } else if (isMe && !readOnly) {
                         setEditingStory(null);
                         setStoryComposerOpen(true);
@@ -268,11 +267,10 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                     {hasUnseenStory && userStories.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => { tapFeedback(); setStoryViewerOpen(true); }}
+                        onClick={() => { tapFeedback(); setViewingStories(userStories); }}
                         className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-volt/35 bg-volt/10 px-3 py-1 text-[11px] font-bold text-volt active:scale-95"
                       >
                         <span>View Story</span>
-                        {latestExpiresAt && <span className="text-ink-2">· {formatTimeRemaining(latestExpiresAt, "story")}</span>}
                       </button>
                     )}
                     {isMe && !readOnly ? (
@@ -334,7 +332,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   {makeFriendCandidate && (
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-volt/25 bg-volt/10 p-3">
                       <p className="min-w-0 flex-1 text-xs font-medium text-ink">
-                        {shown.displayName} follows you — make friend to share 6h Instants
+                        {shown.displayName} follows you
                       </p>
                       <button
                         onClick={() => run(() => requestFollow(me.uid!, uid))}
@@ -453,24 +451,31 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
           }}
         />
         <InstantViewerModal
-          instant={storyViewerOpen ? (userStories[0] ?? null) : null}
-          frames={storyViewerOpen ? userStories : undefined}
+          instant={viewingStories?.[0] ?? null}
+          frames={viewingStories ?? undefined}
           currentUid={instantUid}
           accountPublic={shown?.accountPublic === true}
-          onClose={() => setStoryViewerOpen(false)}
+          onClose={() => setViewingStories(null)}
           onMarkViewed={markInstantViewed}
           onRetrySync={retryInstantSync}
           onAddFrame={isMe && !readOnly ? () => {
-            setStoryViewerOpen(false);
+            setViewingStories(null);
             setEditingStory(null);
             setStoryComposerOpen(true);
           } : undefined}
           onEdit={(inst) => {
-            setStoryViewerOpen(false);
+            setViewingStories(null);
             setEditingStory(inst);
             setStoryComposerOpen(true);
           }}
-          onDelete={removeInstant}
+          onDelete={(id) => {
+            removeInstant(id);
+            setViewingStories((prev) => {
+              if (!prev) return null;
+              const next = prev.filter((x) => x.id !== id);
+              return next.length > 0 ? next : null;
+            });
+          }}
         />
       </div>
     </OverlayPortal>

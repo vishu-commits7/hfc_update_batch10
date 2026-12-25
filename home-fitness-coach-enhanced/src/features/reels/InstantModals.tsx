@@ -4,9 +4,7 @@ import {
   Check,
   Clock,
   Flag,
-  Globe,
   ImagePlus,
-  Lock,
   Music,
   Pause,
   Pencil,
@@ -15,7 +13,6 @@ import {
   RefreshCw,
   Tag,
   Trash2,
-  Users,
   X,
   Zap,
 } from "lucide-react";
@@ -36,6 +33,14 @@ import { useStorySpark } from "./storySparks";
 
 const OPTIONAL_TAGS = ["PR", "Form", "Sweat", "Focus"] as const;
 const STORY_DURATION_MS = 6500;
+const EPHEMERAL_TIP_KEY = "ap_ephemeral_tip_seen";
+
+function readTipSeen(): boolean {
+  try { return localStorage.getItem(EPHEMERAL_TIP_KEY) === "1"; } catch { return true; }
+}
+function markTipSeen() {
+  try { localStorage.setItem(EPHEMERAL_TIP_KEY, "1"); } catch { /* ignore */ }
+}
 
 export interface PulseSuggestion {
   label: string;
@@ -67,7 +72,6 @@ export function InstantComposerModal({
   initial,
   darkSurface = false,
   defaultKind = "instant",
-  accountPublic = false,
   pulseSuggestion = null,
   onClose,
   onSave,
@@ -81,6 +85,7 @@ export function InstantComposerModal({
   const [attachPulse, setAttachPulse] = useState(false);
   const [showTags, setShowTags] = useState(false);
   const [showMusic, setShowMusic] = useState(false);
+  const [showTip, setShowTip] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const stopAudioRef = useRef<(() => void) | null>(null);
 
@@ -103,6 +108,7 @@ export function InstantComposerModal({
     setAttachPulse(Boolean(initial?.pulseLabel));
     setShowTags(Boolean(initial?.vibe));
     setShowMusic(false);
+    setShowTip(!initial && !readTipSeen());
     return stopAudio;
   }, [open, initial, defaultKind]);
 
@@ -154,6 +160,10 @@ export function InstantComposerModal({
     if (!canSubmit) return;
     stopAudio();
     celebrateFeedback();
+    if (showTip) {
+      markTipSeen();
+      setShowTip(false);
+    }
     onSave({
       kind,
       vibe: vibe.trim() || undefined,
@@ -166,20 +176,12 @@ export function InstantComposerModal({
   };
 
   const kindTitle = kind === "story" ? "Story" : "Instant";
-  const ttlText = kind === "story" ? "24h" : "6h";
-  const AudienceIcon = kind === "instant" ? Users : accountPublic ? Globe : Lock;
-  const audienceNote =
-    kind === "instant"
-      ? "Friends only · 6h"
-      : accountPublic
-        ? "Public profile · 24h"
-        : "Private profile · Followers · 24h";
 
   return createPortal(
     <div
       data-overlay="true"
       onClick={() => { stopAudio(); onClose(); }}
-      className={`fixed inset-0 z-[170] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4 ${darkSurface ? "theme-obsidian" : ""}`}
+      className={`fixed inset-0 z-[420] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4 ${darkSurface ? "theme-obsidian" : ""}`}
     >
       <form
         onSubmit={submit}
@@ -192,14 +194,9 @@ export function InstantComposerModal({
         </div>
 
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-base font-bold text-ink">
-              {initial ? `Edit ${kindTitle}` : `Create ${kindTitle}`}
-            </h2>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-graphite px-2 py-0.5 text-[10px] font-semibold text-ink-3">
-              <Clock className="h-2.5 w-2.5" strokeWidth={1.75} /> {ttlText}
-            </span>
-          </div>
+          <h2 className="font-display text-base font-bold text-ink">
+            {initial ? `Edit ${kindTitle}` : kindTitle}
+          </h2>
           <button
             type="button"
             aria-label={`Close ${kindTitle}`}
@@ -214,8 +211,8 @@ export function InstantComposerModal({
           <div role="radiogroup" aria-label="Post type" className="grid grid-cols-2 rounded-2xl border border-line bg-graphite p-1">
             {(
               [
-                ["instant", "Instant · 6h", Zap],
-                ["story", "Story · 24h", Clock],
+                ["instant", "Instant", Zap],
+                ["story", "Story", Clock],
               ] as const
             ).map(([val, label, Icon]) => {
               const active = kind === val;
@@ -400,17 +397,31 @@ export function InstantComposerModal({
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-1.5 rounded-xl border border-line bg-graphite/70 px-3 py-1.5 text-[11px] font-medium text-ink-2">
-          <AudienceIcon className="h-3.5 w-3.5 shrink-0 text-volt" strokeWidth={1.75} />
-          <span className="truncate">{audienceNote}</span>
-        </div>
+        {showTip && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-graphite px-3.5 py-2.5 text-[11px] text-ink-2">
+            <span className="min-w-0 leading-snug">
+              <strong className="text-ink">Instant</strong> 6h · Friends &nbsp;·&nbsp; <strong className="text-ink">Story</strong> 24h · Profile
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                markTipSeen();
+                setShowTip(false);
+              }}
+              className="shrink-0 font-bold text-volt"
+            >
+              Got it
+            </button>
+          </div>
+        )}
 
         <button
           type="submit"
           disabled={!canSubmit}
           className="flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-volt text-sm font-bold text-void transition active:scale-[0.98] disabled:opacity-40"
         >
-          {initial ? "Save" : `Share ${kindTitle}`}
+          {initial ? "Save" : "Share"}
         </button>
       </form>
     </div>,
@@ -440,7 +451,6 @@ export function InstantViewerModal({
   frames,
   initialIndex = 0,
   currentUid = null,
-  accountPublic,
   onClose,
   onEdit,
   onDelete,
@@ -544,7 +554,6 @@ export function InstantViewerModal({
   const timeLeft = formatTimeRemaining(active.expiresAt, kind);
   const authorLabel = canManage ? (kind === "story" ? "Your Story" : "Your Instant") : (active.ownerName || "Athlete");
   const avatarInitial = (active.ownerName || "A").trim().slice(0, 1).toUpperCase() || "A";
-  const isPublicStory = accountPublic ?? active.audience === "public";
 
   const goPrev = () => {
     tapFeedback();
@@ -568,7 +577,7 @@ export function InstantViewerModal({
   return createPortal(
     <div
       data-overlay="true"
-      className="keep-dark fixed inset-0 z-[165] flex flex-col bg-[#09090B] text-white select-none"
+      className="keep-dark fixed inset-0 z-[410] flex flex-col bg-[#09090B] text-white select-none"
       style={{
         paddingTop: "max(env(safe-area-inset-top, 0px), 14px)",
         paddingBottom: "max(env(safe-area-inset-bottom, 0px), 18px)",
@@ -633,27 +642,6 @@ export function InstantViewerModal({
               </div>
             </div>
           </button>
-
-          {canManage && (
-            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-white/85">
-              {kind === "instant" ? (
-                <>
-                  <Users className="h-2.5 w-2.5" strokeWidth={1.75} />
-                  <span>Friends</span>
-                </>
-              ) : isPublicStory ? (
-                <>
-                  <Globe className="h-2.5 w-2.5" strokeWidth={1.75} />
-                  <span>Public</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="h-2.5 w-2.5" strokeWidth={1.75} />
-                  <span>Private</span>
-                </>
-              )}
-            </span>
-          )}
         </div>
 
         <button

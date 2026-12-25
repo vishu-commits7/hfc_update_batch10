@@ -38,7 +38,7 @@ import { goToScreen } from "../../core/navEvents";
 import WorkoutCard, { CURATED_COACH_MEDIA } from "../workout/WorkoutCard";
 import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
-import { formatTimeRemaining, useUserInstants, type UserInstant, type UserStoryGroup } from "../reels/instantsStore";
+import { useUserInstants, type UserInstant, type UserStoryGroup } from "../reels/instantsStore";
 import { unlockBeatAudio } from "../reels/musicTracks";
 import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
 import PublicProfileSheet from "../social/PublicProfileSheet";
@@ -454,11 +454,11 @@ function DashboardInner({
         <HydrationTrackerCard />
       </motion.div>
 
-      {/* ====================== INSTANTS (6h · FRIENDS ONLY) ====================== */}
+      {/* ====================== INSTANTS ====================== */}
       <motion.div variants={staggerChild} className="w-full">
         <div className="mb-2 flex items-center justify-between px-0.5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
-            Instants · Friends
+            Instants
           </span>
           {seenPeerGroups.length > 0 && (
             <button
@@ -536,10 +536,6 @@ function DashboardInner({
                       <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
                         <Music className="h-2.5 w-2.5 shrink-0 text-volt" />
                         <span className="truncate">{latest.musicTrack.split(" - ")[0]}</span>
-                      </span>
-                    ) : grp.isMine && grp.nextExpiresAt ? (
-                      <span className="max-w-[78px] truncate text-[9px] font-medium text-ink-3">
-                        {formatTimeRemaining(grp.nextExpiresAt, "instant")}
                       </span>
                     ) : null}
                   </button>

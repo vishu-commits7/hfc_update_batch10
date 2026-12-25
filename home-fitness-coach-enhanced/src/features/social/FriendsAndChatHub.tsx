@@ -180,7 +180,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                                 >
                                   Make Friend
                                 </button>
-                                <button onClick={() => me.uid && acceptFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} className="flex-1 rounded-full border border-line bg-graphite px-3 py-2 text-xs font-semibold text-ink active:scale-95">Accept only</button>
+                                <button onClick={() => me.uid && acceptFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} className="flex-1 rounded-full border border-line bg-graphite px-3 py-2 text-xs font-semibold text-ink active:scale-95">Accept</button>
                                 <button onClick={() => me.uid && declineFollow(me.uid, uid).catch(e => setError(friendlySocialError(e)))} aria-label="Decline" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-graphite text-ink-2 active:scale-95"><X className="h-4 w-4" /></button>
                               </div>
                             </li>
@@ -192,7 +192,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                     {followersToFriend.length > 0 && (
                       <div>
                         <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-                          Followers · Make Friends
+                          Followers
                         </p>
                         <ul className="space-y-1">
                           {followersToFriend.map(uid => {
@@ -218,7 +218,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                                 <button onClick={() => onOpenProfile?.(uid)} className="flex min-w-0 flex-1 items-center text-left">
                                   <span className="min-w-0">
                                     <span className="block truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
-                                    <span className="block text-xs text-ink-3">follows you · tap to share Instants</span>
+                                    <span className="block text-xs text-ink-3">Follows you</span>
                                   </span>
                                 </button>
                                 <button

@@ -6,7 +6,7 @@ import {
   Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus,
 } from "lucide-react";
 import { APP_MUSIC_TRACKS, startBeatLoop, unlockBeatAudio } from "./musicTracks";
-import { formatTimeRemaining, useUserInstants, type UserInstant, type UserStoryGroup } from "./instantsStore";
+import { useUserInstants, type UserInstant, type UserStoryGroup } from "./instantsStore";
 import { InstantComposerModal, InstantViewerModal } from "./InstantModals";
 import ReelCreatorStudio from "./ReelCreatorStudio";
 import ReelCommentsDrawer from "./ReelCommentsDrawer";
@@ -813,10 +813,6 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                       <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/85">
                         <Music className="h-2.5 w-2.5 shrink-0" />
                         <span className="truncate">{latest.musicTrack.split(" - ")[0]}</span>
-                      </span>
-                    ) : grp.isMine && grp.nextExpiresAt ? (
-                      <span className="max-w-[80px] truncate text-[9px] text-white/65">
-                        {formatTimeRemaining(grp.nextExpiresAt, "instant")}
                       </span>
                     ) : null}
                   </button>
