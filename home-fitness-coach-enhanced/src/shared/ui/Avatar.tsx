@@ -55,12 +55,14 @@ export default function Avatar({
   );
 
   if (storyRing === "unseen") {
+    const outerPad = size >= 72 ? "p-[3px]" : "p-[2.5px]";
+    const innerPad = size >= 72 ? "p-[2px]" : "p-[1.5px]";
     return (
       <div
-        className={`relative shrink-0 ${radius} bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981] p-[2.5px] shadow-xs ${className}`}
+        className={`relative shrink-0 ${radius} bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981] ${outerPad} shadow-xs ${className}`}
         style={{ width: size, height: size }}
       >
-        <div className={`h-full w-full ${innerRadius} bg-carbon p-[1.5px]`}>
+        <div className={`h-full w-full ${innerRadius} bg-carbon ${innerPad}`}>
           {avatarContent}
         </div>
       </div>

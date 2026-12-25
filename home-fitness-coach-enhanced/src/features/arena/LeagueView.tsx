@@ -10,7 +10,7 @@ import { goToScreen } from "../../core/navEvents";
 import { tapFeedback } from "../../core/haptics";
 import { readCache, writeCache } from "../../core/callCache";
 import { currentWeekId } from "./phase3";
-import { useUserInstants } from "../reels/instantsStore";
+import { useRetainProfileStories, useUserInstants } from "../reels/instantsStore";
 
 function resetText(ms: number) {
   const d = Math.floor(ms / 86_400_000), h = Math.floor((ms % 86_400_000) / 3_600_000);
@@ -26,7 +26,8 @@ export default function LeagueView({ meUid, onOpenProfile, onPlayArena }: { meUi
   const [error, setError] = useState<string | null>(null);
   const [tryN, setTryN] = useState(0);
   const [left, setLeft] = useState(msUntilLeagueReset());
-  const { hasUnseenStoryForUser } = useUserInstants();
+  const { uid: instantUid, hasUnseenStoryForUser } = useUserInstants();
+  useRetainProfileStories((rows ?? []).map((r) => r.uid), instantUid, 20);
 
   useEffect(() => { const t = setInterval(() => setLeft(msUntilLeagueReset()), 60_000); return () => clearInterval(t); }, []);
 

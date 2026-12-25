@@ -16,7 +16,7 @@ import { useProfiles } from "./useProfiles";
 import { tapFeedback } from "../../core/haptics";
 import { ROOM_MESSAGE_RE } from "../arena/challenge";
 import { InstantViewerModal } from "../reels/InstantModals";
-import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {
   isOpen: boolean;
@@ -70,6 +70,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
     () => listFollowersToFriend(edges).filter(u => !blockedSet.has(u)),
     [edges, blockedSet],
   );
+  useRetainProfileStories(isOpen ? [...requests, ...followersToFriend] : [], instantUid, 20);
   const friends = useMemo(() => {
     const set = new Set<string>();
     edges.outgoing.forEach((s, u) => { if (s === "accepted") set.add(u); });

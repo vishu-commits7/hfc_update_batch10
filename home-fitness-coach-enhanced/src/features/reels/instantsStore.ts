@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   collection,
   deleteDoc,
@@ -381,6 +381,55 @@ export function retainProfileStories(targetUid: string | null | undefined): () =
       emitStoryBuckets();
     }
   };
+}
+
+/**
+ * Ref-counted batch Story subscription for user lists (Search, Requests, Community, League).
+ * Diffs active listeners so typing in Search never re-subscribes already-visible users.
+ * Always call after `useUserInstants()` so `store.uid` is initialized in the same commit.
+ */
+export function useRetainProfileStories(
+  uids: readonly string[],
+  viewerUid: string | null,
+  max = 24,
+) {
+  const uidKey = [...new Set(uids.filter((u) => Boolean(u) && u !== viewerUid))]
+    .sort()
+    .slice(0, max)
+    .join(",");
+  const activeRef = useRef<Map<string, () => void>>(new Map());
+  const prevViewerRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const active = activeRef.current;
+    if (!viewerUid || prevViewerRef.current !== viewerUid) {
+      active.forEach((fn) => fn());
+      active.clear();
+      prevViewerRef.current = viewerUid;
+    }
+    if (!viewerUid || !uidKey) {
+      active.forEach((fn) => fn());
+      active.clear();
+      return;
+    }
+    const next = new Set(uidKey.split(","));
+    for (const [id, fn] of [...active.entries()]) {
+      if (!next.has(id)) {
+        fn();
+        active.delete(id);
+      }
+    }
+    for (const id of next) {
+      if (!active.has(id)) {
+        active.set(id, retainProfileStories(id));
+      }
+    }
+  }, [uidKey, viewerUid]);
+
+  useEffect(() => () => {
+    activeRef.current.forEach((fn) => fn());
+    activeRef.current.clear();
+  }, []);
 }
 
 function syncSub(uid: string | null, friendKey: string, followeeKey: string) {

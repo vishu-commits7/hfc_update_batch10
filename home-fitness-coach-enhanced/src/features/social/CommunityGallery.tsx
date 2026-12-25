@@ -19,7 +19,7 @@ import { useMyIdentity } from "./useSocial";
 import { useBlocked } from "../safety/blocks";
 import ReportSheet, { type ReportTarget } from "../safety/ReportSheet";
 import { InstantViewerModal } from "../reels/InstantModals";
-import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface CommunityGalleryProps {
   onBack: () => void;
@@ -66,6 +66,7 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
   const [feedMax, setFeedMax] = useState(30); // newest 30; "Load more" adds 30
   const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
+  useRetainProfileStories((posts ?? []).filter((p) => !blocked.has(p.uid)).map((p) => p.uid), instantUid, 20);
 
   useEffect(() => {
     setFeedError(null);

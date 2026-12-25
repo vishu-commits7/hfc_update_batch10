@@ -10,7 +10,7 @@ import { ErrorState, EmptyState, EmptyAction, SkeletonRows } from "../../shared/
 import { getAllFeedReels, getCreatorById } from "../reels/socialFeed";
 import { tapFeedback } from "../../core/haptics";
 import { InstantViewerModal } from "../reels/InstantModals";
-import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {
   onClose: () => void;
@@ -33,6 +33,11 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
   const seq = useRef(0);
   const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
+  const visiblePeople = useMemo(
+    () => (people ?? []).filter((p) => !blocked.has(p.uid)),
+    [people, blocked],
+  );
+  useRetainProfileStories(visiblePeople.map((p) => p.uid), instantUid, 24);
 
   useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 250); return () => clearTimeout(t); }, []);
 
@@ -138,7 +143,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                 <EmptyState icon={<Search className="h-6 w-6" />} title={term ? "No athletes found" : "No other athletes yet"} body={term ? "Check the spelling or try another name." : "Be one of the first. Invite a friend to join."} action={term ? <EmptyAction label="Clear search" onClick={() => setTerm("")} /> : <EmptyAction label="Invite a friend" onClick={() => { const text = "Train with me on Apex Pulse."; if (navigator.share) void navigator.share({ text }).catch(() => {}); else void navigator.clipboard?.writeText(text).catch(() => {}); }} />} />
               ) : (
                 <ul className="space-y-1">
-                  {people.filter(p => !blocked.has(p.uid)).map(p => {
+                  {visiblePeople.map(p => {
                     const st = edges.outgoing.get(p.uid);
                     const inc = edges.incoming.get(p.uid);
                     const mutual = isMutualFriend(edges, p.uid);
