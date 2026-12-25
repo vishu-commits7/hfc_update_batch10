@@ -61,7 +61,7 @@ function AthleteProfileHubInner({
   const {
     uid: instantUid,
     myStories,
-    hasUnseenStoryForUser,
+    getStoryRingState,
     markInstantViewed,
     addInstant,
     updateInstant,
@@ -76,7 +76,7 @@ function AthleteProfileHubInner({
     () => [...myStories].sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0)),
     [myStories],
   );
-  const hasUnseenOwnStory = hasUnseenStoryForUser(storyOwnerKey);
+  const ownStoryRing = getStoryRingState(storyOwnerKey);
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -185,7 +185,7 @@ function AthleteProfileHubInner({
               name={displayName}
               size={56}
               shape="circle"
-              storyRing={hasUnseenOwnStory ? "unseen" : "none"}
+              storyRing={ownStoryRing}
             />
             {myChronoStories.length === 0 && (
               <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-carbon bg-volt text-void shadow-xs">

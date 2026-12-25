@@ -64,7 +64,7 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
   const me = useMyIdentity();
   const blocked = useBlocked();
   const [feedMax, setFeedMax] = useState(30); // newest 30; "Load more" adds 30
-  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const { uid: instantUid, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
   useRetainProfileStories((posts ?? []).filter((p) => !blocked.has(p.uid)).map((p) => p.uid), instantUid, 20);
 
@@ -100,7 +100,7 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
           </div>
         </div>
         <button aria-label="Open your profile" onClick={() => setProfileUid(uid)} className="flex shrink-0 items-center justify-center rounded-full">
-          <Avatar src={me.avatar} name={me.name} size={40} storyRing={hasUnseenStoryForUser(uid) ? "unseen" : "none"} />
+          <Avatar src={me.avatar} name={me.name} size={40} storyRing={getStoryRingState(uid)} />
         </button>
       </div>
       {tab === "feed" && (
@@ -135,7 +135,7 @@ function FeedView({ uid, onBack }: { uid: string; onBack: () => void }) {
                   const s = getStoriesForUser(post.uid);
                   if (s.length > 0) setViewingStories(s);
                 }}
-                hasUnseenStory={hasUnseenStoryForUser(post.uid)}
+                storyRing={getStoryRingState(post.uid)}
                 onDeleted={() => {}}
               />
             ))}
@@ -196,8 +196,8 @@ function PostCardSkeleton() {
   );
 }
 
-function PostCard({ post, myUid, onOpenComments, onOpenProfile, onOpenStory, hasUnseenStory, onDeleted }: {
-  key?: string; post: CommunityPost; myUid: string; onOpenComments: () => void; onOpenProfile: () => void; onOpenStory?: () => void; hasUnseenStory?: boolean; onDeleted: () => void;
+function PostCard({ post, myUid, onOpenComments, onOpenProfile, onOpenStory, storyRing = "none", onDeleted }: {
+  key?: string; post: CommunityPost; myUid: string; onOpenComments: () => void; onOpenProfile: () => void; onOpenStory?: () => void; storyRing?: "unseen" | "seen" | "none"; onDeleted: () => void;
 }) {
   const liked = post.likedBy?.includes(myUid);
   const [busy, setBusy] = useState(false);
@@ -222,21 +222,21 @@ function PostCard({ post, myUid, onOpenComments, onOpenProfile, onOpenStory, has
         <button
           type="button"
           onClick={() => {
-            if (hasUnseenStory && onOpenStory) {
+            if (storyRing !== "none" && onOpenStory) {
               tapFeedback();
               onOpenStory();
             } else {
               onOpenProfile();
             }
           }}
-          aria-label={hasUnseenStory ? `View ${post.displayName || "Athlete"}'s Story` : `Open ${post.displayName || "Athlete"}'s profile`}
+          aria-label={storyRing !== "none" ? `View ${post.displayName || "Athlete"}'s Story` : `Open ${post.displayName || "Athlete"}'s profile`}
           className="shrink-0 rounded-full active:scale-95"
         >
           <Avatar
             src={post.avatarUrl}
             name={post.displayName || "Athlete"}
             size={34}
-            storyRing={hasUnseenStory ? "unseen" : "none"}
+            storyRing={storyRing}
           />
         </button>
         <button type="button" onClick={onOpenProfile} className="min-w-0 flex-1 text-left">

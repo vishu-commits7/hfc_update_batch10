@@ -55,6 +55,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
     uid: instantUid,
     getStoriesForUser,
     hasUnseenStoryForUser,
+    getStoryRingState,
     markInstantViewed,
     addInstant,
     updateInstant,
@@ -63,6 +64,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   } = useUserInstants();
   const userStories = getStoriesForUser(uid);
   const hasUnseenStory = hasUnseenStoryForUser(uid);
+  const storyRing = getStoryRingState(uid);
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [editingStory, setEditingStory] = useState<UserInstant | null>(null);
@@ -218,7 +220,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                       name={shown.displayName}
                       size={96}
                       shape="circle"
-                      storyRing={hasUnseenStory ? "unseen" : "none"}
+                      storyRing={storyRing}
                     />
                   </button>
                   {isMe && !readOnly && (

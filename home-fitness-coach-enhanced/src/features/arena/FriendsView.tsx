@@ -81,7 +81,7 @@ export default function FriendsView({ meUid }: { meUid: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [days, setDays] = useState(7);
-  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const { uid: instantUid, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   const sorted = useMemo(() => (rows ?? []).slice().sort((a, b) => b[by] - a[by]), [rows, by]);
@@ -129,16 +129,16 @@ export default function FriendsView({ meUid }: { meUid: string }) {
                   <div className="flex items-center gap-3">
                     <span className="w-6 text-center text-sm font-bold tabular-nums" style={i < 3 ? { color: MEDAL[i] } : undefined}>{i < 3 ? <Trophy className="mx-auto h-4 w-4" /> : i + 1}</span>
                     {(() => {
-                      const hasUnseen = hasUnseenStoryForUser(r.uid);
+                      const storyRing = getStoryRingState(r.uid);
                       const stories = getStoriesForUser(r.uid);
                       return stories.length > 0 ? (
                         <button
                           type="button"
                           onClick={() => { tapFeedback(); setViewingStories(stories); }}
-                          aria-label={hasUnseen ? `View ${r.name}'s Story` : `View ${r.name}'s Story`}
+                          aria-label={`View ${r.name}'s Story`}
                           className="shrink-0 rounded-full active:scale-95"
                         >
-                          <Avatar src={r.avatarUrl} name={r.name} size={40} storyRing={hasUnseen ? "unseen" : "none"} />
+                          <Avatar src={r.avatarUrl} name={r.name} size={40} storyRing={storyRing} />
                         </button>
                       ) : (
                         <Avatar src={r.avatarUrl} name={r.name} size={40} />

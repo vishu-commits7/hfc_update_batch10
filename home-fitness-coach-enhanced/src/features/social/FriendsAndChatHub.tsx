@@ -47,7 +47,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
   const [activeUid, setActiveUid] = useState<string | null>(null);
 
   const blockedSet = useBlocked();
-  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const { uid: instantUid, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
   useEffect(() => { if (isOpen) { setActiveUid(initialChatUid ?? null); setTab(initialTab ?? "chats"); } }, [isOpen, initialChatUid, initialTab]);
 
@@ -94,7 +94,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
             otherUid={activeUid}
             other={profiles.get(activeUid) ?? null}
             allowed={canChatWith(edges, activeUid)}
-            hasUnseenStory={hasUnseenStoryForUser(activeUid)}
+            storyRing={getStoryRingState(activeUid)}
             onOpenStory={() => {
               const s = getStoriesForUser(activeUid);
               if (s.length > 0) setViewingStories(s);
@@ -142,7 +142,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                       <ul className="space-y-1">
                         {requests.map(uid => {
                           const p = profiles.get(uid);
-                          const hasUnseen = hasUnseenStoryForUser(uid);
+                          const storyRing = getStoryRingState(uid);
                           const stories = getStoriesForUser(uid);
                           return (
                             <li key={uid} className="rounded-2xl border border-line bg-carbon p-3 space-y-2.5">
@@ -150,17 +150,17 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (stories.length > 0 && hasUnseen) {
+                                    if (stories.length > 0) {
                                       tapFeedback();
                                       setViewingStories(stories);
                                     } else {
                                       onOpenProfile?.(uid);
                                     }
                                   }}
-                                  aria-label={hasUnseen ? `View ${p?.displayName || "Athlete"}'s Story` : `Open ${p?.displayName || "Athlete"}'s profile`}
+                                  aria-label={stories.length > 0 ? `View ${p?.displayName || "Athlete"}'s Story` : `Open ${p?.displayName || "Athlete"}'s profile`}
                                   className="shrink-0 rounded-full active:scale-95"
                                 >
-                                  <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={44} storyRing={hasUnseen ? "unseen" : "none"} />
+                                  <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={44} storyRing={storyRing} />
                                 </button>
                                 <button onClick={() => onOpenProfile?.(uid)} className="flex min-w-0 flex-1 items-center text-left">
                                   <span className="min-w-0">
@@ -198,14 +198,14 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                         <ul className="space-y-1">
                           {followersToFriend.map(uid => {
                             const p = profiles.get(uid);
-                            const hasUnseen = hasUnseenStoryForUser(uid);
+                            const storyRing = getStoryRingState(uid);
                             const stories = getStoriesForUser(uid);
                             return (
                               <li key={uid} className="flex items-center gap-3 py-2">
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (stories.length > 0 && hasUnseen) {
+                                    if (stories.length > 0) {
                                       tapFeedback();
                                       setViewingStories(stories);
                                     } else {
@@ -214,7 +214,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                                   }}
                                   className="shrink-0 rounded-full active:scale-95"
                                 >
-                                  <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={44} storyRing={hasUnseen ? "unseen" : "none"} />
+                                  <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={44} storyRing={storyRing} />
                                 </button>
                                 <button onClick={() => onOpenProfile?.(uid)} className="flex min-w-0 flex-1 items-center text-left">
                                   <span className="min-w-0">
@@ -249,24 +249,24 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                     {chats.map((c, i) => {
                       const other = chatOthers[i];
                       const p = profiles.get(other);
-                      const hasUnseen = hasUnseenStoryForUser(other);
+                      const storyRing = getStoryRingState(other);
                       const stories = getStoriesForUser(other);
                       return (
                         <li key={c.id} className="flex items-center gap-3 rounded-2xl py-2">
                           <button
                             type="button"
                             onClick={() => {
-                              if (stories.length > 0 && hasUnseen) {
+                              if (stories.length > 0) {
                                 tapFeedback();
                                 setViewingStories(stories);
                               } else {
                                 setActiveUid(other);
                               }
                             }}
-                            aria-label={hasUnseen ? `View ${p?.displayName || "Athlete"}'s Story` : undefined}
+                            aria-label={stories.length > 0 ? `View ${p?.displayName || "Athlete"}'s Story` : undefined}
                             className="shrink-0 rounded-full active:scale-95"
                           >
-                            <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={50} storyRing={hasUnseen ? "unseen" : "none"} />
+                            <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={50} storyRing={storyRing} />
                           </button>
                           <button onClick={() => setActiveUid(other)} className="flex min-w-0 flex-1 items-center text-left active:opacity-70">
                             <span className="min-w-0 flex-1">
@@ -287,24 +287,24 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                       <ul className="space-y-1">
                         {withoutChat.map(uid => {
                           const p = profiles.get(uid);
-                          const hasUnseen = hasUnseenStoryForUser(uid);
+                          const storyRing = getStoryRingState(uid);
                           const stories = getStoriesForUser(uid);
                           return (
                             <li key={uid} className="flex items-center gap-3 rounded-2xl py-2">
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (stories.length > 0 && hasUnseen) {
+                                  if (stories.length > 0) {
                                     tapFeedback();
                                     setViewingStories(stories);
                                   } else {
                                     setActiveUid(uid);
                                   }
                                 }}
-                                aria-label={hasUnseen ? `View ${p?.displayName || "Athlete"}'s Story` : undefined}
+                                aria-label={stories.length > 0 ? `View ${p?.displayName || "Athlete"}'s Story` : undefined}
                                 className="shrink-0 rounded-full active:scale-95"
                               >
-                                <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={46} storyRing={hasUnseen ? "unseen" : "none"} />
+                                <Avatar src={p?.avatarUrl} name={p?.displayName || "Athlete"} size={46} storyRing={storyRing} />
                               </button>
                               <button onClick={() => setActiveUid(uid)} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-70">
                                 <span className="min-w-0 flex-1 truncate text-sm font-bold">{p?.displayName || "Athlete"}</span>
@@ -345,13 +345,13 @@ function Ticks({ status }: { status: "pending" | "sent" | "delivered" | "read" }
 }
 
 function Conversation({
-  myUid, otherUid, other, allowed, hasUnseenStory, onOpenStory, onBack, onOpenProfile, onChallenge, onJoinRoom,
+  myUid, otherUid, other, allowed, storyRing = "none", onOpenStory, onBack, onOpenProfile, onChallenge, onJoinRoom,
 }: {
   myUid: string;
   otherUid: string;
   other: { displayName: string; handle: string; avatarUrl: string | null } | null;
   allowed: boolean;
-  hasUnseenStory?: boolean;
+  storyRing?: "unseen" | "seen" | "none";
   onOpenStory?: () => void;
   onBack: () => void;
   onOpenProfile?: (uid: string) => void;
@@ -426,17 +426,17 @@ function Conversation({
         <button
           type="button"
           onClick={() => {
-            if (hasUnseenStory && onOpenStory) {
+            if (storyRing !== "none" && onOpenStory) {
               tapFeedback();
               onOpenStory();
             } else {
               onOpenProfile?.(otherUid);
             }
           }}
-          aria-label={hasUnseenStory ? `View ${other?.displayName || "Athlete"}'s Story` : `Open ${other?.displayName || "Athlete"}'s profile`}
+          aria-label={storyRing !== "none" ? `View ${other?.displayName || "Athlete"}'s Story` : `Open ${other?.displayName || "Athlete"}'s profile`}
           className="shrink-0 rounded-full active:scale-95"
         >
-          <Avatar src={other?.avatarUrl} name={other?.displayName || "Athlete"} size={38} storyRing={hasUnseenStory ? "unseen" : "none"} />
+          <Avatar src={other?.avatarUrl} name={other?.displayName || "Athlete"} size={38} storyRing={storyRing} />
         </button>
         <button onClick={() => onOpenProfile?.(otherUid)} className="flex min-w-0 flex-1 items-center text-left">
           <span className="min-w-0">

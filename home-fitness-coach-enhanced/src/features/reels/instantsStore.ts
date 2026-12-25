@@ -865,6 +865,16 @@ export function useUserInstants() {
     [storiesByUser],
   );
 
+  const getStoryRingState = useCallback(
+    (targetUid: string | null | undefined): "unseen" | "seen" | "none" => {
+      if (!targetUid) return "none";
+      const grp = storiesByUser.get(targetUid);
+      if (!grp || grp.items.length === 0) return "none";
+      return grp.hasUnseen ? "unseen" : "seen";
+    },
+    [storiesByUser],
+  );
+
   const hasUnseenInstantForUser = useCallback(
     (targetUid: string | null | undefined) => {
       if (!targetUid) return false;
@@ -1061,6 +1071,7 @@ export function useUserInstants() {
     isSeen,
     markInstantViewed,
     hasUnseenStoryForUser,
+    getStoryRingState,
     hasUnseenInstantForUser,
     getStoriesForUser,
     lastSyncError: state.lastSyncError,

@@ -207,7 +207,7 @@ function formatTimeAgo(ts: Timestamp | null | undefined): string {
 export default function CommunityHub({ onBack, onOpenArena, onSignIn }: CommunityHubProps) {
   const me = useMyIdentity();
   const isCloud = !DEMO && Boolean(me.uid);
-  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const { uid: instantUid, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   const [tab, setTab] = useState<"lobby" | "squads">("lobby");
@@ -735,16 +735,16 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       {(() => {
-                        const hasUnseen = Boolean(m.uid && hasUnseenStoryForUser(m.uid));
+                        const storyRing = m.uid ? getStoryRingState(m.uid) : "none";
                         const peerStories = m.uid ? getStoriesForUser(m.uid) : [];
                         return peerStories.length > 0 ? (
                           <button
                             type="button"
                             onClick={() => { tapFeedback(); setViewingStories(peerStories); }}
-                            aria-label={hasUnseen ? `View ${m.authorName}'s Story` : `View ${m.authorName}'s Story`}
+                            aria-label={`View ${m.authorName}'s Story`}
                             className="shrink-0 rounded-full active:scale-95"
                           >
-                            <Avatar src={m.authorAvatar} name={m.authorName} size={28} storyRing={hasUnseen ? "unseen" : "none"} />
+                            <Avatar src={m.authorAvatar} name={m.authorName} size={28} storyRing={storyRing} />
                           </button>
                         ) : (
                           <Avatar src={m.authorAvatar} name={m.authorName} size={26} />

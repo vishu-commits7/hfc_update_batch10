@@ -31,7 +31,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
-  const { uid: instantUid, hasUnseenStoryForUser, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
+  const { uid: instantUid, hasUnseenStoryForUser, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
   const visiblePeople = useMemo(
     () => (people ?? []).filter((p) => !blocked.has(p.uid)),
@@ -157,6 +157,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                     const makeFriendCandidate = inc === "accepted" && !st;
                     const friendRequested = inc === "accepted" && st === "pending";
                     const hasUnseen = hasUnseenStoryForUser(p.uid);
+                    const storyRing = getStoryRingState(p.uid);
                     const peerStories = getStoriesForUser(p.uid);
                     return (
                       <li key={p.uid} className="flex items-center gap-3 rounded-2xl px-1 py-2">
@@ -174,7 +175,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
                           aria-label={hasUnseen ? `View ${p.displayName}'s Story` : `Open ${p.displayName}'s profile`}
                           className="shrink-0 rounded-full active:scale-95"
                         >
-                          <Avatar src={p.avatarUrl} name={p.displayName} size={46} storyRing={hasUnseen ? "unseen" : "none"} />
+                          <Avatar src={p.avatarUrl} name={p.displayName} size={46} storyRing={storyRing} />
                         </button>
                         <button onClick={() => onOpenProfile(p.uid)} className="flex min-w-0 flex-1 items-center text-left active:opacity-70">
                           <span className="min-w-0">
