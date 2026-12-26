@@ -227,7 +227,7 @@ export function CommandPalette({
 
             {/* Category chips */}
             <div
-              className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2.5"
+              className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-4 py-2.5"
               style={{ borderColor: "var(--line)" }}
             >
               {["All", "Workouts", "Exercises", "Coaches", "Reels"].map((cat) => {
@@ -250,7 +250,7 @@ export function CommandPalette({
               })}
             </div>
 
-            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-2">
+            <div ref={listRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto py-2 pb-4">
               {results.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm" style={{ color: "var(--ink-3)" }}>
                   Nothing matches “{query}”.

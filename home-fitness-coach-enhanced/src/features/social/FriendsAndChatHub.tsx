@@ -318,7 +318,7 @@ export default function FriendsAndChatHub({ isOpen, onClose, initialChatUid, ini
                   )}
                 </>
               )}
-              {error && <p className="mt-4 rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">{error}</p>}
+              {error && <p className="mt-4 rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs font-medium text-crimson">{error}</p>}
             </div>
           </>
         )}
@@ -490,7 +490,7 @@ function Conversation({
         <div ref={endRef} />
       </div>
 
-      {error && <p className="shrink-0 bg-rose-500/10 px-4 py-1.5 text-center text-[11px] text-rose-300">{error}</p>}
+      {error && <p className="shrink-0 bg-rose-500/10 px-4 py-1.5 text-center text-[11px] font-medium text-crimson">{error}</p>}
       <form
         onSubmit={send}
         className="flex shrink-0 items-center gap-2.5 border-t border-line bg-carbon px-3 pt-2.5"

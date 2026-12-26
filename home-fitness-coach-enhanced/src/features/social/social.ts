@@ -49,7 +49,7 @@ export function friendlySocialError(err: unknown): string {
   const code = (err as { code?: string })?.code || "";
   const msg = (err as { message?: string })?.message || "";
   if (code === "permission-denied") {
-    return "Cloud rules are not published yet. Publish firestore.rules in Firebase Console (see BUGFIX_NOTES.md).";
+    return "Action unavailable right now. Please sign in and try again.";
   }
   if (code === "unavailable" || /offline|network/i.test(msg)) return "You're offline. Reconnect and try again.";
   return msg || "Something went wrong. Please try again.";

@@ -7,6 +7,7 @@ import { ArrowLeft, Camera, Check, Loader2, Lock, Globe, LogOut, Flag, Ban, Mess
 import OverlayPortal from "../../shared/ui/OverlayPortal";
 import Avatar from "../../shared/ui/Avatar";
 import { auth } from "../../core/firebase";
+import { DEMO, demoProgress } from "../../core/demo";
 import { logOut } from "../../core/useAuth";
 import {
   getProfile, getFollowCounts, requestFollow, cancelFollow, acceptFollow, declineFollow,
@@ -77,6 +78,23 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   const load = async () => {
     setLoading(true);
     setError(null);
+    if (DEMO) {
+      const dp = demoProgress();
+      setProfile({
+        uid,
+        displayName: me.name,
+        handle: me.handle,
+        avatarUrl: me.avatar,
+        bio: me.bio,
+        public: true,
+        accountPublic: true,
+        arenaWins: dp.arenaWins,
+        totalWorkouts: dp.totalWorkouts,
+      });
+      setCounts({ followers: 0, following: 0 });
+      setLoading(false);
+      return;
+    }
     try {
       const [p, c] = await Promise.all([getProfile(uid), getFollowCounts(uid)]);
       setProfile(p);
@@ -94,6 +112,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
   useEffect(() => retainProfileStories(uid), [uid, instantUid, outgoing, incoming]);
   // refresh counts whenever my follow graph changes
   useEffect(() => {
+    if (DEMO) return;
     const run = () => getFollowCounts(uid).then(setCounts).catch(() => {});
     void run();
     const t = setTimeout(run, 2500); // server counters land a moment after the change
@@ -110,8 +129,8 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
         bio: me.bio,
         public: me.profile?.public !== false,
         accountPublic: me.profile?.accountPublic === true,
-        arenaWins: me.profile?.arenaWins,
-        totalWorkouts: me.profile?.totalWorkouts,
+        arenaWins: me.profile?.arenaWins ?? profile?.arenaWins,
+        totalWorkouts: me.profile?.totalWorkouts ?? profile?.totalWorkouts,
       }
     : profile;
 
@@ -187,7 +206,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 pb-16 pt-6">
+        <div className="no-scrollbar flex-1 overflow-y-auto px-5 pb-16 pt-6">
           {loading && !shown ? (
             <div className="flex flex-col items-center py-10" aria-hidden>
               <span className="h-24 w-24 animate-pulse rounded-2xl bg-graphite" />
@@ -411,7 +430,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
               )}
 
               {flash && <p className="mx-auto mt-3 max-w-sm rounded-xl bg-graphite px-3 py-2 text-center text-xs text-ink-2">{flash}</p>}
-              {error && <p className="mx-auto mt-3 max-w-sm rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">{error}</p>}
+              {error && <p className="mx-auto mt-3 max-w-sm rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs font-medium text-crimson">{error}</p>}
 
               {reporting && shown && (
                 <ReportSheet

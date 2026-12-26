@@ -165,7 +165,7 @@ export default function ReelCommentsDrawer({ isOpen, reelId, onClose, onOpenProf
             )}
           </div>
 
-          {error && <p className="shrink-0 bg-rose-500/10 px-4 py-1.5 text-center text-[11px] text-rose-300">{error}</p>}
+          {error && <p className="shrink-0 bg-rose-500/10 px-4 py-1.5 text-center text-[11px] font-medium text-crimson">{error}</p>}
 
           <form
             onSubmit={post}

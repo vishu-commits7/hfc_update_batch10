@@ -46,7 +46,7 @@ export default function Avatar({
         />
       ) : (
         <div
-          className="flex h-full w-full items-center justify-center font-bold text-white"
+          className="keep-white flex h-full w-full items-center justify-center font-bold text-white"
           style={{ background: `hsl(${hue} 45% 32%)`, fontSize: Math.max(11, size * 0.42) }}
         >
           {initial}

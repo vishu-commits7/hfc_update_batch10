@@ -58,7 +58,7 @@ export default function ReportSheet({ target, onClose, onDone }: { target: Repor
             <span className="min-w-0 flex-1 text-sm font-semibold">Also block {target.ownerName}<span className="block text-xs font-normal text-ink-3">You won't see their content and they can't follow or message you.</span></span>
             <span className={`flex h-5 w-5 items-center justify-center rounded border ${alsoBlock ? "border-volt bg-volt text-void" : "border-line"}`}>{alsoBlock && <Check className="h-3.5 w-3.5" />}</span>
           </button>
-          {err && <p className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{err}</p>}
+          {err && <p className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-medium text-crimson">{err}</p>}
           <button onClick={submit} disabled={!reason || busy} className="mt-4 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-rose-500 text-sm font-bold text-white active:scale-[0.98] disabled:opacity-40">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Submit report
           </button>

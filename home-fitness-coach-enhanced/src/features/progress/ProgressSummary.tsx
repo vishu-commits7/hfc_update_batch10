@@ -36,7 +36,7 @@ export default function ProgressSummary({
         <div className="rounded-2xl border border-line bg-carbon p-4">
           <div className="flex items-center gap-3">
             <span
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-3xl font-black text-void"
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-3xl font-black text-[#09090B]"
               style={{ background: `linear-gradient(135deg, ${r.rank.color}, ${r.rank.color}99)` }}
             >
               {r.level}

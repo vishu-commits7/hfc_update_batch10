@@ -132,7 +132,7 @@ export default function PeopleSearch({ onClose, onOpenProfile, onPickReel }: Pro
               Sign in from the profile menu to find and follow other athletes.
             </p>
           )}
-          {error && <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">{error}</p>}
+          {error && <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs font-medium text-crimson">{error}</p>}
 
           {me.signedIn && (
             <>
