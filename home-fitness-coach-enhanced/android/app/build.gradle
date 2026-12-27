@@ -17,8 +17,8 @@ android {
         applicationId "com.homefitnesscoach.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "1.0.6"
+        versionCode 8
+        versionName "1.0.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -41,9 +41,7 @@ android {
             if (keystorePropsFile.exists()) {
                 signingConfig signingConfigs.release
             }
-            // Shrinking/obfuscation stays OFF for the first release: it can break plugins in ways only a
-            // release build on a device shows. The keep rules are ready in proguard-rules.pro; to try it,
-            // set minifyEnabled true and shrinkResources true, then test every feature on a phone.
+            // R8 shrinking & optimization enabled for release builds (keep rules in proguard-rules.pro).
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

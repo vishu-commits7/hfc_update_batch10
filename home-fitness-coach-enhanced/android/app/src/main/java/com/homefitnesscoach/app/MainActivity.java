@@ -5,16 +5,26 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Window;
 
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private static final int LIGHT_BAR_BG = Color.parseColor("#F3F4F6");
+    private static final int DARK_BAR_BG = Color.parseColor("#09090B");
     private volatile boolean lightStatusIcons = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Official AndroidX edge-to-edge setup (avoids deprecated setStatusBarColor/setNavigationBarColor on API 35+).
+        EdgeToEdge.enable(
+            this,
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            SystemBarStyle.light(LIGHT_BAR_BG, LIGHT_BAR_BG)
+        );
         // Local plugins must be registered before super.onCreate().
         registerPlugin(ApexNativePlugin.class);
         registerPlugin(ApexHealthPlugin.class);
@@ -46,7 +56,7 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * Keeps system status & navigation bar icon contrast synced to the active surface
-     * (`lightIcons = false` draws dark charcoal icons on `#F7F7F5`; `true` draws white icons on dark/Feed).
+     * (`lightIcons = false` draws dark charcoal icons on light surfaces; `true` draws white icons on dark/Feed).
      */
     public void applySystemBarStyle(final boolean lightIcons) {
         this.lightStatusIcons = lightIcons;
@@ -54,9 +64,7 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             Window window = activity.getWindow();
             if (window == null) return;
-            WindowCompat.setDecorFitsSystemWindows(window, false);
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(lightIcons ? Color.parseColor("#09090B") : Color.parseColor("#F3F4F6"));
+            window.getDecorView().setBackgroundColor(lightIcons ? DARK_BAR_BG : LIGHT_BAR_BG);
             WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(window, window.getDecorView());
             if (controller != null) {
