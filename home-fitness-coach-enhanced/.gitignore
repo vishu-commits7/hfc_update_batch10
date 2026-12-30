@@ -36,3 +36,6 @@ Thumbs.db
 
 # exercise demo clips: filmed/encoded files go here, uploaded to Storage, not committed
 exercise-clips/
+
+# Local Sound masters and private continuation files
+.apex-audio/

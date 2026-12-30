@@ -23,25 +23,18 @@ import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
 import {
+  useUserInstants,
   formatTimeRemaining,
   isInstantOwner,
   itemKind,
   type EphemeralKind,
   type UserInstant,
 } from "./instantsStore";
+import { useMyIdentity } from "../social/useSocial";
 import { useStorySpark } from "./storySparks";
 
 const OPTIONAL_TAGS = ["PR", "Form", "Sweat", "Focus"] as const;
 const STORY_DURATION_MS = 6500;
-const EPHEMERAL_TIP_KEY = "ap_ephemeral_tip_seen";
-
-function readTipSeen(): boolean {
-  try { return localStorage.getItem(EPHEMERAL_TIP_KEY) === "1"; } catch { return true; }
-}
-function markTipSeen() {
-  try { localStorage.setItem(EPHEMERAL_TIP_KEY, "1"); } catch { /* ignore */ }
-}
-
 export interface PulseSuggestion {
   label: string;
   workoutId?: string;
@@ -67,15 +60,27 @@ interface InstantComposerModalProps {
   }) => void;
 }
 
-export function InstantComposerModal({
+export function InstantComposerModal(props: InstantComposerModalProps) {
+  const me = useMyIdentity();
+  const openedBy = useRef(me.uid);
+  useEffect(() => {
+    if (!props.open) openedBy.current = me.uid;
+    else if (me.uid !== openedBy.current) props.onClose();
+  }, [props.open, me.uid, props.onClose]);
+  if (!props.open || me.uid !== openedBy.current) return null;
+  return <Composer {...props} accountPublic={me.profile?.accountPublic ?? (me.loading || !me.ready ? undefined : props.accountPublic)} signedIn={me.signedIn} />;
+}
+
+function Composer({
   open,
   initial,
   darkSurface = false,
   defaultKind = "instant",
+  accountPublic, signedIn,
   pulseSuggestion = null,
   onClose,
   onSave,
-}: InstantComposerModalProps) {
+}: InstantComposerModalProps & {signedIn: boolean}) {
   useBackClose(open, onClose);
   const [kind, setKind] = useState<EphemeralKind>(defaultKind);
   const [caption, setCaption] = useState("");
@@ -85,7 +90,9 @@ export function InstantComposerModal({
   const [attachPulse, setAttachPulse] = useState(false);
   const [showTags, setShowTags] = useState(false);
   const [showMusic, setShowMusic] = useState(false);
-  const [showTip, setShowTip] = useState(false);
+  const photoRequest = useRef(0);
+  const [preparing, setPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const stopAudioRef = useRef<(() => void) | null>(null);
 
@@ -108,8 +115,9 @@ export function InstantComposerModal({
     setAttachPulse(Boolean(initial?.pulseLabel));
     setShowTags(Boolean(initial?.vibe));
     setShowMusic(false);
-    setShowTip(!initial && !readTipSeen());
-    return stopAudio;
+    setPreparing(false);
+    setPhotoError("");
+    return () => { photoRequest.current++; stopAudio(); };
   }, [open, initial, defaultKind]);
 
   if (!open || typeof document === "undefined") return null;
@@ -125,15 +133,28 @@ export function InstantComposerModal({
   const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || file.size > 10 * 1024 * 1024) return;
+    if (!file) return;
+    const request = ++photoRequest.current;
+    setPhotoError("");
+    setPreparing(true);
     try {
-      let dataUrl = await compressImageToDataUrl(file, 720, 0.72);
-      if (dataUrl.length > 210_000) {
-        dataUrl = await compressImageToDataUrl(file, 540, 0.6);
+      if (file.size > 10 * 1024 * 1024) {
+        setPhotoError("Choose a photo under 10 MB.");
+        return;
       }
-      if (dataUrl.length <= 235_000) setPhoto(dataUrl);
+      for (const [size, quality] of [[720, 0.72], [540, 0.6], [400, 0.52]]) {
+        const result = await compressImageToDataUrl(file, size, quality);
+        if (request !== photoRequest.current) return;
+        if (result.startsWith("data:image/jpeg;base64,") && result.length <= 235_000) {
+          setPhoto(result);
+          return;
+        }
+      }
+      setPhotoError("Try a smaller photo.");
     } catch {
-      /* unreadable image */
+      if (request === photoRequest.current) setPhotoError("Couldn’t open that photo. Try another.");
+    } finally {
+      if (request === photoRequest.current) setPreparing(false);
     }
   };
 
@@ -152,7 +173,7 @@ export function InstantComposerModal({
     stopAudioRef.current = startBeatLoop(id, bpm);
   };
 
-  const canSubmit = Boolean(caption.trim() || photo || activePulseLabel);
+  const canSubmit = !preparing && !photoError && Boolean(caption.trim() || photo || activePulseLabel);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,10 +181,6 @@ export function InstantComposerModal({
     if (!canSubmit) return;
     stopAudio();
     celebrateFeedback();
-    if (showTip) {
-      markTipSeen();
-      setShowTip(false);
-    }
     onSave({
       kind,
       vibe: vibe.trim() || undefined,
@@ -201,7 +218,7 @@ export function InstantComposerModal({
             type="button"
             aria-label={`Close ${kindTitle}`}
             onClick={() => { stopAudio(); onClose(); }}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-graphite text-ink-2 hover:text-ink"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -223,7 +240,7 @@ export function InstantComposerModal({
                   role="radio"
                   aria-checked={active}
                   onClick={() => { tapFeedback(); setKind(val); }}
-                  className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
+                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition ${
                     active ? "bg-carbon text-ink shadow-xs" : "text-ink-3 hover:text-ink"
                   }`}
                 >
@@ -235,8 +252,15 @@ export function InstantComposerModal({
           </div>
         )}
 
+        <p role="status" className="px-1 text-xs font-medium text-ink-2">
+          {!signedIn ? "Only on this device. Sign in to share." : kind === "instant"
+            ? "Mutual friends only · 6 hours"
+            : accountPublic == null ? "Profile privacy settings apply · 24 hours"
+            : accountPublic ? "Public profile · 24 hours" : "Approved followers · 24 hours"}
+        </p>
         <textarea
-          rows={3}
+          aria-label="Caption"
+          rows={2}
           maxLength={160}
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
@@ -245,12 +269,17 @@ export function InstantComposerModal({
           autoFocus
         />
 
+        {preparing && <p role="status" className="text-xs text-ink-2">Preparing photo…</p>}
+        {photoError && <div role="alert" className="flex items-center justify-between gap-2 text-xs text-crimson">
+          <span>{photoError}</span>
+          <button type="button" className="min-h-11 px-2 font-bold" onClick={() => setPhotoError("")}>Dismiss</button>
+        </div>}
         {photo && (
           <div className="relative overflow-hidden rounded-2xl border border-line bg-graphite">
-            <img src={photo} alt="" className="max-h-44 w-full object-cover" />
+            <img src={photo} alt="Selected photo" className="max-h-44 w-full bg-graphite object-contain" />
             <button
               type="button"
-              onClick={() => setPhoto(undefined)}
+              onClick={() => { photoRequest.current++; setPreparing(false); setPhoto(undefined); setPhotoError(""); }}
               aria-label="Remove photo"
               className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white"
             >
@@ -278,7 +307,7 @@ export function InstantComposerModal({
 
         {/* Compact single-row action bar: Photo | Music | Tag | Pulse */}
         <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-          <label className="flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
+          <label className="flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
             <ImagePlus className="h-3.5 w-3.5 shrink-0 text-volt" strokeWidth={1.5} />
             <span>{photo ? "Photo ✓" : "Photo"}</span>
             <input type="file" accept="image/*" onChange={handlePhotoPick} className="hidden" />
@@ -287,7 +316,7 @@ export function InstantComposerModal({
           <button
             type="button"
             onClick={() => { tapFeedback(); setShowMusic((m) => !m); }}
-            className={`flex min-h-[36px] max-w-[132px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`flex min-h-[44px] max-w-[132px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
               musicTrack || showMusic
                 ? "border-volt/40 bg-volt/10 text-volt"
                 : "border-line bg-graphite text-ink-2 hover:text-ink"
@@ -300,7 +329,7 @@ export function InstantComposerModal({
           <button
             type="button"
             onClick={() => { tapFeedback(); setShowTags((t) => !t); }}
-            className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
               vibe || showTags
                 ? "border-volt/40 bg-volt/10 text-volt"
                 : "border-line bg-graphite text-ink-2 hover:text-ink"
@@ -314,7 +343,7 @@ export function InstantComposerModal({
             <button
               type="button"
               onClick={() => { tapFeedback(); setAttachPulse((v) => !v); }}
-              className={`flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`flex min-h-[44px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
                 attachPulse
                   ? "border-volt/40 bg-volt/10 text-volt"
                   : "border-line bg-graphite text-ink-2 hover:text-ink"
@@ -397,31 +426,12 @@ export function InstantComposerModal({
           </div>
         )}
 
-        {showTip && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-graphite px-3.5 py-2.5 text-[11px] text-ink-2">
-            <span className="min-w-0 leading-snug">
-              <strong className="text-ink">Instant</strong> 6h · Friends &nbsp;·&nbsp; <strong className="text-ink">Story</strong> 24h · Profile
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                tapFeedback();
-                markTipSeen();
-                setShowTip(false);
-              }}
-              className="shrink-0 font-bold text-volt"
-            >
-              Got it
-            </button>
-          </div>
-        )}
-
         <button
           type="submit"
           disabled={!canSubmit}
           className="flex min-h-[46px] w-full items-center justify-center rounded-2xl bg-volt text-sm font-bold text-void transition active:scale-[0.98] disabled:opacity-40"
         >
-          {initial ? "Save" : "Share"}
+          {preparing ? "Preparing photo…" : initial || !signedIn ? "Save" : `Share ${kindTitle}`}
         </button>
       </form>
     </div>,
@@ -446,7 +456,12 @@ interface InstantViewerModalProps {
   onRunWorkout?: (workoutId: string) => void;
 }
 
-export function InstantViewerModal({
+export function InstantViewerModal(props: InstantViewerModalProps) {
+  if (!props.instant && !props.frames?.length) return null;
+  return <LiveViewer key={props.currentUid ?? "guest"} {...props} />;
+}
+
+function LiveViewer({
   instant,
   frames,
   initialIndex = 0,
@@ -460,16 +475,33 @@ export function InstantViewerModal({
   onAddFrame,
   onRunWorkout,
 }: InstantViewerModalProps) {
+  const {uid, instants, stories} = useUserInstants();
   const deck = useMemo(() => {
-    if (frames && frames.length > 0) return frames;
-    return instant ? [instant] : [];
-  }, [frames, instant]);
+    if (uid !== currentUid) return [];
+    const input = frames?.length ? frames : instant ? [instant] : [];
+    return input.flatMap(frame => {
+      const list = itemKind(frame) === "story" ? stories : instants;
+      const live = list.find(x => x.id === frame.id && x.ownerUid === frame.ownerUid);
+      return live ? [live] : [];
+    });
+  }, [frames, instant, uid, currentUid, stories, instants]);
 
   const isOpen = deck.length > 0;
   useBackClose(isOpen, onClose);
 
-  const [idx, setIdx] = useState(0);
-  const [progress, setProgress] = useState(0);
+  const [idx, setIdx] = useState(() => Math.max(0, Math.min(initialIndex, deck.length - 1)));
+  const progressBar = useRef<HTMLDivElement>(null);
+  const setProgress = (value: number) => {
+    if (progressBar.current) progressBar.current.style.transform = `scaleX(${value})`;
+  };
+  const [paused, setPaused] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const pressStart = useRef(0);
+  useEffect(() => {
+    const changed = () => { setHidden(document.hidden); setHeldPause(false); };
+    document.addEventListener("visibilitychange", changed);
+    return () => document.removeEventListener("visibilitychange", changed);
+  }, []);
   const progressRef = useRef(0);
   const [heldPause, setHeldPause] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -482,6 +514,7 @@ export function InstantViewerModal({
   useEffect(() => {
     progressRef.current = 0;
     if (!isOpen) {
+      onCloseRef.current();
       setIdx(0);
       setProgress(0);
       return;
@@ -509,24 +542,24 @@ export function InstantViewerModal({
 
   // Mark active frame viewed immediately so unseen rings & rails clear once watched.
   useEffect(() => {
-    if (!active?.id) return;
+    if (hidden || !active?.id) return;
     onMarkViewed?.(active.id);
-  }, [active?.id, onMarkViewed]);
+  }, [active?.id, onMarkViewed, hidden]);
 
   // Play attached music track for the currently visible frame.
   useEffect(() => {
     stopAudio();
-    if (!active?.musicTrack) return stopAudio;
+    if (hidden || paused || reporting || !active?.musicTrack) return stopAudio;
     const track = findTrackByTitle(active.musicTrack);
     if (track && track.bpm > 0) {
       stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
     }
     return stopAudio;
-  }, [active?.id, active?.musicTrack]);
+  }, [active?.id, active?.musicTrack, hidden, paused, reporting]);
 
   // Smooth Story Deck timer (pauses cleanly while user holds down or Report sheet is open).
   useEffect(() => {
-    if (!active || heldPause || reporting) return;
+    if (!active || heldPause || reporting || paused || hidden) return;
     const stepMs = 50;
     const timer = window.setInterval(() => {
       const next = progressRef.current + stepMs / STORY_DURATION_MS;
@@ -546,7 +579,7 @@ export function InstantViewerModal({
       setProgress(next);
     }, stepMs);
     return () => window.clearInterval(timer);
-  }, [active?.id, idx, deck.length, heldPause, reporting]);
+  }, [active?.id, idx, deck.length, heldPause, reporting, paused, hidden]);
 
   if (!active || typeof document === "undefined") return null;
   const track = findTrackByTitle(active.musicTrack);
@@ -579,22 +612,24 @@ export function InstantViewerModal({
       data-overlay="true"
       className="keep-dark fixed inset-0 z-[410] flex flex-col bg-[#09090B] text-white select-none"
       style={{
-        paddingTop: "max(env(safe-area-inset-top, 0px), 14px)",
+        paddingTop: "max(var(--safe-t, 0px), env(safe-area-inset-top, 0px), 14px)",
         paddingBottom: "max(env(safe-area-inset-bottom, 0px), 18px)",
       }}
-      onPointerDown={() => setHeldPause(true)}
+      onPointerDown={() => { pressStart.current = performance.now(); setHeldPause(true); }}
       onPointerUp={() => setHeldPause(false)}
       onPointerCancel={() => setHeldPause(false)}
+      onPointerLeave={() => setHeldPause(false)}
     >
       {/* Segmented Story Deck Progress Bars */}
       <div className="flex gap-1.5 px-4 pb-2.5 pt-1">
         {deck.map((item, i) => {
-          const fillPct = i < idx ? 100 : i === idx ? Math.min(100, Math.round(progress * 100)) : 0;
+          const fill = i < idx ? 1 : i === idx ? progressRef.current : 0;
           return (
             <div key={item.id} className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-white/20">
               <div
-                className="h-full rounded-full bg-[#F4F4F5] transition-[width] duration-75"
-                style={{ width: `${fillPct}%` }}
+                ref={i === idx ? progressBar : undefined}
+                className="h-full origin-left rounded-full bg-[#F4F4F5] motion-safe:transition-transform duration-75"
+                style={{ transform: `scaleX(${fill})` }}
               />
             </div>
           );
@@ -646,7 +681,15 @@ export function InstantViewerModal({
 
         <button
           type="button"
-          aria-label="Close Instant"
+          aria-label={paused ? "Resume playback" : "Pause playback"}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white"
+          onClick={() => setPaused(p => !p)}
+        >
+          {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          aria-label={kind === "story" ? "Close Story" : "Close Instant"}
           onClick={() => { stopAudio(); onClose(); }}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 active:scale-95"
         >
@@ -658,17 +701,19 @@ export function InstantViewerModal({
       <div className="relative mx-2 flex-1 overflow-hidden rounded-[28px] border border-white/10 bg-[#121215]">
         {active.photo ? (
           <>
+            <img src={active.photo} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
             <img
               src={active.photo}
               alt={active.vibe || "Story"}
-              className="h-full w-full object-cover"
+              className="relative h-full w-full object-contain"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
           </>
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#121520] via-[#121215] to-[#0B161A] px-7 text-center">
+          <div className="flex h-full w-full flex-col items-center justify-center px-7 text-center"
+            style={{background: "radial-gradient(110% 80% at 0% 0%, #285974, transparent 72%), radial-gradient(110% 80% at 100% 100%, #275b58, transparent 70%), #111c2b"}}>
             {active.quote ? (
-              <p className="max-w-sm text-2xl font-bold leading-snug tracking-tight text-white">
+              <p className="font-display max-w-full whitespace-pre-wrap text-balance text-2xl font-bold leading-snug tracking-tight text-white [overflow-wrap:anywhere]">
                 {active.quote}
               </p>
             ) : (
@@ -681,13 +726,13 @@ export function InstantViewerModal({
         <button
           type="button"
           aria-label="Previous story"
-          onClick={(e) => { e.stopPropagation(); goPrev(); }}
+          onClick={(e) => { e.stopPropagation(); if (!e.detail || performance.now() - pressStart.current < 300) goPrev(); }}
           className="absolute inset-y-0 left-0 z-10 w-[30%] cursor-pointer bg-transparent focus:outline-none"
         />
         <button
           type="button"
           aria-label="Next story"
-          onClick={(e) => { e.stopPropagation(); goNext(); }}
+          onClick={(e) => { e.stopPropagation(); if (!e.detail || performance.now() - pressStart.current < 300) goNext(); }}
           className="absolute inset-y-0 right-0 z-10 w-[70%] cursor-pointer bg-transparent focus:outline-none"
         />
 
@@ -698,7 +743,7 @@ export function InstantViewerModal({
           onPointerDown={(e) => e.stopPropagation()}
         >
           {active.photo && active.quote && (
-            <p className="max-w-sm text-base font-bold leading-snug text-white drop-shadow">
+            <p className="max-w-full text-base font-bold leading-snug text-white drop-shadow [overflow-wrap:anywhere]">
               {active.quote}
             </p>
           )}
@@ -761,16 +806,16 @@ export function InstantViewerModal({
       </div>
 
       {/* Sync Retry Banner (Owner Only, Only When Unsynced) */}
-      {canManage && (active.syncError || active.synced === false) && (
+      {canManage && (active.syncError || active.synced !== true) && (
         <div
           className="mx-4 mt-2.5 flex items-center justify-between gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/15 px-3 py-2 text-left text-[11px] text-amber-100"
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <span className="min-w-0 flex-1 truncate">
-            {active.syncError || "Not synced to cloud yet."}
+          <span className="min-w-0 flex-1" role="status">
+            {active.syncError || "Sharing…"}
           </span>
-          {onRetrySync && currentUid && (
+          {onRetrySync && currentUid && active.syncError && (
             <button
               type="button"
               onClick={() => { tapFeedback(); onRetrySync(active.id); }}
@@ -807,7 +852,7 @@ export function InstantViewerModal({
                   <span>Add</span>
                 </button>
               )}
-              {onEdit && (
+              {onEdit && (active.synced || active.syncError || !currentUid) && (
                 <button
                   type="button"
                   aria-label="Edit"

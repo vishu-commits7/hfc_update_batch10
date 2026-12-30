@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertTriangle,
@@ -28,7 +28,6 @@ import {
 
 import type { UserProfile, Workout, WorkoutLog } from "../../types";
 import { audio } from "../../core/audio";
-import { lofiMusic } from "../../core/lofiMusic";
 import { useOnline } from "../../core/useOnline";
 import { useT } from "../../i18n";
 import { usePendingReports } from "./reportQueue";
@@ -38,7 +37,7 @@ import { estimateCaloriesBurned } from "./fitness";
 import { getScientificRest } from "./scientificRest";
 import { registerWorkoutExercises } from "../exercises/customExercises";
 import RestWindow from "./RestWindow";
-import LofiMusicButton from "../../shared/LofiMusicButton";
+import LofiMusicButton, { MusicCard, SessionLyric } from "../../shared/LofiMusicButton";
 import {
   celebrateFeedback,
   successFeedback,
@@ -245,6 +244,11 @@ function ActiveWorkoutInner({
   /*  Timing engine & background audio                                */
   /* ---------------------------------------------------------------- */
 
+  // Starting a new phase should always reveal the timer, even after reading the form guide.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [gameState, currentExerciseIndex]);
+
   const gameStateRef = useRef(gameState);
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -255,29 +259,13 @@ function ActiveWorkoutInner({
     if (isMuted) {
       audio.stopSpeaking();
       setCaption(null);
-      lofiMusic.pause(true);
     }
   }, [isMuted]);
 
-  useEffect(() => {
-    if (!isMuted) {
-      lofiMusic.play("cinematic");
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      audio.stopSpeaking();
-      lofiMusic.pause(true);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    audio.stopSpeaking();
   }, []);
-
-  useEffect(() => {
-    if (isPaused || isMuted) {
-      lofiMusic.pause(true);
-    } else if (gameState === "active" || gameState === "rest") {
-      lofiMusic.play(gameState === "active" ? "cinematic" : "soothing");
-    }
-  }, [isPaused, gameState, isMuted]);
 
   // Depends only on whether a timer *should* be running — never on
   // `timeLeft` — so one interval ticks steadily instead of being torn
@@ -384,7 +372,6 @@ function ActiveWorkoutInner({
     setIsPaused(false);
     if (!isMuted) {
       audio.playExerciseStartBell();
-      lofiMusic.play("cinematic");
     }
   };
 
@@ -511,11 +498,6 @@ function ActiveWorkoutInner({
     if (nextMuted) {
       audio.stopSpeaking();
       setCaption(null);
-      lofiMusic.pause(true);
-    } else {
-      if (!isPaused && (gameState === "active" || gameState === "rest")) {
-        lofiMusic.play(gameState === "active" ? "cinematic" : "soothing");
-      }
     }
     localStorage.setItem("kinetic_sound_muted", String(nextMuted));
   };
@@ -678,6 +660,7 @@ function ActiveWorkoutInner({
                 </div>
               </motion.div>
 
+              <MusicCard />
               <motion.header
                 variants={staggerChild}
                 className="relative overflow-hidden rounded-[24px] border border-line bg-carbon p-5 shadow-sm"
@@ -987,7 +970,7 @@ function ActiveWorkoutInner({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 1.01 }}
               transition={SPRING_WEIGHTED}
-              className="space-y-3 sm:space-y-4"
+              className="space-y-3 sm:space-y-4 [@media(max-height:740px)]:space-y-1"
             >
               <header
                 className="sticky top-0 z-30 -mx-5 flex items-center justify-between gap-2 border-b border-line bg-void px-5 pb-2.5 sm:-mx-6 sm:px-6"
@@ -1017,13 +1000,13 @@ function ActiveWorkoutInner({
                 </div>
 
                 <div className="flex min-w-0 shrink items-center gap-1.5">
-                  <LofiMusicButton mode="cinematic" />
+                  <LofiMusicButton />
                   <MagneticButton
                     size="sm"
                     variant="ghost"
                     tone="neutral"
                     id="btn-active-toggle-sound"
-                    aria-label={isMuted ? t("wo.mutedBtn") : t("wo.soundBtn")}
+                    aria-label={isMuted ? t("wo.soundOnAria") : t("wo.soundOffAria")}
                     onClick={toggleMute}
                     className="border border-line"
                   >
@@ -1049,6 +1032,7 @@ function ActiveWorkoutInner({
                   </MagneticButton>
                 </div>
               </header>
+              <SessionLyric />
 
               {currentExercise?.phase && (
                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-carbon px-3 py-1.5" role="status">
@@ -1386,6 +1370,7 @@ function ActiveWorkoutInner({
               style={{ paddingTop: "calc(var(--safe-t) + 32px)" }}
               id="completed-survey-view"
             >
+              <MusicCard />
               <motion.div
                 variants={staggerChild}
                 className="relative overflow-hidden rounded-[28px] border border-line bg-carbon p-6 text-center"

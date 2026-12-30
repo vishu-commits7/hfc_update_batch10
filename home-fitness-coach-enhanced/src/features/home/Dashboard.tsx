@@ -1,9 +1,12 @@
+import { MusicCard } from "../../shared/LofiMusicButton";
+import { useT } from "../../i18n";
 import TodayCard from "./TodayCard";
 import React, { useEffect, useMemo, useState, useDeferredValue } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowUpRight,
   HeartPulse,
+  Flame,
   Compass,
   Dumbbell,
   Footprints,
@@ -165,9 +168,11 @@ function DashboardInner({
   );
   const [showBiometricsDrawer, setShowBiometricsDrawer] = useState(false);
   const myIdentity = useMyIdentity();
+  const t = useT();
   const {
     uid: instantUid,
     instantsByUser,
+    storiesByUser,
     friendCount,
     isSeen,
     markInstantViewed,
@@ -185,15 +190,25 @@ function DashboardInner({
   const [storyProfileUid, setStoryProfileUid] = useState<string | null>(null);
   const [findFriendsOpen, setFindFriendsOpen] = useState(false);
 
+  const [rail, setRail] = useState<"instant" | "story">("instant");
+  const groups = rail === "instant" ? instantsByUser : storiesByUser;
+  useEffect(() => {
+    setViewingOwnerUid(null);
+    setEditingInstant(null);
+    setInstantComposerOpen(false);
+    setStoryProfileUid(null);
+    setFindFriendsOpen(false);
+    setRail("instant");
+  }, [instantUid]);
   const ownStoryKey = instantUid ?? "guest";
-  const myStoryGroup = instantsByUser.get(ownStoryKey) ?? null;
+  const myStoryGroup = groups.get(ownStoryKey) ?? null;
   const peerStoryGroups = useMemo(
-    () => [...instantsByUser.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
-    [instantsByUser],
+    () => [...groups.values()].filter((g) => !g.isMine).sort((a, b) => b.latestMs - a.latestMs),
+    [groups],
   );
   const unseenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => g.hasUnseen), [peerStoryGroups]);
   const seenPeerGroups = useMemo(() => peerStoryGroups.filter((g) => !g.hasUnseen), [peerStoryGroups]);
-  const activeDeck = viewingOwnerUid ? (instantsByUser.get(viewingOwnerUid)?.items ?? []) : [];
+  const activeDeck = viewingOwnerUid ? (groups.get(viewingOwnerUid)?.items ?? []) : [];
 
   const openStoryGroup = (grp: UserStoryGroup) => {
     tapFeedback();
@@ -321,7 +336,7 @@ function DashboardInner({
       variants={staggerParent}
       initial="initial"
       animate="animate"
-      className="space-y-6 pb-10"
+      className="space-y-4 pb-10 lg:space-y-5"
       id="dashboard-view"
     >
       {/* ============================= HEADER ========================= */}
@@ -329,16 +344,15 @@ function DashboardInner({
         variants={staggerChild}
         className="flex items-center justify-between gap-4"
       >
-        <p className="eyebrow">
-          {new Date().toLocaleDateString(undefined, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          })}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 className="font-display text-[28px] font-bold leading-tight tracking-tight text-ink">{t("today.title")}</h1>
+          <p className="text-sm font-medium text-ink-2">{new Date().toLocaleDateString(document.documentElement.lang, {
+            weekday: "short", day: "numeric", month: "short",
+          })}</p>
+        </div>
         {analytics.currentStreak > 0 && (
-          <span className="font-numeric shrink-0 rounded-full border border-emerald/25 bg-emerald/10 px-3 py-1 text-xs font-semibold text-emerald tabular-nums">
-            {analytics.currentStreak}d streak
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-graphite px-3 py-2 text-xs font-semibold tabular-nums text-ink">
+            <Flame className="h-4 w-4 text-amber-500" />{analytics.currentStreak}d streak
           </span>
         )}
       </motion.header>
@@ -383,91 +397,187 @@ function DashboardInner({
         </motion.div>
       )}
 
-      <motion.div variants={staggerChild}>
-        <TodayCard
-          logs={logs}
-          profile={profile}
-          onStartPlan={onSelectWorkout}
-          onStartWorkout={() => { if (featured) onSelectWorkout(featured); else onNavigate("ai-generator"); }}
-          onOpenArena={() => onNavigate("beast-duels")}
-          onSignIn={onOpenAuth ?? onOpenSettings}
-        />
-      </motion.div>
+      <div className="grid gap-4 lg:grid-cols-[1.12fr_1fr] lg:gap-5">
+        <div className="min-w-0 space-y-3">
+          <motion.div variants={staggerChild}>
+            <TodayCard
+              logs={logs}
+              profile={profile}
+              onStartPlan={onSelectWorkout}
+              onStartWorkout={() => { if (featured) onSelectWorkout(featured); else onNavigate("ai-generator"); }}
+              onOpenArena={() => onNavigate("beast-duels")}
+              onSignIn={onOpenAuth ?? onOpenSettings}
+            />
+          </motion.div>
+          <motion.div variants={staggerChild}><MusicCard /></motion.div>
+        </div>
+        <div className="grid min-w-0 gap-4 lg:grid-rows-[auto_1fr]">
+          <motion.div variants={staggerChild} className="grid grid-cols-4 gap-1.5 rounded-[22px] border border-line bg-carbon p-1.5 lg:py-4">
+            {[
+              { label: "Build", icon: Dumbbell, onClick: () => onNavigate("workout-builder") },
+              { label: "Form", icon: Scan, onClick: () => (onOpenFormScanner ? onOpenFormScanner() : onNavigate("exercise-library")) },
+              { label: "Programs", icon: CalendarDays, onClick: () => onNavigate("programs") },
+              { label: "Exercises", icon: Compass, onClick: () => onNavigate("exercise-library") },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <motion.button
+                  key={item.label}
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  transition={SPRING_SNAP}
+                  onClick={() => {
+                    tapFeedback();
+                    item.onClick();
+                  }}
+                  className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1.5 min-w-0 rounded-2xl px-0.5 py-2.5 text-center transition-colors hover:bg-graphite active:bg-graphite"
+                >
+                  <Icon className="h-5 w-5 text-cyan" strokeWidth={1.75} />
+                  <span className="text-[11px] font-semibold leading-none text-ink">
+                    {item.label}
+                  </span>
+                </motion.button>
+              );
+            })}
+          </motion.div>
 
-      {/* ===================== 2-COL BENTO TELEMETRY GRID ===================== */}
-      <motion.div variants={staggerChild} className="grid grid-cols-2 items-stretch gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            tapFeedback();
-            setShowBiometricsDrawer(true);
-          }}
-          className="flex h-full w-full flex-col justify-between rounded-[24px] border border-line bg-carbon p-4 text-left transition hover:border-line-strong active:scale-[0.98]"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-              Readiness
-            </span>
-            <HeartPulse className="h-4 w-4 text-volt" strokeWidth={1.5} />
-          </div>
-          <div className="my-2.5">
-            <p
-              className={`font-numeric text-2xl font-bold leading-none tabular-nums ${
-                biometrics.recoveryScore >= 80
-                  ? "text-emerald"
-                  : biometrics.recoveryScore >= 60
-                  ? "text-gold"
-                  : "text-ember"
-              }`}
+          <motion.div variants={staggerChild} className="grid grid-cols-2 items-stretch gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                setShowBiometricsDrawer(true);
+              }}
+              className="flex h-full w-full flex-col justify-between rounded-[24px] border border-line bg-carbon p-4 text-left transition hover:border-line-strong active:scale-[0.98]"
             >
-              {biometrics.recoveryScore}%
-            </p>
-            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-void">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  biometrics.recoveryScore >= 80
-                    ? "bg-emerald"
-                    : biometrics.recoveryScore >= 60
-                    ? "bg-gold"
-                    : "bg-ember"
-                }`}
-                style={{ width: `${biometrics.recoveryScore}%` }}
-              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold tracking-tight text-ink">
+                  Readiness
+                </span>
+                <HeartPulse className="h-4 w-4 text-volt" strokeWidth={1.5} />
+              </div>
+              <div className="my-2.5">
+                <p
+                  className={`font-numeric text-2xl font-bold leading-none tabular-nums ${
+                    biometrics.recoveryScore >= 80
+                      ? "text-emerald"
+                      : biometrics.recoveryScore >= 60
+                      ? "text-gold"
+                      : "text-ember"
+                  }`}
+                >
+                  {biometrics.recoveryScore}%
+                </p>
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-void">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      biometrics.recoveryScore >= 80
+                        ? "bg-emerald"
+                        : biometrics.recoveryScore >= 60
+                        ? "bg-gold"
+                        : "bg-ember"
+                    }`}
+                    style={{ width: `${biometrics.recoveryScore}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span
+                  className={`font-semibold ${
+                    logs.length === 0
+                      ? "text-ink-2"
+                      : biometrics.recoveryScore >= 80
+                      ? "text-emerald"
+                      : biometrics.recoveryScore >= 60
+                      ? "text-gold"
+                      : "text-ember"
+                  }`}
+                >
+                  {logs.length === 0 ? "Baseline" : biometrics.recoveryScore >= 80 ? "Peak" : biometrics.recoveryScore >= 60 ? "Steady" : "Rest"}
+                </span>
+                <span className="font-semibold text-cyan">Recap →</span>
+              </div>
+            </button>
+
+            <HydrationTrackerCard />
+          </motion.div>
+        </div>
+      </div>
+      {/* Dismissible Streak Milestone Banner */}
+      <AnimatePresence>
+        {milestone && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            className="flex items-center gap-2 rounded-2xl border border-line bg-carbon p-3"
+            role="status"
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-volt/15 text-volt">
+              <Trophy className="h-5 w-5" strokeWidth={1.5} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold leading-snug text-ink">
+                {milestone.title}
+              </p>
+              <p className="text-[11px] leading-snug text-ink-3">{milestone.detail}</p>
             </div>
-          </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span
-              className={`font-semibold ${
-                logs.length === 0
-                  ? "text-ink-2"
-                  : biometrics.recoveryScore >= 80
-                  ? "text-emerald"
-                  : biometrics.recoveryScore >= 60
-                  ? "text-gold"
-                  : "text-ember"
-              }`}
+            <button
+              type="button"
+              onClick={() => {
+                tapFeedback();
+                setShareCard(
+                  milestone.kind === "streak"
+                    ? streakCard({
+                        days: analytics.currentStreak,
+                        best: analytics.bestStreak,
+                        sessions: analytics.totalSessions,
+                      })
+                    : milestoneCard({
+                        name: milestone.title,
+                        detail: "Unlocked",
+                        unlocked: milestone.value,
+                        total: ACHIEVEMENTS.length,
+                      }),
+                );
+                setMilestone(null);
+              }}
+              className="min-h-11 shrink-0 rounded-full bg-volt px-3.5 py-1.5 text-[11px] font-bold text-void transition active:scale-[0.98]"
             >
-              {logs.length === 0 ? "Baseline" : biometrics.recoveryScore >= 80 ? "Peak" : biometrics.recoveryScore >= 60 ? "Steady" : "Rest"}
-            </span>
-            <span className="font-semibold text-volt">Recap →</span>
-          </div>
-        </button>
-
-        <HydrationTrackerCard />
-      </motion.div>
+              Share
+            </button>
+            <button
+              type="button"
+              onClick={() => setMilestone(null)}
+              aria-label="Dismiss"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 hover:text-ink"
+            >
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <motion.div variants={staggerChild} className="w-full">
         <BonusCooldownCard adFree={adFree} />
       </motion.div>
 
-      {/* ====================== INSTANTS ====================== */}
-      <motion.div variants={staggerChild} className="w-full">
-        <div className="mb-2 flex items-center justify-between px-0.5">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
-            Instants
+      <motion.div variants={staggerChild} className="w-full rounded-[24px] border border-line bg-carbon p-3.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center rounded-2xl bg-graphite p-1" role="group" aria-label="Updates">
+            {(["instant", "story"] as const).map(k => (
+              <button key={k} type="button" aria-pressed={rail === k}
+                onClick={() => { tapFeedback(); setRail(k); setViewingOwnerUid(null); }}
+                className={`min-h-10 rounded-xl px-3 text-xs font-bold transition-colors ${rail === k ? "bg-carbon text-ink shadow-sm" : "text-ink-3 hover:text-ink"}`}>
+                {k === "instant" ? "Instants" : "Stories"}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] font-semibold text-ink-2">
+            {rail === "instant" ? "Friends · 6h" : "Profile · 24h"}
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-start gap-3">
           <button
             type="button"
             onClick={() => {
@@ -475,6 +585,7 @@ function DashboardInner({
               setEditingInstant(null);
               setInstantComposerOpen(true);
             }}
+            aria-label={rail === "instant" ? "Add Instant" : "Add Story"}
             className="group flex shrink-0 cursor-pointer flex-col items-center gap-1.5 transition-transform active:scale-[0.98]"
           >
             <div className="relative flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-volt/60 bg-volt/10 text-volt transition-colors group-hover:bg-volt/15">
@@ -485,8 +596,8 @@ function DashboardInner({
             </span>
           </button>
 
-          {(myStoryGroup || unseenPeerGroups.length > 0 || seenPeerGroups.length > 0 || (myIdentity.signedIn && friendCount === 0)) && (
-            <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
+          {(myStoryGroup || unseenPeerGroups.length > 0 || seenPeerGroups.length > 0 || (rail === "instant" && myIdentity.signedIn && friendCount === 0)) && (
+            <div className="no-scrollbar flex min-w-16 gap-3 overflow-x-auto pb-1 pr-1">
               {[
                 ...(myStoryGroup ? [myStoryGroup] : []),
                 ...unseenPeerGroups,
@@ -498,6 +609,7 @@ function DashboardInner({
                   <button
                     key={grp.uid}
                     type="button"
+                    aria-label={`View ${grp.isMine ? "your" : grp.name + "’s"} ${rail === "instant" ? "Instants" : "Stories"}`}
                     onClick={() => openStoryGroup(grp)}
                     className={`group flex shrink-0 cursor-pointer flex-col items-center gap-1 transition-transform active:scale-[0.98] ${
                       !grp.isMine && !grp.hasUnseen ? "opacity-75" : ""
@@ -527,7 +639,7 @@ function DashboardInner({
                       )}
                     </div>
                     <span className={`max-w-[78px] truncate text-[11px] font-medium ${grp.hasUnseen ? "text-ink font-semibold" : "text-ink-3"}`}>
-                      {label}
+                      {grp.isMine && latest.syncError ? "Retry" : grp.isMine && latest.synced !== true ? "Saving…" : label}
                     </span>
                     {latest.musicTrack && (
                       <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
@@ -539,7 +651,7 @@ function DashboardInner({
                 );
               })}
 
-              {myIdentity.signedIn && friendCount === 0 && (
+              {rail === "instant" && myIdentity.signedIn && friendCount === 0 && (
                 <button
                   type="button"
                   onClick={() => { tapFeedback(); setFindFriendsOpen(true); }}
@@ -555,10 +667,15 @@ function DashboardInner({
               )}
             </div>
           )}
+          {!myStoryGroup && !peerStoryGroups.length && (
+            <p className="my-auto min-w-0 flex-1 pb-3 text-xs leading-relaxed text-ink-2">
+              {rail === "instant" ? "Share a moment with friends who follow you back." : "Add a photo or a thought to your profile."}
+            </p>
+          )}
         </div>
         {lastSyncError && (
           <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/12 px-3 py-1.5 text-[11px] text-ink">
-            <span className="min-w-0 flex-1 truncate">{lastSyncError}</span>
+            <span role="status" className="min-w-0 flex-1">{lastSyncError}</span>
             <button
               type="button"
               onClick={clearSyncError}
@@ -570,36 +687,6 @@ function DashboardInner({
         )}
       </motion.div>
 
-      {/* ===================== QUICK STUDIO STRIP (1 WORD EACH) ===================== */}
-      <motion.div variants={staggerChild} className="grid grid-cols-4 gap-2.5">
-        {[
-          { label: "Builder", icon: Dumbbell, onClick: () => onNavigate("workout-builder") },
-          { label: "Form", icon: Scan, onClick: () => (onOpenFormScanner ? onOpenFormScanner() : onNavigate("exercise-library")) },
-          { label: "Programs", icon: CalendarDays, onClick: () => onNavigate("programs") },
-          { label: "Academy", icon: Compass, onClick: () => onNavigate("exercise-library") },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <motion.button
-              key={item.label}
-              type="button"
-              whileTap={{ scale: 0.98 }}
-              transition={SPRING_SNAP}
-              onClick={() => {
-                tapFeedback();
-                item.onClick();
-              }}
-              className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-carbon px-2 py-2.5 text-center transition-colors hover:border-line-strong"
-            >
-              <Icon className="h-4 w-4 text-volt" strokeWidth={1.5} />
-              <span className="text-[11px] font-semibold leading-none text-ink">
-                {item.label}
-              </span>
-            </motion.button>
-          );
-        })}
-      </motion.div>
-
       {/* ============================ WORKOUTS LIBRARY ========================== */}
       <motion.section variants={staggerChild} className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -607,16 +694,16 @@ function DashboardInner({
             <button
               type="button"
               onClick={() => { tapFeedback(); setWorkoutLibTab("curated"); }}
-              className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`min-h-[44px] rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                 workoutLibTab === "curated" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
               }`}
             >
-              Recommended
+              For you
             </button>
             <button
               type="button"
               onClick={() => { tapFeedback(); setWorkoutLibTab("custom"); }}
-              className={`font-numeric min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold tabular-nums transition ${
+              className={`font-numeric min-h-[44px] rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition ${
                 workoutLibTab === "custom" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
               }`}
             >
@@ -627,7 +714,7 @@ function DashboardInner({
           <button
             type="button"
             onClick={() => { tapFeedback(); onNavigate("ai-generator"); }}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-line bg-carbon px-3 text-xs font-semibold text-volt transition hover:border-volt/40 active:scale-[0.98]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line bg-carbon px-3 text-xs font-semibold text-volt transition hover:border-volt/40 active:scale-[0.98]"
           >
             <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>Create</span>
@@ -829,7 +916,7 @@ function DashboardInner({
       <InstantComposerModal
         open={instantComposerOpen}
         initial={editingInstant}
-        defaultKind="instant"
+        defaultKind={rail}
         accountPublic={myIdentity.profile?.accountPublic === true}
         pulseSuggestion={{
           label: analytics.currentStreak > 0
@@ -839,6 +926,7 @@ function DashboardInner({
         }}
         onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
         onSave={(data) => {
+          setRail(data.kind ?? rail);
           if (editingInstant) {
             updateInstant(editingInstant.id, data);
           } else {
@@ -888,60 +976,7 @@ function DashboardInner({
         />
       )}
 
-      {/* Dismissible Streak Milestone Banner */}
-      <AnimatePresence>
-        {milestone && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="fixed inset-x-4 bottom-24 z-[80] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-line bg-carbon p-4 shadow-2xl"
-            role="status"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-volt/15 text-volt">
-              <Trophy className="h-5 w-5" strokeWidth={1.5} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold leading-snug text-ink">
-                {milestone.title}
-              </p>
-              <p className="text-[11px] leading-snug text-ink-3">{milestone.detail}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                tapFeedback();
-                setShareCard(
-                  milestone.kind === "streak"
-                    ? streakCard({
-                        days: analytics.currentStreak,
-                        best: analytics.bestStreak,
-                        sessions: analytics.totalSessions,
-                      })
-                    : milestoneCard({
-                        name: milestone.title,
-                        detail: "Unlocked",
-                        unlocked: milestone.value,
-                        total: ACHIEVEMENTS.length,
-                      }),
-                );
-                setMilestone(null);
-              }}
-              className="min-h-[36px] shrink-0 rounded-full bg-volt px-3.5 py-1.5 text-[11px] font-bold text-void transition active:scale-[0.98]"
-            >
-              Share
-            </button>
-            <button
-              type="button"
-              onClick={() => setMilestone(null)}
-              aria-label="Dismiss"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:text-ink"
-            >
-              <X className="h-4 w-4" strokeWidth={1.5} />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
 
       {shareCard && (
         <FlexCardSheet

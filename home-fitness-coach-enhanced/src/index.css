@@ -121,3 +121,31 @@ html {
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-lyric { display: inline-block; animation: reveal-lyric 320ms ease-out; }
+  @keyframes reveal-lyric {
+    from { opacity: .35; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+.pulse-slider {
+  appearance: none;
+  cursor: pointer;
+  background: linear-gradient(var(--cyan),var(--cyan)) left center no-repeat,
+              linear-gradient(var(--line),var(--line)) left center no-repeat;
+}
+.pulse-slider::-webkit-slider-thumb {
+  appearance: none;
+  height: 15px;
+  width: 15px;
+  background: var(--cyan);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--carbon);
+}
+.pulse-slider::-moz-range-thumb {
+  background: var(--cyan);
+  border: 3px solid var(--carbon);
+  border-radius: 50%;
+}

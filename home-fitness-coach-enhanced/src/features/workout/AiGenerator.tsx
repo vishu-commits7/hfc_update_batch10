@@ -275,7 +275,7 @@ export default function AiGenerator({
 
       const finalWorkout: Workout = {
         id: `ai_${Date.now()}`,
-        workoutTitle: generatedWorkout.workoutTitle || `${targetArea} Protocol`,
+        workoutTitle: generatedWorkout.workoutTitle || `${targetArea} workout`,
         workoutDescription:
           generatedWorkout.workoutDescription || `Custom high-performance workout targeting ${targetArea}.`,
         totalDurationMinutes: generatedWorkout.totalDurationMinutes || duration,
@@ -375,7 +375,7 @@ export default function AiGenerator({
             {previewWorkout ? "ROUTINE PREVIEW" : "INTELLIGENT GENERATOR"}
           </span>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink leading-none mt-0.5">
-            {previewWorkout ? previewWorkout.workoutTitle : "AI Workout Protocol"}
+            {previewWorkout ? previewWorkout.workoutTitle : "Create a workout"}
           </h1>
         </div>
       </div>
@@ -783,7 +783,7 @@ export default function AiGenerator({
               className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-volt px-5 text-sm font-bold text-void shadow-sm transition-transform active:scale-98 cursor-pointer"
             >
               <Sparkles className="h-4 w-4" />
-              <span>Generate Biomechanical Protocol</span>
+              <span>Create workout</span>
             </button>
           </div>
         </form>

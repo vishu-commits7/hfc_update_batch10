@@ -51,21 +51,24 @@ service cloud.firestore {
               && d.mediaUrl.matches('https://firebasestorage\\.googleapis\\.com/.*')));
     }
     function accepted(a, b) {
-      return exists(/databases/$(database)/documents/follows/$(a + '_' + b))
-        && get(/databases/$(database)/documents/follows/$(a + '_' + b)).data.status == 'accepted';
+      let edge = /databases/$(database)/documents/follows/$(a + '_' + b);
+      return exists(edge) && get(edge).data.status == 'accepted'
+        && get(edge).data.followerUid == a && get(edge).data.followeeUid == b;
+    }
+    function unblocked(a, b) {
+      return !exists(/databases/$(database)/documents/users/$(a)/blocks/$(b))
+        && !exists(/databases/$(database)/documents/users/$(b)/blocks/$(a));
     }
     function isFriend(a, b) {
       return accepted(a, b) && accepted(b, a);
     }
     function ownerIsPublic(uid) {
       return exists(/databases/$(database)/documents/users/$(uid))
-        && get(/databases/$(database)/documents/users/$(uid)).data.accountPublic == true;
+        && get(/databases/$(database)/documents/users/$(uid)).data.get('accountPublic', false) == true;
     }
     // otherMember: use getAfter so it works for new chats created in the same batch
     function otherMemberAfter(chatId) {
-      return getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members[0] == request.auth.uid
-        ? getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members[1]
-        : getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members[0];
+      return getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members.removeAll([request.auth.uid])[0];
     }
     match /users/{uid} {
       allow read: if signedIn();
@@ -171,7 +174,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
-    function ephemeralFieldsOk(isCreate, maxTtlMs) {
+    function ephemeralFieldsOk(isCreate, maxTtlMs, expectedKind) {
       let d = request.resource.data;
       return d.ownerUid == request.auth.uid
         && (!isCreate || d.createdAt == request.time)
@@ -184,33 +187,30 @@ service cloud.firestore {
         && (!('musicTrack' in d) || (d.musicTrack is string && d.musicTrack.size() <= 80))
         && (!('pulseLabel' in d) || (d.pulseLabel is string && d.pulseLabel.size() <= 48))
         && (!('workoutId' in d) || (d.workoutId is string && d.workoutId.size() <= 64))
-        && (!('kind' in d) || d.kind in ['instant', 'story'])
+        && d.kind == expectedKind
         && (!('photo' in d) || (d.photo is string && d.photo.size() <= 240000
               && (d.photo == '' || d.photo.matches('data:image/jpeg;base64,.*'))))
         && d.expiresAt is int
         && (!isCreate || (d.expiresAt > request.time.toMillis() && d.expiresAt <= request.time.toMillis() + maxTtlMs))
         && (isCreate || d.expiresAt == resource.data.expiresAt);
     }
-    // Instants: 6-hour lifetime, strictly visible to owner + mutual Friends (A<->B accepted).
-    match /friendInstants/{id} {
-      allow read: if signedIn()
-        && request.time.toMillis() < resource.data.expiresAt
-        && (resource.data.ownerUid == request.auth.uid
-            || isFriend(request.auth.uid, resource.data.ownerUid));
-      allow create: if signedIn() && ephemeralFieldsOk(true, 6 * 60 * 60 * 1000 + 120000);
-      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && ephemeralFieldsOk(false, 6 * 60 * 60 * 1000 + 120000);
-      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    function mayView(d, story) {
+      return request.time.toMillis() < d.expiresAt
+        && (d.ownerUid == request.auth.uid || (unblocked(request.auth.uid, d.ownerUid)
+          && ((story && (ownerIsPublic(d.ownerUid) || accepted(request.auth.uid, d.ownerUid)))
+                    || (!story && isFriend(request.auth.uid, d.ownerUid)))));
     }
-    // Profile Stories: 24-hour lifetime, strictly follows owner's live accountPublic flag (Public = anyone, Private = accepted followers/friends).
+    match /friendInstants/{id} {
+      allow read: if signedIn() && mayView(resource.data, false);
+      allow create: if signedIn() && ephemeralFieldsOk(true, 6 * 60 * 60 * 1000 + 120000, 'instant');
+      allow update: if signedIn() && isMe(resource.data.ownerUid) && ephemeralFieldsOk(false, 0, 'instant');
+      allow delete: if isMe(resource.data.ownerUid);
+    }
     match /userStories/{id} {
-      allow read: if signedIn()
-        && request.time.toMillis() < resource.data.expiresAt
-        && (resource.data.ownerUid == request.auth.uid
-            || ownerIsPublic(resource.data.ownerUid)
-            || accepted(request.auth.uid, resource.data.ownerUid));
-      allow create: if signedIn() && ephemeralFieldsOk(true, 24 * 60 * 60 * 1000 + 120000);
-      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid && ephemeralFieldsOk(false, 24 * 60 * 60 * 1000 + 120000);
-      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow read: if signedIn() && mayView(resource.data, true);
+      allow create: if signedIn() && ephemeralFieldsOk(true, 24 * 60 * 60 * 1000 + 120000, 'story');
+      allow update: if signedIn() && isMe(resource.data.ownerUid) && ephemeralFieldsOk(false, 0, 'story');
+      allow delete: if isMe(resource.data.ownerUid);
     }
     // Legacy collections: owner read/delete only so old docs never leak past the new privacy rules.
     match /publicInstants/{id} {
@@ -224,8 +224,12 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
     match /instantSparks/{instantId}/users/{uid} {
-      allow read: if signedIn();
-      allow create: if isMe(uid)
+      function canSpark() {
+        return (instantId.matches('st_.*') && mayView(get(/databases/$(database)/documents/userStories/$(instantId)).data, true))
+          || (instantId.matches('inst_.*') && mayView(get(/databases/$(database)/documents/friendInstants/$(instantId)).data, false));
+      }
+      allow read: if signedIn() && canSpark();
+      allow create: if isMe(uid) && canSpark()
         && request.resource.data.keys().hasOnly(['createdAt', 'uid'])
         && request.resource.data.uid == uid
         && request.resource.data.createdAt == request.time;
@@ -273,44 +277,65 @@ service cloud.firestore {
       allow create: if false;
     }
     match /follows/{id} {
-      allow read: if signedIn();
+      allow read: if signedIn() && (resource.data.status == 'accepted'
+        || isMe(resource.data.followerUid) || isMe(resource.data.followeeUid));
       allow create: if signedIn()
         && request.resource.data.followerUid == request.auth.uid
         && request.resource.data.followeeUid != request.auth.uid
         && request.resource.data.status == 'pending'
-        && !exists(/databases/$(database)/documents/users/$(request.resource.data.followeeUid)/blocks/$(request.auth.uid))
+        && unblocked(request.auth.uid, request.resource.data.followeeUid)
         && id == request.auth.uid + '_' + request.resource.data.followeeUid;
       allow update: if signedIn()
         && resource.data.followeeUid == request.auth.uid
+        && unblocked(request.auth.uid, resource.data.followerUid)
         && request.resource.data.status == 'accepted'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
       allow delete: if signedIn()
         && (resource.data.followerUid == request.auth.uid || resource.data.followeeUid == request.auth.uid);
     }
     match /chats/{chatId} {
-      // A chat id is always the two member ids joined by "_" (the create rule below enforces it, and members can
-      // never change), so the id alone says who may read. This also works BEFORE the first message, when the chat
-      // document does not exist yet: the old rule read the missing document, was refused, and the open chat
-      // screen's live listener died, so neither person ever saw a message (Batch 53).
-      allow get: if signedIn() && request.auth.uid in chatId.split('_');
+      function canSend(a, b) {
+        return a != b && unblocked(a, b) && (accepted(a, b) || accepted(b, a));
+      }
+      function summaryOk(d) {
+        return d.lastSender == request.auth.uid && d.updatedAt == request.time
+          && d.lastMessage is string && d.lastMessage.size() > 0 && d.lastMessage.size() <= 120
+          && canSend(d.members[0], d.members[1]);
+      }
+      function receiptOk(field) {
+        let before = resource.data.get(field, {});
+        let after = request.resource.data.get(field, {});
+        return after == before || (after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+          && after[request.auth.uid] == request.time);
+      }
+      // A missing summary contains no private data. Once created, only the stored pair can read it.
+      allow get: if signedIn() && (resource == null || request.auth.uid in resource.data.members);
       allow list: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn()
-        && request.resource.data.members.size() == 2
+        && request.resource.data.keys().hasOnly(['members', 'lastSender', 'lastMessage', 'updatedAt'])
+        && request.resource.data.members is list && request.resource.data.members.size() == 2
         && request.auth.uid in request.resource.data.members
         && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1]
-        && (accepted(request.resource.data.members[0], request.resource.data.members[1])
-            || accepted(request.resource.data.members[1], request.resource.data.members[0]));
+        && summaryOk(request.resource.data);
       allow update: if signedIn() && request.auth.uid in resource.data.members
-        && request.resource.data.members == resource.data.members; // nobody can add or remove chat members
+        && request.resource.data.members == resource.data.members
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSender', 'lastMessage', 'updatedAt'])
+              && summaryOk(request.resource.data))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt', 'deliveredAt'])
+              && unblocked(resource.data.members[0], resource.data.members[1])
+              && receiptOk('readAt') && receiptOk('deliveredAt')));
       match /messages/{mid} {
-        allow read: if signedIn() && request.auth.uid in chatId.split('_'); // no extra document read, and works before the chat exists
+        allow read: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
         allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt'])
           && request.resource.data.from == request.auth.uid
+          && request.resource.data.createdAt == request.time
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000
           && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members
-          && !exists(/databases/$(database)/documents/users/$(otherMemberAfter(chatId))/blocks/$(request.auth.uid));
+          && canSend(request.auth.uid, otherMemberAfter(chatId));
       }
     }
     match /reelComments/{reelId}/items/{cid} {

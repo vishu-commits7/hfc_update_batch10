@@ -12,15 +12,17 @@ export function useProfiles(uids: string[]): Map<string, SocialProfile | null> {
   useEffect(() => {
     let alive = true;
     uids.forEach(uid => {
-      if (cache.has(uid) || inflight.has(uid)) return;
-      const p = getProfile(uid)
-        .then(v => { cache.set(uid, v); })
-        .catch(() => { /* leave uncached so a later render retries */ })
-        .finally(() => {
-          inflight.delete(uid);
-          if (alive) bump(n => n + 1);
-        });
-      inflight.set(uid, p);
+      if (cache.has(uid)) return;
+      let pending = inflight.get(uid);
+      if (!pending) {
+        pending = getProfile(uid)
+          .then(v => { cache.set(uid, v); })
+          .catch(() => { /* a later render can retry */ })
+          .finally(() => { inflight.delete(uid); });
+        inflight.set(uid, pending);
+      }
+      // Every active list needs a render, even when another screen started the request.
+      void pending.then(() => { if (alive) bump(n => n + 1); });
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

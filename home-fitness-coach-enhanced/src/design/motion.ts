@@ -129,12 +129,12 @@ export const screenVariants: Variants = {
 export const staggerParent: Variants = {
   initial: {},
   animate: {
-    transition: { staggerChildren: 0.045, delayChildren: 0.04 },
+    transition: { staggerChildren: 0.022, delayChildren: 0.01 },
   },
 };
 
 export const staggerChild: Variants = {
-  initial: { opacity: 0, y: 14, scale: 0.985 },
+  initial: { opacity: 0, y: 6, scale: 1 },
   animate: {
     opacity: 1,
     y: 0,

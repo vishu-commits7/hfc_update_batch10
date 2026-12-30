@@ -14,21 +14,21 @@ import { tapFeedback } from "../../core/haptics";
 
 const LOCAL_SPARKS_KEY = "ap_local_story_sparks_v1";
 
-function readLocalSparks(): Record<string, boolean> {
+function readLocalSparks(uid?: string | null): Record<string, boolean> {
   try {
-    const raw = localStorage.getItem(LOCAL_SPARKS_KEY);
+    const raw = localStorage.getItem(LOCAL_SPARKS_KEY + ":" + (uid ?? "guest"));
     return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
   } catch {
     return {};
   }
 }
 
-function writeLocalSpark(id: string, sparked: boolean) {
+function writeLocalSpark(id: string, sparked: boolean, uid?: string | null) {
   try {
-    const map = readLocalSparks();
+    const map = readLocalSparks(uid);
     if (sparked) map[id] = true;
     else delete map[id];
-    localStorage.setItem(LOCAL_SPARKS_KEY, JSON.stringify(map));
+    localStorage.setItem(LOCAL_SPARKS_KEY + ":" + (uid ?? "guest"), JSON.stringify(map));
   } catch {
     /* ignore quota errors */
   }
@@ -44,13 +44,11 @@ export function useStorySpark(instantId: string | null | undefined, uid: string 
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!instantId) {
-      setSparkCount(0);
-      setHasSparked(false);
-      return;
-    }
+    setSparkCount(0);
+    setHasSparked(false);
+    if (!instantId) return;
     if (DEMO || !uid) {
-      const sparked = Boolean(readLocalSparks()[instantId]);
+      const sparked = Boolean(readLocalSparks(uid)[instantId]);
       setHasSparked(sparked);
       setSparkCount(sparked ? 1 : 0);
       return;
@@ -67,7 +65,7 @@ export function useStorySpark(instantId: string | null | undefined, uid: string 
         setHasSparked(mySnap.exists());
       } catch {
         if (!cancelled) {
-          const sparked = Boolean(readLocalSparks()[instantId]);
+          const sparked = Boolean(readLocalSparks(uid)[instantId]);
           setHasSparked(sparked);
           setSparkCount(sparked ? 1 : 0);
         }
@@ -84,7 +82,7 @@ export function useStorySpark(instantId: string | null | undefined, uid: string 
     const next = !hasSparked;
     setHasSparked(next);
     setSparkCount((c) => Math.max(0, c + (next ? 1 : -1)));
-    writeLocalSpark(instantId, next);
+    writeLocalSpark(instantId, next, uid);
 
     if (DEMO || !uid) return;
     setBusy(true);
@@ -96,7 +94,9 @@ export function useStorySpark(instantId: string | null | undefined, uid: string 
         await deleteDoc(ref);
       }
     } catch {
-      /* keep optimistic local state if offline */
+      writeLocalSpark(instantId, !next, uid);
+      setHasSparked(!next);
+      setSparkCount(c => Math.max(0, c + (next ? -1 : 1)));
     } finally {
       setBusy(false);
     }

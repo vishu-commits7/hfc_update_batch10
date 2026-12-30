@@ -41,7 +41,8 @@ import { computeUnlockedAchievements } from "../features/progress/achievements";
 import { CURATED_WORKOUTS } from "../constants";
 import { tapFeedback } from "../core/haptics";
 import { MagneticButton } from "../shared/ui";
-import LofiMusicButton from "../shared/LofiMusicButton";
+import LofiMusicButton, { MusicDrawer } from "../shared/LofiMusicButton";
+import { lofiMusic } from "../core/lofiMusic";
 import { syncNativeSystemBars } from "../core/nativeBridge";
 import { useTheme } from "../hooks/useTheme";
 import { useIsDesktop } from "../hooks/useMediaQuery";
@@ -232,6 +233,7 @@ function AccountApp() {
   const [reviewMoment, setReviewMoment] = useState<WinMoment | null>(null);
   useEffect(() => { noteFirstOpen(); }, []);
   const [arenaRoomCode, setArenaRoomCode] = useState<string | null>(null);
+  const [inboxTab, setInboxTab] = useState<"chats" | "requests">("requests");
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxProfileUid, setInboxProfileUid] = useState<string | null>(null);
   const followEdges = useFollowEdges();
@@ -1037,6 +1039,12 @@ function AccountApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nav, savedWorkouts, user]);
 
+  // One music session per account. Keep it through workout and rest, never over the feed.
+  useEffect(() => () => lofiMusic.reset(), []);
+  useEffect(() => {
+    if (currentView === "reels" || currentView === "auth") lofiMusic.pause();
+    lofiMusic.close();
+  }, [currentView]);
   const inSession = currentView === "active-workout";
   const authGateBlocked =
     !DEMO && !showOnboarding && !authLoading && !user && !inSession && (authGate === "login-first" || logs.length > 0);
@@ -1192,7 +1200,7 @@ function AccountApp() {
                 </button>
 
                 <div className="flex gap-2">
-                  <LofiMusicButton showLabel size="md" className="flex-1 justify-center rounded-xl" />
+                  <LofiMusicButton showLabel />
                 </div>
                 <div className="pt-1">
                   <MagneticButton
@@ -1214,10 +1222,12 @@ function AccountApp() {
           {/* ------------------------- CONTENT CONTAINER ------------------------- */}
           <div
             className={[
-              "relative w-full min-w-0 transition-all duration-300",
+              "relative w-full min-w-0",
               inSession
                 ? ""
-                : "max-w-[480px] w-full mx-auto border-x border-line min-h-screen",
+                : currentView === "dashboard"
+                  ? "mx-auto min-h-screen max-w-[600px] lg:max-w-[920px]"
+                  : "max-w-[480px] w-full mx-auto border-x border-line min-h-screen",
             ]
               .filter(Boolean)
               .join(" ")}
@@ -1227,7 +1237,7 @@ function AccountApp() {
             {!inSession && !isDesktop && currentView !== "reels" && currentView !== "settings" && (
               <header
                 className="sticky top-0 z-40 border-b border-line bg-void px-4 py-2"
-                style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
+                style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 8px)" }}
               >
                 <div className="flex items-center justify-between gap-2 min-h-[44px]">
                   <div
@@ -1241,14 +1251,14 @@ function AccountApp() {
                       <img src="/app-logo.jpg" alt="APEX PULSE" className="h-full w-full object-cover" />
                     </motion.div>
                     <div className="shrink-0">
-                      <p className="whitespace-nowrap text-base font-bold tracking-tight text-ink flex items-center gap-1 font-display">
+                      <p className="whitespace-nowrap text-base font-bold tracking-tight text-ink flex items-center gap-1 font-display max-[350px]:text-sm">
                         APEX <span className="text-volt">PULSE</span>
                       </p>
                     </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
-                    <LofiMusicButton size="sm" />
+                    <LofiMusicButton />
                     <motion.button
                       type="button"
                       transition={SPRING_SNAP}
@@ -1263,7 +1273,7 @@ function AccountApp() {
                       transition={SPRING_SNAP}
                       aria-label="Follow requests and messages"
                       className="relative flex h-11 w-11 items-center justify-center rounded-xl text-ink-2 hover:text-ink hover:bg-graphite transition-colors cursor-pointer active:scale-[0.98]"
-                      onClick={() => setInboxOpen(true)}
+                      onClick={() => { setInboxTab("requests"); setInboxOpen(true); }}
                     >
                       <Bell className="h-[19px] w-[19px]" strokeWidth={1.5} />
                       {pendingFollowRequests > 0 && (
@@ -1278,7 +1288,7 @@ function AccountApp() {
               <Suspense fallback={null}>
                 <FriendsAndChatHub
                   isOpen={inboxOpen}
-                  initialTab="requests"
+                  initialTab={inboxTab}
                   onClose={() => setInboxOpen(false)}
                   initialChatUid={null}
                   onOpenProfile={uid => setInboxProfileUid(uid)}
@@ -1475,6 +1485,7 @@ function AccountApp() {
 
                   {currentView === "community" && (
                     <CommunityHub
+                      onOpenMessages={() => { setInboxTab("chats"); setInboxOpen(true); }}
                       onBack={hasBackStack ? () => goBack("dashboard") : undefined}
                       onOpenArena={() => nav("beast-duels")}
                       onSignIn={() => nav("auth")}
@@ -1708,6 +1719,7 @@ function AccountApp() {
       {celebration && <Suspense fallback={null}><LevelUpOverlay reward={celebration} onClose={() => { const m = winMomentOf(celebration); setCelebration(null); if (takeReviewTurn(m)) setReviewMoment(m); }} /></Suspense>}
       {reviewMoment && <ReviewPrompt moment={reviewMoment} onClose={() => setReviewMoment(null)} />}
 
+      <MusicDrawer />
       {showOnboarding && <Onboarding onDone={dismissOnboarding} />}
       {/* Sign-in gate. "login-first": an account is required after the intro slides. "after-first-workout": it appears
           once the first workout is logged (see lib/flags.ts for how to switch). Never during a workout. */}

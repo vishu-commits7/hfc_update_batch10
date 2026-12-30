@@ -13,7 +13,6 @@ import {
   Check,
   Flame,
   Lock,
-  LogIn,
   MessageSquare,
   Plus,
   Send,
@@ -25,6 +24,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { useBlocked } from "../safety/blocks";
 import { DEMO } from "../../core/demo";
 import { db } from "../../core/firebase";
 import { tapFeedback, successFeedback } from "../../core/haptics";
@@ -35,11 +35,11 @@ import {
   toggleLike,
   type CommunityPost,
 } from "./community";
-import { friendlySocialError, listFollowersToFriend } from "./social";
+import { friendlySocialError } from "./social";
 import { useFollowEdges, useMyIdentity } from "./useSocial";
 import FriendsTab from "./FriendsTab";
 import { InstantViewerModal } from "../reels/InstantModals";
-import { useUserInstants, type UserInstant } from "../reels/instantsStore";
+import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 const CrewView = lazy(() => import("../arena/CrewView"));
 
@@ -47,6 +47,7 @@ interface CommunityHubProps {
   onBack?: () => void;
   onOpenArena?: () => void;
   onSignIn?: () => void;
+  onOpenMessages?: () => void;
 }
 
 type PulseKind = "text" | "rep_drop" | "focus_pact" | "vibe_check";
@@ -87,6 +88,7 @@ interface CommunityMsg {
 }
 
 type CloudPost = CommunityPost & {
+  hidden?: boolean;
   authorHandle?: string;
   kind?: PulseKind;
   exercise?: string;
@@ -205,31 +207,45 @@ function formatTimeAgo(ts: Timestamp | null | undefined): string {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
-export default function CommunityHub({ onBack, onOpenArena, onSignIn }: CommunityHubProps) {
+export default function CommunityHub(props: CommunityHubProps) {
+  const me = useMyIdentity();
+  if (!DEMO && !me.uid) return (
+    <EmptyState icon={<Users className="h-6 w-6" />} title="Join your Tribe"
+      body="Sign in for the feed, friends and private messages."
+      action={props.onSignIn && <EmptyAction label="Sign in" onClick={props.onSignIn} />} />
+  );
+  return <Tribe key={me.uid} {...props} />;
+}
+
+function Tribe({ onBack, onOpenArena, onOpenMessages, onSignIn }: CommunityHubProps) {
   const me = useMyIdentity();
   const isCloud = !DEMO && Boolean(me.uid);
   const { uid: instantUid, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
   const edges = useFollowEdges();
+  const blocked = useBlocked();
   const pendingFriendCount = useMemo(
     () =>
-      [...edges.incoming.values()].filter((s) => s === "pending").length +
-      listFollowersToFriend(edges).length,
-    [edges],
+      [...edges.incoming].filter(([id, status]) => status === "pending" && !blocked.has(id)).length,
+    [edges, blocked],
   );
   const [tab, setTab] = useState<"lobby" | "friends" | "squads">("lobby");
   const [activeChannel, setActiveChannel] = useState<string>("lobby");
 
-  // Demo-mode local state (used ONLY in ?demo=1 or signed-out preview)
-  const [squads, setSquads] = useState<Squad[]>(() => loadState(SQUADS_KEY, DEFAULT_SQUADS));
-  const [demoMsgs, setDemoMsgs] = useState<CommunityMsg[]>(() => loadState(MSGS_KEY, DEFAULT_MSGS));
+  // Local examples are only available in the explicit demo.
+  const [squads, setSquads] = useState<Squad[]>(() => DEMO ? loadState("demo:" + SQUADS_KEY, DEFAULT_SQUADS) : []);
+  const [demoMsgs, setDemoMsgs] = useState<CommunityMsg[]>(() => DEMO ? loadState("demo:" + MSGS_KEY, [...DEFAULT_MSGS].reverse()) : []);
 
   // Real Firestore cloud state (signed-in production users)
   const [cloudPosts, setCloudPosts] = useState<CloudPost[] | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [feedRetry, setFeedRetry] = useState(0);
-  const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState(0);
+  const [failed, setFailed] = useState<string[]>([]);
+  const feed = useRef<HTMLDivElement>(null);
+  const nearEnd = useRef(true);
+  const [showLatest, setShowLatest] = useState(false);
 
   const [draft, setDraft] = useState("");
   const [composerMode, setComposerMode] = useState<PulseKind>("text");
@@ -245,7 +261,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
   const [sqRulesRaw, setSqRulesRaw] = useState("Show up daily\nRespect every athlete\nNo spam");
   const [rulesGateSquad, setRulesGateSquad] = useState<Squad | null>(null);
 
-  const listEndRef = useRef<HTMLDivElement>(null);
+
   const messageInputRef = useRef<HTMLInputElement>(null);
 
   // Sync real-time Firestore community feed when signed in
@@ -264,13 +280,13 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
   }, [isCloud, feedRetry]);
 
   useEffect(() => {
-    if (isCloud) return;
-    try { localStorage.setItem(SQUADS_KEY, JSON.stringify(squads)); } catch { /* ignore */ }
+    if (!DEMO) return;
+    try { localStorage.setItem("demo:" + SQUADS_KEY, JSON.stringify(squads)); } catch { /* ignore */ }
   }, [squads, isCloud]);
 
   useEffect(() => {
-    if (isCloud) return;
-    try { localStorage.setItem(MSGS_KEY, JSON.stringify(demoMsgs)); } catch { /* ignore */ }
+    if (!DEMO) return;
+    try { localStorage.setItem("demo:" + MSGS_KEY, JSON.stringify(demoMsgs)); } catch { /* ignore */ }
   }, [demoMsgs, isCloud]);
 
   const currentSquad = useMemo(
@@ -285,7 +301,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
     if (!cloudPosts) return [];
     const uid = me.uid || "";
     // Chronological order (oldest -> newest) so the bottom composer reads like live chat
-    return [...cloudPosts].reverse().map((p) => {
+    return [...cloudPosts].reverse().filter(p => !blocked.has(p.uid) && !p.hidden).map((p) => {
       const liked = Array.isArray(p.likedBy) && uid ? p.likedBy.includes(uid) : false;
       const likes = typeof p.likeCount === "number" ? p.likeCount : 0;
       const kind: PulseKind =
@@ -310,7 +326,20 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         lockedByMe: liked,
       };
     });
-  }, [isCloud, demoMsgs, activeChannel, cloudPosts, me.uid]);
+  }, [isCloud, demoMsgs, activeChannel, cloudPosts, me.uid, blocked]);
+  useRetainProfileStories(tab === "lobby" ? channelMsgs.slice(-10).map(m => m.uid || "") : [], instantUid, 10);
+  const lastPost = channelMsgs.at(-1)?.id;
+  const scrollToLatest = () => {
+    const node = feed.current;
+    if (node) node.scrollTop = node.scrollHeight;
+    nearEnd.current = true;
+    setShowLatest(false);
+  };
+  React.useLayoutEffect(() => { scrollToLatest(); }, [activeChannel, tab]);
+  React.useLayoutEffect(() => {
+    if (nearEnd.current) scrollToLatest();
+    else if (lastPost) setShowLatest(true);
+  }, [lastPost]);
 
   const sendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -327,7 +356,11 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         : "Squad vibe check — drop your energy below!");
 
     if (isCloud && me.uid) {
-      setSending(true);
+      setPending(n => n + 1);
+      setDraft("");
+      setComposerMode("text");
+      setPulseMenuOpen(false);
+      nearEnd.current = true;
       setCloudError(null);
       try {
         await addDoc(collection(db, "posts"), {
@@ -344,17 +377,18 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
           likeCount: 0,
           likedBy: [],
         });
-        setDraft("");
-        setComposerMode("text");
-        window.setTimeout(() => listEndRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
       } catch (err) {
+        setFailed(prev => [...prev, finalText]);
         setCloudError(friendlySocialError(err));
       } finally {
-        setSending(false);
+        setPending(n => Math.max(0, n - 1));
       }
       return;
     }
 
+    if (!DEMO) return;
+    nearEnd.current = true;
+    setPulseMenuOpen(false);
     const newMsg: CommunityMsg = {
       id: `m_${Date.now()}`,
       channelId: activeChannel,
@@ -374,7 +408,6 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
     setDemoMsgs((prev) => [...prev, newMsg]);
     setDraft("");
     setComposerMode("text");
-    window.setTimeout(() => listEndRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
   };
 
   const handleDeleteCloudPost = async (postId: string) => {
@@ -513,8 +546,8 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
 
   return (
     <div
-      className="no-scrollbar mx-auto flex min-h-[420px] w-full max-w-md flex-col overflow-x-hidden text-ink animate-fade-in"
-      style={{ height: "calc(100dvh - max(env(safe-area-inset-top, 0px), 36px) - max(env(safe-area-inset-bottom, 0px), 16px) - 164px)" }}
+      className="no-scrollbar mx-auto flex min-h-[320px] w-full max-w-md flex-col overflow-x-hidden text-ink animate-fade-in"
+      style={{ height: "calc(100dvh - var(--safe-t, 0px) - max(var(--safe-b, 0px), 16px) - 166px)" }}
     >
       {/* Minimal Header */}
       <div className="flex shrink-0 items-center justify-between gap-2 pb-3">
@@ -530,11 +563,16 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold tracking-tight text-ink">
+            <h1 className="font-display truncate text-2xl font-bold tracking-tight text-ink">
               {currentSquad ? `# ${currentSquad.name}` : "Tribe"}
             </h1>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+        {onOpenMessages && <button type="button" onClick={onOpenMessages} aria-label="Messages"
+          className="flex min-h-11 items-center gap-2 rounded-full border border-line bg-carbon px-3.5 text-xs font-bold text-ink active:scale-95">
+          <MessageSquare className="h-4 w-4 text-volt" /> Messages
+        </button>}
         {!isCloud && (
           <button
             type="button"
@@ -542,38 +580,22 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
               void tapFeedback();
               setCreateOpen(true);
             }}
-            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-volt px-4 text-xs font-semibold text-void transition active:scale-[0.98]"
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full bg-volt px-3 text-xs font-semibold text-void transition active:scale-[0.98]"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Squad</span>
+            <span className="max-[355px]:sr-only">New squad</span>
           </button>
         )}
-      </div>
-
-      {/* Honest Demo Preview Notice when offline/unsigned */}
-      {!isCloud && (
-        <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-graphite px-3 py-2 text-[11px]">
-          <span className="truncate font-medium text-ink-2">
-            Demo preview · Local device chat
-          </span>
-          {onSignIn && (
-            <button
-              type="button"
-              onClick={() => { void tapFeedback(); onSignIn(); }}
-              className="flex shrink-0 items-center gap-1 rounded-full bg-volt px-2.5 py-1 text-[10px] font-bold text-void active:scale-95"
-            >
-              <LogIn className="h-3 w-3" /> Sign in live
-            </button>
-          )}
         </div>
-      )}
+      </div>
+      {DEMO && <p className="mb-2 px-1 text-[11px] text-ink-3">Demo · Only on this device</p>}
 
       {/* Top Mode Switcher: Feed / Friends / Squads */}
       <div className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-2xl border border-line bg-carbon p-1">
         <button
           type="button"
           onClick={() => { void tapFeedback(); setTab("lobby"); }}
-          className={`flex min-h-[40px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
+          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
             tab === "lobby" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -583,7 +605,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         <button
           type="button"
           onClick={() => { void tapFeedback(); setTab("friends"); }}
-          className={`relative flex min-h-[40px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
+          className={`relative flex min-h-[44px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
             tab === "friends" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -598,7 +620,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         <button
           type="button"
           onClick={() => { void tapFeedback(); setTab("squads"); }}
-          className={`font-numeric flex min-h-[40px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold tabular-nums transition-transform active:scale-[0.98] ${
+          className={`font-numeric flex min-h-[44px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold tabular-nums transition-transform active:scale-[0.98] ${
             tab === "squads" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
           }`}
         >
@@ -642,8 +664,8 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <p className="min-w-0 truncate text-sm font-extrabold text-ink">{sq.name}</p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <p className="min-w-0 break-words text-sm font-extrabold text-ink">{sq.name}</p>
                       <span className="shrink-0 rounded-full bg-graphite px-2 py-0.5 text-[10px] font-bold text-ink-2">
                         {sq.tag}
                       </span>
@@ -655,13 +677,13 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
                   <button
                     type="button"
                     onClick={() => openSquad(sq)}
-                    className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold active:scale-95 ${
+                    className={`flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold active:scale-95 ${
                       sq.joined
                         ? "bg-volt text-void"
                         : "border border-volt/50 bg-volt/10 text-volt"
                     }`}
                   >
-                    {sq.joined ? "Open" : "View Rules & Join"}
+                    {sq.joined ? "Open" : "View rules"}
                   </button>
                 </div>
                 <ul className="space-y-1 border-t border-line-faint pt-2 text-[11px] text-ink-3">
@@ -732,7 +754,11 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
           )}
 
           {/* Chat / Live Feed Stream */}
-          <div className={`no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5 ${isCloud && channelMsgs.length === 0 && !cloudError ? "flex flex-col justify-center" : ""}`}>
+          <div ref={feed} onScroll={e => {
+            const el = e.currentTarget;
+            nearEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+            if (nearEnd.current) setShowLatest(false);
+          }} className={`no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5 ${isCloud && channelMsgs.length === 0 && !cloudError ? "flex flex-col justify-center" : ""}`}>
             {isCloud && cloudPosts === null && !cloudError ? (
               <SkeletonRows rows={4} />
             ) : isCloud && channelMsgs.length === 0 && !cloudError ? (
@@ -781,7 +807,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-[10px] text-ink-4">{m.createdAt}</span>
+                      <span className="text-[11px] text-ink-3">{m.createdAt}</span>
                       {isCloud && m.uid && m.uid === me.uid && (
                         <button
                           type="button"
@@ -803,7 +829,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
                     />
                   )}
 
-                  <p className="text-xs leading-relaxed text-ink-2">{m.text}</p>
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink [overflow-wrap:anywhere]">{m.text}</p>
 
                   {/* Rep-Drop Combo Card */}
                   {m.kind === "rep_drop" && (
@@ -882,16 +908,24 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
                 </div>
               ))
             )}
-            <div ref={listEndRef} />
           </div>
+          {showLatest && <button className="min-h-10 self-center rounded-full bg-graphite px-4 text-xs font-bold text-ink" onClick={scrollToLatest}>Latest posts ↓</button>}
+          {failed.length > 0 && <button type="button" disabled={!!draft}
+            className="min-h-10 rounded-xl bg-rose-500/10 px-2 text-xs font-semibold text-crimson"
+            onClick={() => { setDraft(failed[0]); setFailed(old => old.slice(1)); setCloudError(null); }}>
+            {draft ? "Post failed. Clear your draft to restore it." : "Post failed · Restore text"}
+          </button>}
+          {isCloud && <p className="px-1 text-[11px] text-ink-2" role="status">
+            {pending ? "Sending…" : "Visible to all signed-in members"}
+          </p>}
 
           {/* Compact + Pulse Drop Drawer */}
           {pulseMenuOpen && (
             <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
               {([
                 ["text", "Chat", MessageSquare],
-                ["rep_drop", "Rep-Drop", Zap],
-                ["focus_pact", "Sweat Pact", Timer],
+                ["rep_drop", "Log reps", Zap],
+                ["focus_pact", "Train together", Timer],
                 ...(!isCloud ? ([["vibe_check", "Vibe Check", Sparkles]] as const) : []),
               ] as const).map(([mode, label, Icon]) => (
                 <button
@@ -972,7 +1006,7 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
             <button
               type="button"
               onClick={() => { void tapFeedback(); setPulseMenuOpen((o) => !o); }}
-              aria-label="Pulse Drops menu"
+              aria-label="Post options" aria-expanded={pulseMenuOpen}
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition active:scale-95 ${
                 pulseMenuOpen || composerMode !== "text"
                   ? "border-volt bg-volt/15 text-volt"
@@ -983,22 +1017,24 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
             </button>
             <input
               ref={messageInputRef}
+              maxLength={1000}
+              aria-label="Tribe post"
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={
                 composerMode === "rep_drop"
-                  ? "Optional hype note for your Rep-Drop..."
+                  ? "Add a note…"
                   : composerMode === "focus_pact"
-                  ? "What are you training in this pact?"
-                  : "Message the tribe..."
+                  ? "What are you training?"
+                  : "Share with Tribe…"
               }
               className="h-11 min-w-0 flex-1 rounded-full border border-line bg-carbon px-4 text-sm text-ink outline-none placeholder:text-ink-4 focus:border-volt/50 shadow-sm"
             />
             <button
               type="submit"
-              disabled={sending}
-              aria-label="Send"
+              disabled={!draft.trim() && composerMode === "text"}
+              aria-label="Publish post"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-volt text-void shadow-sm active:scale-95 disabled:opacity-50"
             >
               <Send className="h-4 w-4" strokeWidth={1.75} />

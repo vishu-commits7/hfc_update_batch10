@@ -36,11 +36,7 @@ function shortClock(ms: number) {
   return new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-const DEMO_FRIENDS = [
-  { uid: "demo_marcus", name: "Marcus Vance", handle: "iron_marcus", last: "Ready for 25 push-ups?", time: "2m" },
-  { uid: "demo_priya", name: "Priya Nair", handle: "priya_hiit", last: "Hit a new 10m plank streak!", time: "18m" },
-  { uid: "demo_devon", name: "Devon Brooks", handle: "devon_lift", last: "Arena rematch tonight?", time: "1h" },
-];
+import { DEMO_FRIENDS, demoThread } from "./demoChats";
 
 export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
   const me = useMyIdentity();
@@ -121,19 +117,19 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
           <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">Friends</p>
           {DEMO_FRIENDS.map((f) => (
             <div key={f.uid} className="flex items-center gap-3 rounded-2xl border border-line bg-carbon p-3">
-              <Avatar name={f.name} size={42} storyRing="unseen" />
+              <Avatar name={f.name} size={42} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-sm font-bold text-ink">{f.name}</p>
-                  <span className="shrink-0 text-[10px] text-ink-3">{f.time}</span>
+                  <span className="shrink-0 text-[10px] text-ink-3">{shortClock(demoThread(f.uid).at(-1)?.createdAt ?? Date.now())}</span>
                 </div>
-                <p className="truncate text-xs text-ink-3">{f.last}</p>
+                <p className="truncate text-xs text-ink-3">{demoThread(f.uid).at(-1)?.text}</p>
               </div>
               <button
                 type="button"
                 onClick={() => openDirectChat(f.uid)}
                 aria-label={`Chat with ${f.name}`}
-                className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-volt px-3 text-xs font-bold text-void active:scale-95"
+                className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-volt px-3 text-xs font-bold text-void active:scale-95"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
                 <span>Chat</span>
@@ -141,6 +137,7 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
             </div>
           ))}
         </div>
+        {chatHubOpen && <FriendsAndChatHub isOpen onClose={() => setChatHubOpen(false)} initialChatUid={chatOpenUid} />}
         {searchOpen && (
           <PeopleSearch
             onClose={() => setSearchOpen(false)}
@@ -199,7 +196,7 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
         <section className="space-y-2">
           <p className="flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
             <UserCheck className="h-3.5 w-3.5 text-volt" />
-            <span>Requests ({requests.length + followersToFriend.length})</span>
+            <span>{requests.length ? `Requests (${requests.length})` : "Followers"}</span>
           </p>
           <ul className="space-y-2">
             {requests.map((uid) => {
@@ -230,14 +227,14 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
                           .then(() => { if (!edges.outgoing.has(uid)) return requestFollow(me.uid!, uid); })
                           .catch((e) => setErr(friendlySocialError(e)));
                       }}
-                      className="flex-1 rounded-full bg-volt py-2 text-xs font-bold text-void active:scale-95"
+                      className="min-h-11 flex-1 rounded-full bg-volt py-2 text-xs font-bold text-void active:scale-95"
                     >
-                      Make Friend
+                      Accept &amp; follow
                     </button>
                     <button
                       type="button"
                       onClick={() => void acceptFollow(me.uid!, uid).catch((e) => setErr(friendlySocialError(e)))}
-                      className="flex-1 rounded-full border border-line bg-graphite py-2 text-xs font-semibold text-ink active:scale-95"
+                      className="min-h-11 flex-1 rounded-full border border-line bg-graphite py-2 text-xs font-semibold text-ink active:scale-95"
                     >
                       Accept
                     </button>
@@ -245,7 +242,7 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
                       type="button"
                       aria-label="Decline"
                       onClick={() => void declineFollow(me.uid!, uid).catch((e) => setErr(friendlySocialError(e)))}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-graphite text-ink-2 active:scale-95"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-graphite text-ink-2 active:scale-95"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -308,7 +305,7 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
           <EmptyState
             icon={<MessageCircle className="h-6 w-6" />}
             title="No friends yet"
-            body="Follow athletes and make them a friend to chat here and share Instants."
+            body="Chat after a follow is accepted. Follow each other to share Instants."
             action={<EmptyAction label="Find athletes" onClick={() => setSearchOpen(true)} />}
           />
         ) : (
@@ -340,7 +337,8 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
                       <span className="truncate text-sm font-bold text-ink">{p?.displayName || "Athlete"}</span>
                       {chat && <span className="shrink-0 text-[10px] text-ink-3">{shortClock(chat.updatedAt)}</span>}
                     </div>
-                    <p className="truncate text-xs text-ink-3">
+                    <p className={`truncate text-xs ${chat?.unread ? "font-bold text-ink" : "text-ink-3"}`}>
+                      {chat?.unread && <span aria-label="Unread" className="mr-1 inline-block h-2 w-2 rounded-full bg-volt" />}
                       {chat ? `${chat.lastSender === me.uid ? "You: " : ""}${chat.lastMessage}` : (p?.handle ? `@${p.handle}` : "Tap to message")}
                     </p>
                   </button>
@@ -348,7 +346,7 @@ export default function FriendsTab({ onSignIn, onOpenArena }: FriendsTabProps) {
                     type="button"
                     onClick={() => openDirectChat(uid)}
                     aria-label={`Chat with ${p?.displayName || "Athlete"}`}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-volt/15 px-3 text-xs font-bold text-volt active:scale-95"
+                    className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-volt/15 px-3 text-xs font-bold text-volt active:scale-95"
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
                     <span>Chat</span>

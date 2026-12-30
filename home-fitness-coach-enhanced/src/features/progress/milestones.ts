@@ -94,7 +94,7 @@ export function detectNewMilestone(opts: {
         reachedStreak >= 30
           ? "That is a habit now."
           : reachedStreak >= 7
-            ? `${reachedStreak} days straight — keep it going.`
+            ? `${opts.currentStreak} days straight — keep it going.`
             : "Keep it going.",
     };
   }

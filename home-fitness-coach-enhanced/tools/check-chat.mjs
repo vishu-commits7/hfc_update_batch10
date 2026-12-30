@@ -54,9 +54,10 @@ const read = rel => fs.readFileSync(path.join(root, rel), "utf8");
 /* ---- rules ---- */
 const rules = read("firestore.rules");
 const chats = rules.slice(rules.indexOf("match /chats/{chatId}"), rules.indexOf("match /reelComments"));
-ok(/allow get: if signedIn\(\) && request\.auth\.uid in chatId\.split\('_'\);/.test(chats), "either person can open a chat before it exists (read by chat id)");
+ok(chats.includes("resource == null || request.auth.uid in resource.data.members"), "open a missing summary, check actual members for existing chats");
 ok(/allow list: if signedIn\(\) && request\.auth\.uid in resource\.data\.members;/.test(chats), "the chat list query is still limited to your own chats");
-ok(/match \/messages\/\{mid\} \{\s*allow read: if signedIn\(\) && request\.auth\.uid in chatId\.split\('_'\);/.test(chats), "messages can be read by the two people in the chat, even before the first one");
+ok(chats.includes("request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members") && !chats.includes("chatId.split"), "message history requires membership, even when user IDs contain underscores");
+ok(chats.includes("canSend(request.auth.uid, otherMemberAfter(chatId))") && chats.includes("unblocked(a, b)") && chats.includes("receiptOk('readAt')"), "recheck access on every send and protect receipts");
 ok(chats.includes("chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1]") && chats.includes("request.resource.data.members == resource.data.members"),
   "the chat id always matches its members and members can never change (this is what makes reading by id safe)");
 ok(chats.includes("otherMemberAfter(chatId)") && /function otherMemberAfter[\s\S]{0,400}getAfter\(/.test(rules) && !/function otherMember\(/.test(rules),

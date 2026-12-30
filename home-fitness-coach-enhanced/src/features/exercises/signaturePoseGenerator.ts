@@ -1,3 +1,4 @@
+import { DEMO } from "../../core/demo";
 /**
  * AI Gym Photo & Signature Pose Engine.
  *
@@ -124,6 +125,8 @@ export async function generateAiGymImage(options: {
   description?: string;
   geminiApiKey?: string;
 }): Promise<string | null> {
+  // Demo sessions use local exercise artwork and never call the image service.
+  if (DEMO) return null;
   const { name, compartment, targetMuscle, description, geminiApiKey } = options;
   const key = geminiApiKey || localStorage.getItem("kinetic_gemini_api_key") || "";
 

@@ -2,7 +2,7 @@ import { shareContent } from "../../core/nativeBridge";
 import React, { useEffect, useState, useRef } from "react";
 import {
   ArrowLeft, UserCircle2, Lock, Globe, Lock as LockIcon, Share2, Moon,
-  SunMedium, Volume2, VolumeX, Music, Music2 as MusicOff, Dumbbell, Trash2,
+  SunMedium, Volume2, VolumeX, Music, Dumbbell, Trash2,
   LogOut, ChevronRight, Loader2, CheckCircle2, Bell, BellOff, 
   Download, Upload, Vibrate, FileText, ShieldCheck, X, Ban, ShieldAlert,
 } from "lucide-react";
@@ -82,7 +82,6 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
   const modalOpenedAt = useRef(0);
   const [profile, setProfile] = useState<UserProfileDoc | null>(null);
   const [muted, setMuted] = useState(() => localStorage.getItem("kinetic_sound_muted") === "true");
-  const [lofiOn, setLofiOn] = useState(() => localStorage.getItem("kinetic_lofi_enabled") !== "false");
   const [hapticsOn, setHapticsOn] = useState(() => isHapticsEnabled());
   const [resetBusy, setResetBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
@@ -169,14 +168,6 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
     setMuted(next);
     localStorage.setItem("kinetic_sound_muted", String(next));
     audio.setMute(next);
-  };
-
-  const toggleLofi = () => {
-    const next = !lofiOn;
-    setLofiOn(next);
-    localStorage.setItem("kinetic_lofi_enabled", String(next));
-    if (!next) lofiMusic.pause(true);
-    else lofiMusic.play("soothing");
   };
 
   const toggleHaptics = () => {
@@ -350,7 +341,7 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
 
         <Section title={t("set.soundMusic")}>
           <Row icon={muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />} label={t("set.coachVoice")} onClick={toggleMute} right={<Toggle on={!muted} />} />
-          <Row icon={lofiOn ? <Music className="h-4 w-4" /> : <MusicOff className="h-4 w-4" />} label={t("set.lofi")} onClick={toggleLofi} right={<Toggle on={lofiOn} />} />
+          <Row icon={<Music className="h-4 w-4" />} label={t("set.lofi")} sub={t("set.lofiSub")} onClick={lofiMusic.open} />
         </Section>
 
         <Section title={t("set.notifs")}>

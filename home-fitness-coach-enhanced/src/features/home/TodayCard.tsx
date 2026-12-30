@@ -2,8 +2,6 @@ import { paywallUnlocked } from "../billing/billing";
 import { useT, type TKey } from "../../i18n";
 import { useEffect, useMemo, useState } from "react";
 import {
-  Flame,
-  Snowflake,
   Play,
   Swords,
   Target,
@@ -28,6 +26,7 @@ import { callFn } from "../../core/functions";
 import { useNextPlan, buildWorkoutFromPlan, buildEasyWorkout } from "./plan";
 import { useHealth } from "../progress/health";
 import { useCurrentProgram, prefetchProgramClips } from "../workout/programs";
+import { Horizon } from "../../shared/Horizon";
 import { Drawer } from "../../shared/ui";
 
 const GOAL_KEY = "ap_daily_goal_min";
@@ -62,6 +61,17 @@ function QuestRow({ q }: { q: Quest }) {
       </span>
       <span className="shrink-0 text-right text-[11px] font-bold text-ink-3">{q.progress}/{q.target}<span className="block text-volt">+{q.xp} XP</span></span>
     </li>
+  );
+}
+
+function GoalRing({ percent, weekly = false }: { percent: number; weekly?: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 36 36" className="h-9 w-9 shrink-0 -rotate-90" fill="none" strokeWidth="4">
+      <circle cx="18" cy="18" r="15" stroke="var(--line)"/>
+      {percent > 0 && <circle cx="18" cy="18" r="15" stroke={weekly ? "var(--emerald)" : "var(--cyan)"}
+        pathLength="100" strokeDasharray="100" strokeDashoffset={100 - Math.min(100, percent)} strokeLinecap="round"
+        className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-500" />}
+    </svg>
   );
 }
 
@@ -164,7 +174,7 @@ export default function TodayCard({
     };
   } else if (!trainedToday) {
     action = {
-      label: streak.state === "at-risk" || streak.state === "frozen" ? t("today.keepStreak", { n: streak.days }) : t("today.startToday"),
+      label: streak.state === "at-risk" || streak.state === "frozen" ? t("today.keepStreak") : t("today.startToday"),
       sub: streak.state === "frozen" ? t("today.sub.frozen") : t("today.sub.goal", { n: goal }),
       run: onStartWorkout, icon: <Play className="h-5 w-5 fill-current" />,
     };
@@ -184,106 +194,43 @@ export default function TodayCard({
 
   return (
     <>
-      <section className="rounded-[24px] border border-volt/25 bg-carbon bg-linear-to-br from-volt/10 to-transparent p-5 shadow-sm" aria-label={t("today.title")}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-xl font-bold tracking-tight text-ink">{t("today.title")}</h2>
-            {me.uid && (
-              <span className="font-numeric inline-flex items-center gap-1.5 rounded-full bg-graphite px-2.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
-                <Flame className="h-3 w-3 text-volt" strokeWidth={1.5} /> {streak.days}
-                <span className="text-line-strong">·</span>
-                <Snowflake className="h-3 w-3 text-volt" strokeWidth={1.5} /> {prog.freezes}
-              </span>
-            )}
+      <section className="overflow-hidden rounded-[26px] border border-line bg-carbon shadow-sm" aria-label={t("today.title")}>
+        <div className="relative isolate overflow-hidden bg-[#16334f] text-[#fff]" data-overlay="true">
+          <Horizon phase={trainedToday ? "rest" : "move"} wide />
+          <div className="absolute inset-0 bg-linear-to-r from-[#071e37]/95 via-[#10253d]/60 via-45% to-transparent to-80%"/>
+          <div className="relative flex min-h-[190px] flex-col items-start justify-between gap-5 p-5 sm:min-h-[212px] sm:p-6">
+            <div className="w-[70%]">
+              {welcomeBack && <p className="mb-1 text-sm font-medium">{t("today.wb.title")}</p>}
+              <h2 className="font-display text-[clamp(1.4rem,6vw,1.875rem)] font-bold leading-[1.13] tracking-tight text-balance">{action.label}</h2>
+              <p className="mt-2 text-sm font-medium text-[#e0eef6]">{action.sub}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => { void tapFeedback(); action.run(); }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#f5fffd] px-5 text-sm font-bold text-[#123047] transition-transform active:scale-[0.97]">
+                {action.icon}{action.run === onOpenArena ? t("today.viewArena") : t("today.viewWorkout")}
+              </button>
+              {welcomeBack && <button type="button" onClick={() => { void tapFeedback(); setWbClosed(lastDay); }} className="min-h-11 rounded-full bg-black/40 px-3 text-xs font-semibold">{t("today.wb.notNow")}</button>}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-volt transition hover:bg-volt/10 active:scale-[0.98]"
-          >
-            <span>Details</span>
-            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </button>
         </div>
-
-        {welcomeBack && (
-          <div role="note" className="mt-3 rounded-2xl border border-volt/25 bg-volt/10 px-4 py-2.5">
-            <p className="text-xs font-semibold text-ink">{t("today.wb.title")}</p>
-          </div>
-        )}
-
-        <button
-          onClick={() => { void tapFeedback(); action.run(); }}
-          className="mt-3.5 flex min-h-[58px] w-full items-center gap-3.5 rounded-2xl bg-volt px-4 py-3 text-left text-void transition-transform duration-200 active:scale-[0.98]"
-        >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-void/15">{action.icon}</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold leading-snug">{action.label}</span>
-            <span className="block text-xs font-medium leading-snug opacity-85">
-              {plan && plan.kind === "workout" ? `${areaLabel(plan.area)} · ${plan.minutes} min` : action.sub}
+        <div className="flex items-center gap-2 px-4 py-2">
+          <button type="button" onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
+            title={t("today.details")} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl text-left">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <GoalRing percent={goalPct} />
+              <span><span className="block text-xs text-ink-2">{t("today.dailyGoal")}</span>
+              <span className="text-sm font-bold tabular-nums text-ink">{todayMinutes}/{goal} min</span></span>
             </span>
-          </span>
-        </button>
-
-        {welcomeBack && (
-          <button onClick={() => { void tapFeedback(); setWbClosed(lastDay); }} className="mt-1 flex min-h-[40px] w-full items-center justify-center text-xs font-semibold text-ink-3 active:opacity-70">{t("today.wb.notNow")}</button>
-        )}
-
-        {/* Compact 2-col Goal Readout (tap opens Goal/Quests/Sync sheet) */}
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
-            className="rounded-2xl bg-graphite p-3.5 text-left transition hover:bg-graphite/80 active:scale-[0.98]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">DAILY</span>
-              <span className="font-numeric text-xs font-bold text-ink tabular-nums">{todayMinutes}/{goal}m</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/10">
-              <div className={`h-full rounded-full transition-all duration-300 ${goalPct >= 100 ? "bg-emerald" : "bg-volt"}`} style={{ width: `${goalPct}%` }} />
-            </div>
+            {me.uid && <span className="flex min-w-0 items-center gap-2.5">
+              <GoalRing percent={weekDone / Math.max(weekGoal, 1) * 100} weekly />
+              <span><span className="block text-xs text-ink-2">{t("today.thisWeek")}</span>
+              <span className="text-sm font-bold tabular-nums text-ink">{weekDone}/{weekGoal}</span></span>
+            </span>}
+            <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" />
           </button>
-
-          {me.uid ? (
-            <button
-              type="button"
-              onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
-              className="rounded-2xl bg-graphite p-3.5 text-left transition hover:bg-graphite/80 active:scale-[0.98]"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">WEEKLY</span>
-                <span className="font-numeric text-xs font-bold text-ink tabular-nums">{weekDone}/{weekGoal}</span>
-              </div>
-              <div className="mt-2 flex items-center gap-1.5" aria-hidden>
-                {Array.from({ length: weekGoal }, (_, i) => (
-                  <span
-                    key={i}
-                    className={`h-2.5 w-2.5 rounded-full ${
-                      i < weekDone ? "bg-emerald" : "border border-ink-3/50 bg-ink/10"
-                    }`}
-                  />
-                ))}
-              </div>
-            </button>
-          ) : me.loading ? (
-            <div className="rounded-2xl border border-line bg-graphite p-3.5 text-left">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">WEEKLY</span>
-                <span className="h-3 w-8 animate-pulse rounded bg-ink/15" />
-              </div>
-              <div className="mt-2.5 flex items-center gap-1.5" aria-hidden>
-                {Array.from({ length: 4 }, (_, i) => (
-                  <span key={i} className="h-2.5 w-2.5 animate-pulse rounded-full bg-ink/15" />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <button onClick={onSignIn} className="flex min-h-[58px] items-center justify-center gap-1.5 rounded-2xl border border-dashed border-line p-3.5 text-center transition hover:border-line-strong active:scale-[0.98]">
-              <LogIn className="h-4 w-4 text-volt" strokeWidth={1.5} />
-              <span className="text-xs font-semibold text-ink">Sync</span>
-            </button>
-          )}
+          {!me.uid && !me.loading && <button type="button" onClick={onSignIn} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-graphite px-2 text-xs font-semibold text-ink">
+            <LogIn size={16}/>{t("today.sync")}
+          </button>}
         </div>
       </section>
 
@@ -295,6 +242,7 @@ export default function TodayCard({
         subtitle={me.uid && quests ? `${completedDailyQuests}/${quests.daily.length} daily quests · ${todayMinutes}/${goal}m today` : `${todayMinutes}/${goal}m today`}
       >
         <div className="space-y-4">
+          {me.uid && <p className="text-sm text-ink-2">{t("today.streakStats", { days: streak.days, freezes: prog.freezes })}</p>}
           {/* Quick 5-min reset */}
           <button
             type="button"

@@ -48,17 +48,18 @@ const setMine = (next: Partial<MineState>) => {
 };
 
 function startMine(uid: string, ensure: () => Promise<unknown>) {
-  if (mine.uid === uid && mineUnsub) return;
+  if (mine.uid === uid) return;
   mineUnsub?.();
+  mineUnsub = null;
   setMine({ uid, profile: null, error: null, ready: false });
   ensure()
-    .catch(e => setMine({ error: (e as Error)?.message || "profile" }))
+    .catch(e => { if (mine.uid === uid) setMine({ error: (e as Error)?.message || "profile" }); })
     .finally(() => {
       if (mine.uid !== uid) return;
       mineUnsub = subscribeProfile(
         uid,
-        p => setMine({ profile: p, ready: true, error: null }),
-        e => setMine({ ready: true, error: (e as Error)?.message || "profile" }),
+        p => { if (mine.uid === uid) setMine({ profile: p, ready: true, error: null }); },
+        e => { if (mine.uid === uid) setMine({ ready: true, error: (e as Error)?.message || "profile" }); },
       );
     });
 }
@@ -152,7 +153,7 @@ function startEdges(uid: string) {
   edges = EMPTY;
   edgesUnsub = subscribeFollowEdges(
     uid,
-    e => { edges = e; edgeListeners.forEach(l => l()); },
+    e => { if (edgesUid !== uid) return; edges = e; edgeListeners.forEach(l => l()); },
     () => { /* rules not published yet: leave empty graph */ },
   );
 }
@@ -160,7 +161,7 @@ function startEdges(uid: string) {
 export function useFollowEdges(): FollowEdges {
   const { user } = useAuthUser();
   useEffect(() => {
-    if (!user) {
+    if (DEMO || !user) {
       edgesUnsub?.(); edgesUnsub = null; edgesUid = null; edges = EMPTY;
       edgeListeners.forEach(l => l());
       return;
@@ -169,6 +170,6 @@ export function useFollowEdges(): FollowEdges {
   }, [user?.uid]);
   return useSyncExternalStore(
     cb => { edgeListeners.add(cb); return () => { edgeListeners.delete(cb); }; },
-    () => edges,
+    () => !DEMO && user?.uid === edgesUid ? edges : EMPTY,
   );
 }

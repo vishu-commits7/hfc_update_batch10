@@ -42,7 +42,7 @@ export default function HydrationTrackerCard() {
   return (
     <div className="flex h-full flex-col justify-between rounded-[24px] border border-line bg-carbon p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+        <span className="text-sm font-semibold tracking-tight text-ink">
           Hydration
         </span>
         {goalReached ? (
@@ -53,7 +53,7 @@ export default function HydrationTrackerCard() {
       </div>
 
       <div className="my-2.5">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-1">
           <p className="font-numeric text-2xl font-bold leading-none text-ink tabular-nums">
             {glasses}
             <span className="text-sm font-medium text-ink-3">/{DAILY_GLASS_GOAL}</span>
@@ -99,7 +99,7 @@ export default function HydrationTrackerCard() {
           }`}
         >
           <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-          <span className="font-numeric tabular-nums">1 cup</span>
+          <span className="font-numeric tabular-nums max-[360px]:hidden">1 cup</span>
         </motion.button>
       </div>
     </div>

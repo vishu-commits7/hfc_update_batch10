@@ -183,8 +183,8 @@ function generateApexNeuralWorkout(options) {
   const safeLevel = fitnessLevel || "Beginner";
   const safeGoal = goal || "General Health";
   return {
-    workoutTitle: quick ? "2-Minute Starter" : `${safeDuration}-Min ${safeTarget} Protocol`,
-    workoutDescription: `Biomechanical protocol customized for ${safeLevel.toLowerCase()} conditioning targeting ${safeTarget.toLowerCase()} for ${safeGoal.toLowerCase()}.`,
+    workoutTitle: quick ? "2-Minute Starter" : `${safeTarget} workout`,
+    workoutDescription: `${safeLevel} \xB7 ${safeGoal}`,
     totalDurationMinutes: quick ? 2 : safeDuration,
     targetArea: safeTarget,
     equipmentNeeded: equipment && equipment.length > 0 ? equipment : ["Bodyweight"],

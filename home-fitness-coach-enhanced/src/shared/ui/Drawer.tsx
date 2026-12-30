@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { X } from "lucide-react";
 import { useBackClose } from "../../core/backStack";
 import {
@@ -53,6 +53,7 @@ export function Drawer({
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
+  const dragControls = useDragControls();
 
   useBackClose(open, onClose);
 
@@ -136,6 +137,8 @@ export function Drawer({
             exit="exit"
             /* Flick-to-dismiss, bottom sheet only. */
             drag={isTablet ? false : "y"}
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.4 }}
             onDragEnd={(_, info) => {
@@ -156,13 +159,13 @@ export function Drawer({
             {/* Grab handle — the affordance that tells a thumb the sheet
                 is draggable before it tries. */}
             {!isTablet && (
-              <div className="flex shrink-0 justify-center pb-1 pt-3" style={{ background: "var(--carbon)" }}>
+              <div onPointerDown={e => dragControls.start(e)} className="flex shrink-0 touch-none justify-center pb-2 pt-3" style={{ background: "var(--carbon)" }}>
                 <span className="h-1 w-10 rounded-full bg-[var(--line-strong)]" />
               </div>
             )}
 
             <header
-              className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4"
+              className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3"
               style={{
                 background: "var(--carbon)",
                 paddingTop: isTablet ? "calc(var(--safe-t) + 18px)" : undefined,
@@ -186,7 +189,7 @@ export function Drawer({
                   onClick={onClose}
                   aria-label="Close"
                   whileHover={{ scale: 1.06 }}
-                  className="grid h-9 w-9 place-items-center rounded-full border border-line text-ink-3 transition-colors hover:text-ink"
+                  className="grid h-11 w-11 place-items-center rounded-full border border-line text-ink-3 transition-colors hover:text-ink"
                 >
                   <X className="h-4 w-4" />
                 </motion.button>

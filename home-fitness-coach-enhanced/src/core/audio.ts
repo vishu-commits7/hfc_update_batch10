@@ -90,7 +90,6 @@ class SoundSynthesizer {
     }
     if (muted) {
       this.stopSpeaking();
-      lofiMusic.pause(true);
     }
   }
 

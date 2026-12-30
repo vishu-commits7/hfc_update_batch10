@@ -17,7 +17,7 @@ import { getScientificRest, ScientificRestProfile } from "./scientificRest";
 import { DAILY_WATER_GLASS_GOAL, getTodayWaterGlasses, logWaterGlass } from "../progress/wellness";
 import { ProgressRing, MagneticButton } from "../../shared/ui";
 import ExerciseThumb from "../exercises/ExerciseThumb";
-import LofiMusicButton from "../../shared/LofiMusicButton";
+import LofiMusicButton, { SessionLyric } from "../../shared/LofiMusicButton";
 import type { FigureGender } from "../exercises/HumanFigure";
 import type { DemoTone } from "../exercises/exercisePhotos.generated";
 import { clock } from "../../design/format";
@@ -126,7 +126,7 @@ function RestWindowInner({
   const previewExercise = isNextExerciseDifferent ? nextExercise : currentExercise;
 
   return (
-    <div className="space-y-4 pb-12 animate-fade-in">
+    <div className="space-y-3 pb-12 animate-fade-in">
       {/* ----------------- STICKY SAFE-AREA HEADER ----------------- */}
       <header
         className="sticky top-0 z-30 -mx-4 flex items-center justify-between gap-3 bg-void/95 px-4 pb-2 backdrop-blur"
@@ -151,7 +151,7 @@ function RestWindowInner({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <LofiMusicButton mode="soothing" />
+          <LofiMusicButton />
           <MagneticButton
             size="sm"
             variant="ghost"
@@ -165,6 +165,7 @@ function RestWindowInner({
           </MagneticButton>
         </div>
       </header>
+      <SessionLyric />
 
 
 
@@ -186,7 +187,7 @@ function RestWindowInner({
               className="text-[11px] font-extrabold uppercase tracking-[0.22em]"
               style={{ color: "var(--emerald)" }}
             >
-              {isPaused ? "Paused" : "Recovery Window"}
+              {isPaused ? "Paused" : "Rest"}
             </span>
 
             {/* Large Tabular Countdown Clock */}
@@ -195,10 +196,6 @@ function RestWindowInner({
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
               {clock(timeLeft)}
-            </span>
-
-            <span className="mt-1 text-xs font-semibold text-ink-3">
-              {isPaused ? "Rest paused" : `${timeLeft}s left to recharge`}
             </span>
 
             <span
@@ -224,7 +221,7 @@ function RestWindowInner({
           aria-label="Skip rest and start next exercise"
         >
           <ChevronRight className="h-5 w-5" />
-          <span>I'm Ready — Next Exercise</span>
+          <span>Skip rest</span>
         </motion.button>
 
         {/* Secondary row: time adjust + pause */}
@@ -303,7 +300,7 @@ function RestWindowInner({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan">
-                Breathing Cadence
+                Breathe
               </span>
               <span className="text-[11px] font-bold text-ink-3">({breathCountdown}s)</span>
             </div>
@@ -326,7 +323,7 @@ function RestWindowInner({
           </div>
           <div className="min-w-0 flex-1">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink-3">
-              Hydration Track
+              Water
             </span>
             <p className="text-xs font-bold text-ink truncate mt-0.5">
               +1 Glass Water ({waterGlasses}/{DAILY_WATER_GLASS_GOAL})

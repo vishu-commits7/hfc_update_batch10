@@ -146,7 +146,7 @@ export function saveUserInstants(list: UserInstant[], uid: string | null = activ
     localStorage.setItem(keyForUid(uid), JSON.stringify(scoped));
     window.dispatchEvent(new Event(INSTANTS_EVENT));
   } catch {
-    /* ignore quota errors */
+    if (store.uid === uid) setStore({lastSyncError: "Device storage is full. This post may not be available offline."});
   }
 }
 
@@ -259,7 +259,7 @@ interface StoreState {
   lastSyncError: string | null;
 }
 
-let store: StoreState = {
+const emptyStore: StoreState = {
   uid: null,
   localList: [],
   remoteInstants: [],
@@ -274,7 +274,25 @@ const storyBuckets = new Map<string, UserInstant[]>();
 const watchedStoryUnsubs = new Map<string, { refs: number; unsub: () => void }>();
 const syncedBackfillAttempted = new Set<string>();
 const inFlightUploads = new Map<string, Promise<boolean>>();
-let subCount = 0;
+let store = emptyStore;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+function subscribeStore(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+    queueMicrotask(() => {
+      if (listeners.size) return;
+      stopSubs?.();
+      stopSubs = null;
+      activeSubKey = "";
+      clearTimeout(expiryTimer);
+      instantBuckets.clear();
+      storyBuckets.clear();
+      store = emptyStore;
+    });
+  };
+}
 let activeSubKey = "";
 let stopSubs: (() => void) | null = null;
 let seenSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -285,6 +303,20 @@ function emitStore() {
 
 function setStore(next: Partial<StoreState>) {
   store = { ...store, ...next };
+  if (next.localList || next.remoteInstants || next.remoteStories) {
+    clearTimeout(expiryTimer);
+    const deadline = [...store.localList, ...store.remoteInstants, ...store.remoteStories]
+      .reduce((min, x) => Math.min(min, x.expiresAt || Infinity), Infinity);
+    if (Number.isFinite(deadline)) {
+      expiryTimer = setTimeout(() => {
+        for (const buckets of [instantBuckets, storyBuckets]) {
+          buckets.forEach((items, key) => buckets.set(key, items.filter(notExpired)));
+        }
+        setStore({ localList: store.localList.filter(notExpired),
+          remoteInstants: dedupeLive(instantBuckets), remoteStories: dedupeLive(storyBuckets) });
+      }, Math.max(1, Math.min(deadline - Date.now() + 1, 86400000)));
+    }
+  }
   emitStore();
 }
 
@@ -307,7 +339,7 @@ function scheduleSeenCloudSync(uid: string | null) {
   if (seenSyncTimer) clearTimeout(seenSyncTimer);
   seenSyncTimer = setTimeout(() => {
     seenSyncTimer = null;
-    if (store.uid !== uid) return;
+    if (store.uid !== uid || activeUid() !== uid) return;
     const pruned = pruneSeenMap(store.seenMap);
     void setDoc(
       doc(db, "users", uid, "storyMeta", "seen"),
@@ -317,70 +349,68 @@ function scheduleSeenCloudSync(uid: string | null) {
   }, 600);
 }
 
-/**
- * Live-subscribes to one specific user's 24h Profile Stories (`userStories`) and active 6h Instants (`friendInstants`).
- * Fixes auth-state race by falling back to `auth.currentUser?.uid` before `store.uid` finishes syncing.
- */
-export function retainProfileStories(targetUid: string | null | undefined): () => void {
-  const viewerUid = store.uid ?? activeUid();
-  if (!targetUid || DEMO || !viewerUid) return () => {};
-  const existing = watchedStoryUnsubs.get(targetUid);
-  if (existing) {
-    existing.refs += 1;
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      existing.refs -= 1;
-      if (existing.refs <= 0) {
-        existing.unsub();
-        watchedStoryUnsubs.delete(targetUid);
-        storyBuckets.delete(`w:${targetUid}`);
-        emitStoryBuckets();
-      }
-    };
-  }
+// A cached peer document is not proof that this viewer still has access.
+function watchPosts(viewer: string, owner: string, kind: EphemeralKind, key: string, cap: number) {
+  const buckets = kind === "story" ? storyBuckets : instantBuckets;
+  const emit = kind === "story" ? emitStoryBuckets : emitInstantBuckets;
+  let stopped = false;
+  let unsubscribe: () => void;
+  const current = () => !stopped && store.uid === viewer && activeUid() === viewer;
+  const listen = () => {
+    const cutoff = Date.now() + EXPIRY_QUERY_GRACE_MS;
+    unsubscribe = onSnapshot(
+      query(collection(db, colForKind(kind)), where("ownerUid", "==", owner),
+        where("expiresAt", ">", cutoff), fsLimit(cap)),
+      { includeMetadataChanges: true },
+      snap => {
+        if (!current()) return;
+        if (snap.metadata.fromCache && viewer !== owner) {
+          if (buckets.delete(key)) emit();
+          return;
+        }
+        const items = snap.docs.map(d => fromDoc(d.id, d.data({serverTimestamps: "estimate"}), kind, d.metadata.hasPendingWrites));
+        buckets.set(key, items);
+        if (owner === viewer && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites && items.length < cap) {
+          // A complete server result can confirm a deletion from another device.
+          const ids = new Set(items.map(x => x.id));
+          const local = store.localList.filter(x => itemKind(x) !== kind || !x.synced || !x.remote ||
+            (x.expiresAt ?? 0) <= cutoff || ids.has(x.id));
+          if (local.length !== store.localList.length) saveUserInstants(local, viewer);
+        }
+        emit();
+      },
+      err => {
+        if (!current()) return;
+        buckets.delete(key);
+        emit();
+        // A reconnect can re-use a time filter which no longer satisfies the expiry rule.
+        if (err.code === "permission-denied" && Date.now() >= cutoff) listen();
+        else if (owner === viewer) setStore({ lastSyncError: friendlyInstantError(err, kind) });
+      },
+    );
+  };
+  listen();
+  return () => { stopped = true; unsubscribe(); };
+}
 
-  const minExpires = Date.now() + EXPIRY_QUERY_GRACE_MS;
-  const unsubStories = onSnapshot(
-    query(
-      collection(db, "userStories"),
-      where("ownerUid", "==", targetUid),
-      where("expiresAt", ">", minExpires),
-      fsLimit(12),
-    ),
-    (snap) => {
-      storyBuckets.set(
-        `w:${targetUid}`,
-        snap.docs.map((d) =>
-          fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "story", d.metadata.hasPendingWrites),
-        ),
-      );
-      emitStoryBuckets();
-    },
-    (err) => {
-      if ((err as { code?: string })?.code === "permission-denied") {
-        // Private profile or switched Public->Private mid-session: immediately purge cached Stories.
-        storyBuckets.delete(`w:${targetUid}`);
-        emitStoryBuckets();
-        return;
-      }
-      console.warn("userStories watch notice:", err);
-    },
-  );
-  const entry = { refs: 1, unsub: unsubStories };
+export function retainProfileStories(targetUid: string | null | undefined): () => void {
+  const viewer = activeUid();
+  if (!targetUid || DEMO || !viewer || viewer !== store.uid) return () => {};
+  const key = "w:" + targetUid;
+  const entry = watchedStoryUnsubs.get(targetUid) ?? {
+    refs: 0, unsub: watchPosts(viewer, targetUid, "story", key, 12),
+  };
+  entry.refs++;
   watchedStoryUnsubs.set(targetUid, entry);
   let released = false;
   return () => {
-    if (released) return;
+    if (released || watchedStoryUnsubs.get(targetUid) !== entry) return;
     released = true;
-    entry.refs -= 1;
-    if (entry.refs <= 0) {
-      entry.unsub();
-      watchedStoryUnsubs.delete(targetUid);
-      storyBuckets.delete(`w:${targetUid}`);
-      emitStoryBuckets();
-    }
+    if (--entry.refs > 0) return;
+    entry.unsub();
+    watchedStoryUnsubs.delete(targetUid);
+    storyBuckets.delete(key);
+    emitStoryBuckets();
   };
 }
 
@@ -443,6 +473,8 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
   activeSubKey = key;
   instantBuckets.clear();
   if (uidChanged || !uid) {
+    if (seenSyncTimer) clearTimeout(seenSyncTimer);
+    syncedBackfillAttempted.clear();
     // Purge all retained profile Story listeners & buckets on sign-out or account switch.
     watchedStoryUnsubs.forEach((entry) => entry.unsub());
     watchedStoryUnsubs.clear();
@@ -472,6 +504,7 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
     remoteInstants: [],
     remoteStories: dedupeLive(storyBuckets),
     seenMap: initialSeen,
+    lastSyncError: uidChanged ? null : store.lastSyncError,
   });
 
   // Hydrate persistent server seen state once per account session.
@@ -486,117 +519,14 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
     })
     .catch(() => { /* offline keeps local seen map */ });
 
-  const minExpires = Date.now() + EXPIRY_QUERY_GRACE_MS;
-  const unsubs: Array<() => void> = [];
-
-  // 1) Own 6h Instants (`friendInstants`)
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, "friendInstants"),
-        where("ownerUid", "==", uid),
-        where("expiresAt", ">", minExpires),
-        fsLimit(12),
-      ),
-      (snap) => {
-        instantBuckets.set(
-          "mine",
-          snap.docs.map((d) =>
-            fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "instant", d.metadata.hasPendingWrites),
-          ),
-        );
-        emitInstantBuckets();
-      },
-      (err) => console.warn("own friendInstants listener notice:", err),
-    ),
-  );
-
-  // 2) Mutual Friends' 6h Instants ONLY (`friendInstants`, max 30 live listeners; matches firestore.rules).
-  const friends = friendKey ? friendKey.split(",").filter(Boolean) : [];
-  const instantPeers = [...new Set(friends)].slice(0, 30);
-  instantPeers.forEach((fid) => {
-    unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, "friendInstants"),
-          where("ownerUid", "==", fid),
-          where("expiresAt", ">", minExpires),
-          fsLimit(8),
-        ),
-        (snap) => {
-          instantBuckets.set(
-            `fr:${fid}`,
-            snap.docs.map((d) =>
-              fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "instant", d.metadata.hasPendingWrites),
-            ),
-          );
-          emitInstantBuckets();
-        },
-        (err) => {
-          if ((err as { code?: string })?.code === "permission-denied") {
-            instantBuckets.delete(`fr:${fid}`);
-            emitInstantBuckets();
-            return;
-          }
-          console.warn("friendInstants listener notice:", err);
-        },
-      ),
-    );
-  });
-
-  // 3) Own 24h Profile Stories (`userStories`)
-  unsubs.push(
-    onSnapshot(
-      query(
-        collection(db, "userStories"),
-        where("ownerUid", "==", uid),
-        where("expiresAt", ">", minExpires),
-        fsLimit(12),
-      ),
-      (snap) => {
-        storyBuckets.set(
-          "mine",
-          snap.docs.map((d) =>
-            fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "story", d.metadata.hasPendingWrites),
-          ),
-        );
-        emitStoryBuckets();
-      },
-      (err) => console.warn("own userStories listener notice:", err),
-    ),
-  );
-
-  // 4) Followees' & Friends' 24h Profile Stories (`userStories`, max 30 live listeners for avatar rings)
-  const storyPeers = [...new Set([...friends, ...(followeeKey ? followeeKey.split(",").filter(Boolean) : [])])].slice(0, 30);
-  storyPeers.forEach((pid) => {
-    unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, "userStories"),
-          where("ownerUid", "==", pid),
-          where("expiresAt", ">", minExpires),
-          fsLimit(8),
-        ),
-        (snap) => {
-          storyBuckets.set(
-            `p:${pid}`,
-            snap.docs.map((d) =>
-              fromDoc(d.id, d.data({ serverTimestamps: "estimate" }) as Record<string, any>, "story", d.metadata.hasPendingWrites),
-            ),
-          );
-          emitStoryBuckets();
-        },
-        (err) => {
-          if ((err as { code?: string })?.code === "permission-denied") {
-            storyBuckets.delete(`p:${pid}`);
-            emitStoryBuckets();
-            return;
-          }
-          console.warn("peer userStories listener notice:", err);
-        },
-      ),
-    );
-  });
+  const friends = friendKey.split(",").filter(Boolean);
+  const peers = new Set([...friends, ...followeeKey.split(",").filter(Boolean)]);
+  const unsubs = [
+    watchPosts(uid, uid, "instant", "mine", 12),
+    watchPosts(uid, uid, "story", "mine", 12),
+    ...friends.slice(0, 30).map(id => watchPosts(uid, id, "instant", "fr:" + id, 8)),
+    ...[...peers].slice(0, 30).map(id => watchPosts(uid, id, "story", "p:" + id, 8)),
+  ];
 
   const handleStorageSync = () => {
     if (store.uid === uid) setStore({ localList: loadUserInstants(uid) });
@@ -612,7 +542,7 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
 }
 
 function patchLocalInstant(uid: string | null, id: string, patch: Partial<UserInstant>) {
-  const cur = loadUserInstants(uid);
+  const cur = store.uid === uid ? store.localList : loadUserInstants(uid);
   let touched = false;
   const next = cur.map((x) => {
     if (x.id !== id) return x;
@@ -631,7 +561,9 @@ async function uploadToCloud(
   ownerName: string,
   ownerAvatar: string,
 ): Promise<boolean> {
-  const existing = inFlightUploads.get(item.id);
+  if (activeUid() !== uid || item.ownerUid !== uid || !notExpired(item)) return false;
+  const uploadKey = uid + ":" + item.id;
+  const existing = inFlightUploads.get(uploadKey);
   if (existing) return existing;
 
   const kind = itemKind(item);
@@ -663,11 +595,6 @@ async function uploadToCloud(
           musicTrack: payload.musicTrack,
           pulseLabel: payload.pulseLabel,
           workoutId: payload.workoutId,
-        }).catch((err) => {
-          if ((err as { code?: string })?.code === "not-found") {
-            return setDoc(doc(db, col, item.id), payload);
-          }
-          throw err;
         })
       : setDoc(doc(db, col, item.id), payload)
   )
@@ -684,10 +611,10 @@ async function uploadToCloud(
       return false;
     })
     .finally(() => {
-      inFlightUploads.delete(item.id);
+      inFlightUploads.delete(uploadKey);
     });
 
-  inFlightUploads.set(item.id, p);
+  inFlightUploads.set(uploadKey, p);
   return p;
 }
 
@@ -749,13 +676,7 @@ function mergeWithLocal(
   for (const item of localList) {
     if (itemKind(item) !== kind || !isInstantOwner(item, uid) || !notExpired(item)) continue;
     const existing = map.get(item.id);
-    if (!existing) {
-      map.set(item.id, item);
-    } else if (item.synced && !existing.synced) {
-      map.set(item.id, { ...existing, synced: true, syncError: undefined });
-    } else if (item.synced === false && item.syncError) {
-      map.set(item.id, { ...existing, synced: false, syncError: item.syncError });
-    }
+    if (!existing || item.synced !== true) map.set(item.id, item);
   }
   return [...map.values()].sort((a, b) => {
     const aOwn = isInstantOwner(a, uid) ? 1 : 0;
@@ -773,27 +694,12 @@ export function useUserInstants() {
   const blocked = useBlocked();
 
   const uid = me.uid ?? authState.user?.uid ?? null;
-  const mutualFriends = useMemo(() => listMutualFriends(edges), [edges]);
+  const mutualFriends = useMemo(() => listMutualFriends(edges).filter(id => !blocked.has(id)), [edges, blocked]);
   const friendKey = mutualFriends.join(",");
-  const followeeKey = [...edges.outgoing].filter(([, s]) => s === "accepted").map(([u]) => u).sort().join(",");
+  const followeeKey = [...edges.outgoing].filter(([id, s]) => s === "accepted" && !blocked.has(id)).map(([u]) => u).sort().join(",");
 
-  const state = useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      subCount += 1;
-      return () => {
-        listeners.delete(cb);
-        subCount = Math.max(0, subCount - 1);
-        if (subCount === 0) {
-          stopSubs?.();
-          stopSubs = null;
-          activeSubKey = "";
-        }
-      };
-    },
-    () => store,
-    () => store,
-  );
+  const snapshot = useSyncExternalStore(subscribeStore, () => store, () => emptyStore);
+  const state = snapshot.uid === uid ? snapshot : emptyStore;
 
   useEffect(() => {
     syncSub(uid, friendKey, followeeKey);
@@ -806,13 +712,21 @@ export function useUserInstants() {
   useEffect(() => {
     if (!uid || DEMO) return;
     const remoteIds = new Set([
-      ...state.remoteInstants.map((r) => r.id),
-      ...state.remoteStories.map((r) => r.id),
+      ...state.remoteInstants.filter(r => r.synced && r.ownerUid === uid).map(r => r.id),
+      ...state.remoteStories.filter(r => r.synced && r.ownerUid === uid).map(r => r.id),
     ]);
     for (const localItem of state.localList) {
       if (!isInstantOwner(localItem, uid) || !notExpired(localItem)) continue;
+      if (localItem.remote && localItem.synced === undefined && !localItem.syncError) {
+        // Resume an edit interrupted by a reload. Never recreate a deleted server post.
+        if (!syncedBackfillAttempted.has(localItem.id) && !inFlightUploads.has(uid + ":" + localItem.id)) {
+          syncedBackfillAttempted.add(localItem.id);
+          void uploadToCloud(localItem, uid, ownerNameResolved, ownerAvatarResolved);
+        }
+        continue;
+      }
       if (remoteIds.has(localItem.id)) {
-        if (!localItem.remote || localItem.synced === false || localItem.syncError) {
+        if (!localItem.remote && !localItem.syncError && !inFlightUploads.has(uid + ":" + localItem.id)) {
           patchLocalInstant(uid, localItem.id, { remote: true, synced: true, syncError: undefined });
         }
         continue;
@@ -848,8 +762,8 @@ export function useUserInstants() {
 
   const markInstantViewed = useCallback(
     (id: string) => {
-      if (!id || state.seenMap[id]) return;
-      const nextSeen = { ...state.seenMap, [id]: Date.now() };
+      if (!id || store.uid !== uid || store.seenMap[id]) return;
+      const nextSeen = { ...store.seenMap, [id]: Date.now() };
       saveSeenMap(nextSeen, uid);
       setStore({ seenMap: nextSeen });
       scheduleSeenCloudSync(uid);
@@ -939,8 +853,9 @@ export function useUserInstants() {
     [instants, uid, state.seenMap],
   );
 
-  const addInstant = (item: Omit<UserInstant, "id" | "createdAt">): UserInstant => {
-    const curUid = activeUid() ?? uid;
+  const addInstant = (item: Omit<UserInstant, "id" | "createdAt">): UserInstant | null => {
+    if (store.uid !== uid || (!DEMO && activeUid() !== uid)) return null;
+    const curUid = uid;
     const kind: EphemeralKind = item.kind === "story" ? "story" : "instant";
     const id = `${kind === "story" ? "st" : "inst"}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const nowMs = Date.now();
@@ -966,13 +881,13 @@ export function useUserInstants() {
       syncError: DEMO || curUid ? undefined : `Sign in to share this ${kind === "story" ? "Story" : "Instant"}.`,
     };
 
-    const nextLocal = [created, ...loadUserInstants(curUid)].slice(0, 20);
-    saveUserInstants(nextLocal, curUid);
+    const nextLocal = [created, ...store.localList].slice(0, 20);
     setStore({
       localList: nextLocal,
       lastSyncError: DEMO || curUid ? null : `Sign in to share this ${kind === "story" ? "Story" : "Instant"}.`,
     });
 
+    saveUserInstants(nextLocal, curUid);
     if (curUid && !DEMO) {
       syncedBackfillAttempted.add(id);
       void uploadToCloud(created, curUid, ownerName, safeAvatar);
@@ -981,86 +896,57 @@ export function useUserInstants() {
   };
 
   const retryInstantSync = (id: string) => {
-    if (DEMO) return;
-    const curUid = activeUid() ?? uid;
+    if (DEMO || store.uid !== uid || activeUid() !== uid) return;
+    const curUid = uid;
     if (!curUid) {
       setStore({ lastSyncError: "Sign in to share with your friends." });
       return;
     }
     const target = [...instants, ...stories].find((x) => x.id === id);
-    if (!target || !isInstantOwner(target, curUid)) return;
+    if (store.uid !== uid || (!DEMO && activeUid() !== uid) || !target || !isInstantOwner(target, curUid)) return;
     patchLocalInstant(curUid, id, { syncError: undefined, synced: undefined });
     setStore({ lastSyncError: null });
     void uploadToCloud(target, curUid, target.ownerName || ownerNameResolved, target.ownerAvatar || ownerAvatarResolved);
   };
 
   const updateInstant = (id: string, patch: Partial<Omit<UserInstant, "id">>): UserInstant | null => {
-    const curUid = activeUid() ?? uid;
+    const curUid = uid;
     const target = [...instants, ...stories].find((x) => x.id === id);
-    if (!target || !isInstantOwner(target, curUid)) return null;
+    if (store.uid !== uid || (!DEMO && activeUid() !== uid) || !target || !isInstantOwner(target, curUid)) return null;
 
     const kind = itemKind(target);
-    const cleanPatch = {
+    const photo = "photo" in patch ? patch.photo : target.photo;
+    const mergedItem: UserInstant = {
+      ...target, kind,
       quote: clampChars(patch.quote ?? target.quote, 160),
-      vibe: clampChars(patch.vibe ?? "", 24),
-      photo:
-        patch.photo && patch.photo.startsWith("data:image/jpeg;base64,") && patch.photo.length <= 240_000
-          ? patch.photo
-          : "",
-      musicTrack: clampChars(patch.musicTrack ?? "", 80),
-      pulseLabel: clampChars(patch.pulseLabel ?? "", 48),
-      workoutId: clampChars(patch.workoutId ?? "", 64),
+      vibe: clampChars(("vibe" in patch ? patch.vibe : target.vibe) ?? "", 24),
+      photo: photo?.startsWith("data:image/jpeg;base64,") && photo.length <= 240_000 ? photo : "",
+      musicTrack: clampChars(("musicTrack" in patch ? patch.musicTrack : target.musicTrack) ?? "", 80),
+      pulseLabel: clampChars(("pulseLabel" in patch ? patch.pulseLabel : target.pulseLabel) ?? "", 48),
+      workoutId: clampChars(("workoutId" in patch ? patch.workoutId : target.workoutId) ?? "", 64),
+      synced: DEMO ? true : undefined,
+      syncError: undefined,
     };
-    const mergedItem: UserInstant = { ...target, ...patch, ...cleanPatch, kind };
-
-    const curLocal = loadUserInstants(curUid);
+    const curLocal = store.localList;
     const hasLocal = curLocal.some((x) => x.id === id);
     const nextLocal = hasLocal
       ? curLocal.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x))
       : [mergedItem, ...curLocal].slice(0, 20);
+    setStore({localList: nextLocal, lastSyncError: null});
     saveUserInstants(nextLocal, curUid);
-    if (kind === "story") {
-      setStore({
-        localList: nextLocal,
-        remoteStories: state.remoteStories.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x)),
-      });
-    } else {
-      setStore({
-        localList: nextLocal,
-        remoteInstants: state.remoteInstants.map((x) => (x.id === id && isInstantOwner(x, curUid) ? mergedItem : x)),
-      });
-    }
-
     if (curUid && !DEMO) {
-      if (target.remote) {
-        void updateDoc(doc(db, colForKind(kind), id), cleanPatch)
-          .then(() => {
-            patchLocalInstant(curUid, id, { remote: true, synced: true, syncError: undefined });
-            setStore({ lastSyncError: null });
-          })
-          .catch((err) => {
-            if ((err as { code?: string })?.code === "not-found") {
-              void uploadToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
-              return;
-            }
-            const msg = friendlyInstantError(err, kind);
-            patchLocalInstant(curUid, id, { synced: false, syncError: msg });
-            setStore({ lastSyncError: msg });
-          });
-      } else {
-        void uploadToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
-      }
+      void uploadToCloud(mergedItem, curUid, ownerNameResolved, ownerAvatarResolved);
     }
     return mergedItem;
   };
 
   const removeInstant = (id: string) => {
-    const curUid = activeUid() ?? uid;
+    const curUid = uid;
     const target = [...instants, ...stories].find((x) => x.id === id);
-    if (!target || !isInstantOwner(target, curUid)) return;
+    if (store.uid !== uid || (!DEMO && activeUid() !== uid) || !target || !isInstantOwner(target, curUid)) return;
 
     const kind = itemKind(target);
-    const nextLocal = loadUserInstants(curUid).filter((x) => x.id !== id);
+    const nextLocal = store.localList.filter((x) => x.id !== id);
     saveUserInstants(nextLocal, curUid);
     if (kind === "story") {
       storyBuckets.forEach((list, k) => storyBuckets.set(k, list.filter((x) => x.id !== id)));
@@ -1076,9 +962,12 @@ export function useUserInstants() {
       });
     }
 
-    if (curUid && !DEMO) {
-      void deleteDoc(doc(db, colForKind(kind), id)).catch((err) => {
-        console.warn(`${colForKind(kind)} delete failed:`, err);
+    if (curUid && !DEMO && (target.remote || inFlightUploads.has(curUid + ":" + id))) {
+      void deleteDoc(doc(db, colForKind(kind), id)).catch(() => {
+        if (store.uid !== curUid || !notExpired(target)) return;
+        const localList = [target, ...store.localList.filter(item => item.id !== id)];
+        saveUserInstants(localList, curUid);
+        setStore({localList, lastSyncError: "Couldn’t delete this post. Try again."});
       });
     }
   };

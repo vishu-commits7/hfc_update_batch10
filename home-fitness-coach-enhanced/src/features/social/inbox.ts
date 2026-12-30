@@ -1,3 +1,4 @@
+import { isBlocked } from "../safety/blocks";
 /**
  * Activity inbox + live notifier.
  * - Other users' actions (likes, comments, follows) are written to
@@ -66,14 +67,18 @@ export function startNotifier(uid: string) {
         const incoming = x.lastSender && x.lastSender !== uid;
         const prev = seenChat.get(ch.doc.id) ?? 0;
         seenChat.set(ch.doc.id, updated);
-        if (!incoming || updated <= prev) return;
+        if (startedFor !== uid || !incoming || isBlocked(x.lastSender) || updated <= prev) return;
         const deliveredMs = x.deliveredAt?.[uid]?.toMillis ? x.deliveredAt[uid].toMillis() : 0;
         if (deliveredMs < updated) {
           void setDoc(ch.doc.ref, { deliveredAt: { [uid]: serverTimestamp() } }, { merge: true }).catch(() => {});
         }
         if (!chatsPrimed || updated < bootMs - 60_000 || !visible()) return; // don't spam old messages on launch
         if (activeChatId === ch.doc.id) return;
-        void nameOf(x.lastSender).then(n => showSocialNotification("chats", n, String(x.lastMessage || "New message")));
+        void nameOf(x.lastSender).then(n => {
+          if (startedFor === uid && visible() && activeChatId !== ch.doc.id && !isBlocked(x.lastSender)) {
+            showSocialNotification("chats", n, String(x.lastMessage || "New message"));
+          }
+        });
       });
       chatsPrimed = true;
     },

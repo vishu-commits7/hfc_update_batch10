@@ -1,3 +1,5 @@
+import { lofiMusic } from "../../core/lofiMusic";
+
 export interface AppMusicTrack {
   id: string;
   title: string;
@@ -58,6 +60,7 @@ export function startBeatLoop(
     onStateChange?.(false);
     return () => {};
   }
+  lofiMusic.pause();
   const prof = BEAT_PROFILES[trackId] || BEAT_PROFILES.phonk;
   const ctx = getSharedAudioContext();
   if (!ctx) {

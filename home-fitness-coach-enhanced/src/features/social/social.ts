@@ -222,7 +222,9 @@ export function subscribeFollowEdges(me: string, cb: (e: FollowEdges) => void, o
 
   const u1 = onSnapshot(
     query(collection(db, "follows"), where("followerUid", "==", me), fsLimit(FOLLOW_EDGE_CAP)),
+    { includeMetadataChanges: true },
     snap => {
+      if (snap.metadata.fromCache && !snap.metadata.hasPendingWrites) return;
       edges.outgoing = new Map(snap.docs.map(d => [d.data().followeeUid as string, d.data().status as FollowStatus]));
       emit();
     },
@@ -230,7 +232,9 @@ export function subscribeFollowEdges(me: string, cb: (e: FollowEdges) => void, o
   );
   const u2 = onSnapshot(
     query(collection(db, "follows"), where("followeeUid", "==", me), fsLimit(FOLLOW_EDGE_CAP)),
+    { includeMetadataChanges: true },
     snap => {
+      if (snap.metadata.fromCache && !snap.metadata.hasPendingWrites) return;
       edges.incoming = new Map(snap.docs.map(d => [d.data().followerUid as string, d.data().status as FollowStatus]));
       emit();
     },
@@ -240,7 +244,7 @@ export function subscribeFollowEdges(me: string, cb: (e: FollowEdges) => void, o
 }
 
 export async function requestFollow(me: string, target: string) {
-  if (me === target) return;
+  if (me === target || auth.currentUser?.uid !== me) return;
   // Always created as "pending"; the server accepts instantly if the account is public.
   await withTimeout(
     setDoc(doc(db, "follows", followId(me, target)), {
@@ -327,6 +331,7 @@ export interface ChatSummary {
   members: string[];
   lastMessage: string;
   lastSender: string;
+  unread?: boolean;
   updatedAt: number;
 }
 export interface ChatMessage {
@@ -339,21 +344,23 @@ export interface ChatMessage {
 }
 export interface ChatReceipts { deliveredAt: Record<string, number>; readAt: Record<string, number> }
 
-export function subscribeChatReceipts(chatId: string, cb: (r: ChatReceipts) => void) {
-  return liveListen(onErr => onSnapshot(doc(db, "chats", chatId), snap => {
+export function subscribeChatReceipts(chatId: string, cb: (r: ChatReceipts, exists: boolean) => void, onError?: (e: unknown) => void) {
+  return liveListen(onErr => onSnapshot(doc(db, "chats", chatId), {includeMetadataChanges: true}, snap => {
+    if (snap.metadata.fromCache && !snap.metadata.hasPendingWrites) return;
     const x = (snap.data() as Record<string, any>) || {};
     const conv = (m: Record<string, any> | undefined) => {
       const out: Record<string, number> = {};
       Object.entries(m || {}).forEach(([k, v]) => { out[k] = toMs(v); });
       return out;
     };
-    cb({ deliveredAt: conv(x.deliveredAt), readAt: conv(x.readAt) });
-  }, onErr));
+    cb({ deliveredAt: conv(x.deliveredAt), readAt: conv(x.readAt) }, snap.exists());
+  }, onErr), onError);
 }
 
 /** I opened the conversation: everything up to now is read (and delivered). */
 export async function markChatRead(chatId: string, me: string) {
   try {
+    if (auth.currentUser?.uid !== me) return;
     await setDoc(doc(db, "chats", chatId), {
       readAt: { [me]: serverTimestamp() }, deliveredAt: { [me]: serverTimestamp() },
     }, { merge: true });
@@ -371,9 +378,11 @@ export function subscribeChats(me: string, cb: (c: ChatSummary[]) => void, onErr
   return liveListen(onErr => onSnapshot(
     query(collection(db, "chats"), where("members", "array-contains", me)),
     snap => {
+      if (auth.currentUser?.uid !== me) return;
       const list = snap.docs.map(d => {
         const x = d.data() as Record<string, any>;
         return {
+          unread: x.lastSender !== me && (x.updatedAt?.toMillis?.() ?? 0) > (x.readAt?.[me]?.toMillis?.() ?? 0),
           id: d.id,
           members: x.members as string[],
           lastMessage: (x.lastMessage as string) || "",
@@ -412,6 +421,7 @@ export function subscribeMessages(chatId: string, cb: (m: ChatMessage[]) => void
  * should not wait on this before letting the user type again. Offline, it is queued and sent on reconnect.
  */
 export async function sendMessage(me: string, other: string, text: string) {
+  if (auth.currentUser?.uid !== me || other === me) throw new Error("Check your account and try again.");
   const clean = text.trim().slice(0, 1000);
   if (!clean) return;
   const id = chatIdFor(me, other);
