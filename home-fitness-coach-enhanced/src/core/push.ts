@@ -7,11 +7,12 @@
  */
 import { Capacitor } from "@capacitor/core";
 import { doc, setDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { ensureChannels } from "./notifyPrefs";
 
 let currentToken: string | null = null;
 let listening = false;
+let registeredUid: string | null = null;
 const ASKED_KEY = "ap_push_asked";
 
 async function plugin() {
@@ -23,9 +24,13 @@ async function plugin() {
 async function register(uid: string) {
   const PN = await plugin();
   await ensureChannels(); // the channels the server's pushes name must exist on the phone
+  if (auth.currentUser?.uid !== uid) return;
+  registeredUid = uid;
   if (!listening) {
     listening = true;
     await PN.addListener("registration", (t: { value: string }) => {
+      const uid = registeredUid;
+      if (!uid || uid !== auth.currentUser?.uid) return;
       currentToken = t.value;
       void setDoc(doc(db, "users", uid, "devices", t.value), { platform: "android", updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
     });
@@ -48,7 +53,7 @@ export async function registerPush(uid: string) {
 export async function requestPushAfterFirstWorkout(uid: string) {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    if (localStorage.getItem(ASKED_KEY)) return;
+    if (auth.currentUser?.uid !== uid || localStorage.getItem(ASKED_KEY)) return;
     localStorage.setItem(ASKED_KEY, "1");
   } catch { /* storage blocked: ask anyway */ }
   try {
@@ -60,7 +65,10 @@ export async function requestPushAfterFirstWorkout(uid: string) {
 }
 
 export async function unregisterPush(uid: string) {
-  if (!currentToken) return;
-  try { await deleteDoc(doc(db, "users", uid, "devices", currentToken)); } catch { /* ignore */ }
+  if (registeredUid !== uid) return;
+  registeredUid = null;
+  const token = currentToken;
   currentToken = null;
+  if (!token) return;
+  try { await deleteDoc(doc(db, "users", uid, "devices", token)); } catch { /* offline */ }
 }

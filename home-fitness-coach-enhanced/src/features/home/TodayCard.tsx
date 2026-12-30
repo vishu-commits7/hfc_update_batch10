@@ -184,10 +184,10 @@ export default function TodayCard({
 
   return (
     <>
-      <section className="rounded-[24px] border border-line bg-carbon p-5" aria-label={t("today.title")}>
+      <section className="rounded-[24px] border border-volt/25 bg-carbon bg-linear-to-br from-volt/10 to-transparent p-5 shadow-sm" aria-label={t("today.title")}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-ink-3">{t("today.title")}</h2>
+            <h2 className="font-display text-xl font-bold tracking-tight text-ink">{t("today.title")}</h2>
             {me.uid && (
               <span className="font-numeric inline-flex items-center gap-1.5 rounded-full bg-graphite px-2.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
                 <Flame className="h-3 w-3 text-volt" strokeWidth={1.5} /> {streak.days}
@@ -199,7 +199,7 @@ export default function TodayCard({
           <button
             type="button"
             onClick={() => { void tapFeedback(); setDetailsOpen(true); }}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-volt transition hover:bg-volt/10 active:scale-[0.98]"
+            className="inline-flex min-h-[44px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-volt transition hover:bg-volt/10 active:scale-[0.98]"
           >
             <span>Details</span>
             <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -318,7 +318,7 @@ export default function TodayCard({
           {plan?.kind === "rest" && (
             <div className="flex min-h-[48px] items-center justify-between rounded-2xl border border-line bg-graphite px-4 py-3 text-xs">
               <span className="font-semibold text-ink">{t("today.recoveryDay")}</span>
-              <button onClick={() => { void tapFeedback(); setDetailsOpen(false); onStartPlan(buildWorkoutFromPlan({ ...plan, area: "Core / Abs" }, profile)); }} className="min-h-[36px] font-semibold text-volt">{t("today.lightAnyway")}</button>
+              <button onClick={() => { void tapFeedback(); setDetailsOpen(false); onStartPlan(buildWorkoutFromPlan({ ...plan, area: "Core / Abs" }, profile)); }} className="min-h-[44px] font-semibold text-volt">{t("today.lightAnyway")}</button>
             </div>
           )}
 
@@ -394,7 +394,7 @@ export default function TodayCard({
                 Quests ({completedDailyQuests}/{quests.daily.length})
               </p>
               <ul className="space-y-2.5">{quests.daily.map(q => <QuestRow key={q.id} q={q} />)}</ul>
-              <button onClick={() => setWeeklyOpen(o => !o)} className="flex min-h-[36px] w-full items-center justify-between text-[11px] font-semibold uppercase tracking-widest text-ink-3">
+              <button onClick={() => setWeeklyOpen(o => !o)} className="flex min-h-[44px] w-full items-center justify-between font-display text-xl font-bold tracking-tight text-ink">
                 {t("today.thisWeek")} <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${weeklyOpen ? "rotate-180" : ""}`} strokeWidth={1.5} />
               </button>
               {weeklyOpen && <ul className="space-y-2.5">{quests.weekly.map(q => <QuestRow key={q.id} q={q} />)}</ul>}
@@ -420,7 +420,7 @@ export default function TodayCard({
                 </span>
               )}
               {askReminder && (
-                <button onClick={enableReminder} className="min-h-[36px] rounded-xl bg-volt/15 px-3 text-xs font-semibold text-volt transition active:scale-[0.98]">
+                <button onClick={enableReminder} className="min-h-[44px] rounded-xl bg-volt/15 px-3 text-xs font-semibold text-volt transition active:scale-[0.98]">
                   {lr ? "Enable Reminder" : t("today.turnOn")}
                 </button>
               )}

@@ -5,6 +5,7 @@
  * profile doc is the editable, user-facing part of that identity shown
  * next to their posts/comments in the Community Gallery.
  */
+import { registerPush, unregisterPush } from "./push";
 import { clearCallCache } from "./callCache";
 import { track } from "./track";
 import { t } from "../i18n";
@@ -24,12 +25,11 @@ import {
   signInWithRedirect,
   getRedirectResult,
   signInWithCredential,
-  getAdditionalUserInfo,
   signInAnonymously,
 } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { Capacitor } from "@capacitor/core";
-import { App as CapApp } from "@capacitor/app";
+import { DEMO } from "./demo";
 import { auth, db } from "./firebase";
 import { ApexNative } from "./nativeBridge";
 
@@ -54,7 +54,7 @@ const DEFAULT_PROFILE_FIELDS = { avatarUrl: null, bio: "Apex Athlete grinding da
 
 async function syncGoogleProfile(user: User) {
   try {
-    const existing = await getUserProfile(user.uid);
+    const existing = (await getDoc(doc(db, "users", user.uid))).exists();
     if (!existing) {
       track(EV.signupComplete, { method: "google" });
       await setDoc(doc(db, "users", user.uid), {
@@ -73,8 +73,8 @@ async function syncGoogleProfile(user: User) {
 
 /* One shared auth store for the whole app. useAuthUser() is called by dozens of
  * components (every reel card reads the signed-in identity), so the Firebase
- * listeners, redirect check and deep-link handler must exist exactly once. */
-interface AuthState { user: User | null; loading: boolean }
+ * listeners and redirect check must exist exactly once. */
+interface AuthState { user: User | null; loading: boolean; storageError?: boolean }
 let authState: AuthState = { user: auth.currentUser, loading: true };
 const authListeners = new Set<() => void>();
 let authInitDone = false;
@@ -88,45 +88,55 @@ function initAuthStore() {
   if (authInitDone) return;
   authInitDone = true;
 
-  // 1. Returning from the web signInWithRedirect flow
-  getRedirectResult(auth)
+  // Only Firebase may publish identity changes. Native login uses Credential Manager.
+  if (!Capacitor.isNativePlatform()) getRedirectResult(auth)
     .then(async (cred) => {
       if (cred?.user) {
         await syncGoogleProfile(cred.user);
-        setAuthState({ user: cred.user });
       }
     })
     .catch((err) => {
       console.warn("Firebase redirect result check notice:", err);
     });
 
-  // 2. Native deep-link handler (com.apex.fitness://oauth & com.homefitnesscoach.app://oauth)
-  if (Capacitor.isNativePlatform()) {
-    CapApp.addListener("appUrlOpen", async (event) => {
-      try {
-        const urlStr = event.url || "";
-        if (
-          urlStr.startsWith("com.apex.fitness://oauth") ||
-          urlStr.startsWith("com.homefitnesscoach.app://oauth") ||
-          urlStr.includes("oauth_callback")
-        ) {
-          const parsedUrl = new URL(urlStr);
-          const idToken =
-            parsedUrl.searchParams.get("id_token") ||
-            parsedUrl.searchParams.get("token") ||
-            parsedUrl.hash.match(/id_token=([^&]+)/)?.[1];
-          if (idToken) {
-            const authedUser = await logInWithGoogleCredential(decodeURIComponent(idToken));
-            setAuthState({ user: authedUser });
-          }
+  onAuthStateChanged(auth, (user) => {
+    // Older installs may restore a session for the retired shared guest account.
+    if (user?.email?.toLowerCase() === "apex_guest_athlete@pulse.internal") {
+      setAuthState({ user: null, loading: true });
+      void signOut(auth).catch(() => setAuthState({ loading: false, storageError: true }));
+      return;
+    }
+    try {
+      if (!DEMO) {
+        const previous = authState.user?.uid;
+        const owner = user?.uid ?? "";
+        const changed = !authState.loading && previous !== user?.uid;
+        if (changed) {
+          clearSharedQueries();
+          clearCallCache();
         }
-      } catch (e) {
-        console.warn("Deep link auth callback parse notice:", e);
+        const stored = localStorage.getItem("ap_training_owner");
+        // Never assign unverified legacy records to the first person to sign in.
+        if (stored === null) {
+          for (const key of PER_ACCOUNT_STORAGE_KEYS) {
+            const value = localStorage.getItem(key);
+            if (value !== null) {
+              localStorage.setItem("ap_unassigned:" + key, value);
+              localStorage.removeItem(key);
+            }
+          }
+        } else if ((stored && stored !== owner) || (previous && previous !== owner)) {
+          clearAccountLocalState(previous || stored);
+        }
+        localStorage.setItem("ap_training_owner", owner);
       }
-    }).catch(() => {});
-  }
-
-  onAuthStateChanged(auth, (u) => setAuthState({ user: u, loading: false }));
+    } catch {
+      // Fail closed if storage is blocked or a legacy record cannot be moved.
+      setAuthState({ user: null, loading: false, storageError: true });
+      return;
+    }
+    setAuthState({ user, loading: false, storageError: false });
+  });
 }
 
 export function useAuthUser() {
@@ -171,7 +181,7 @@ export async function logIn(email: string, password: string) {
 }
 
 /**
- * Mobile-safe Google Sign-In with Native Capacitor & Deep-Link support.
+ * Mobile-safe Google Sign-In with Native Capacitor and web redirect support.
  * Never redirects Android WebViews to an unreachable localhost or external error page.
  */
 export async function logInWithGoogle(): Promise<User | null> {
@@ -188,16 +198,9 @@ export async function logInWithGoogle(): Promise<User | null> {
   // Firebase domain instead of the app, and ended on a blank screen.
   if (isNative) {
     const serverClientId = (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined)?.trim();
-    if (!serverClientId) {
-      throw new Error(
-        "Google sign-in is not configured in this build yet (missing VITE_GOOGLE_WEB_CLIENT_ID). Use Email & Password or Guest access for now.",
-      );
-    }
     try {
-      const res = await ApexNative.googleSignIn({ serverClientId });
-      const user = await logInWithGoogleCredential(res.idToken);
-      await syncGoogleProfile(user);
-      return user;
+      const res = await ApexNative.googleSignIn({ serverClientId: serverClientId || "" });
+      return await logInWithGoogleCredential(res.idToken);
     } catch (nativeErr: any) {
       const msg = String(nativeErr?.message || nativeErr || "");
       if (msg.includes("google-cooldown") || msg.toLowerCase().includes("temporarily blocked")) {
@@ -214,7 +217,8 @@ export async function logInWithGoogle(): Promise<User | null> {
       if (msg.includes("No credentials available") || msg.includes("NoCredential")) {
         throw new Error("No Google account found on this phone. Add one in Android Settings, or use Email & Password.");
       }
-      throw new Error("Google sign-in failed: " + msg);
+      if (nativeErr?.code === "auth/network-request-failed") throw nativeErr;
+      throw new Error("Google sign-in is unavailable. Try email instead.");
     }
   }
 
@@ -222,7 +226,6 @@ export async function logInWithGoogle(): Promise<User | null> {
   try {
     const cred = await signInWithPopup(auth, provider);
     const user = cred.user;
-    if (getAdditionalUserInfo(cred)?.isNewUser) track(EV.signupComplete, { method: "google" });
     await syncGoogleProfile(user);
     return user;
   } catch (popupErr: any) {
@@ -241,62 +244,14 @@ export async function logInWithGoogle(): Promise<User | null> {
 export async function logInWithGoogleCredential(idToken: string) {
   const credential = GoogleAuthProvider.credential(idToken);
   const cred = await signInWithCredential(auth, credential);
-  const user = cred.user;
-  try {
-    const existing = await getUserProfile(user.uid);
-    if (!existing) {
-      await setDoc(doc(db, "users", user.uid), {
-        uid: user.uid,
-        displayName: user.displayName || user.email?.split("@")[0] || "Apex Athlete",
-        avatarUrl: user.photoURL || null,
-        bio: "Apex Athlete crushing daily milestones.",
-        public: true,
-        createdAt: serverTimestamp(),
-      });
-    }
-  } catch (e) {
-    console.warn("Firestore Google credential sync notice:", e);
-  }
-  return user;
+  await syncGoogleProfile(cred.user);
+  return cred.user;
 }
 
 export async function logInAsGuest() {
-  try {
-    const cred = await signInAnonymously(auth);
-    const user = cred.user;
-    try {
-      const existing = await getUserProfile(user.uid);
-      if (!existing) {
-        await setDoc(doc(db, "users", user.uid), {
-          uid: user.uid,
-          displayName: "Guest Athlete #" + Math.floor(1000 + Math.random() * 9000),
-          avatarUrl: null,
-          bio: "Unstoppable Guest Beast.",
-          public: true,
-          createdAt: serverTimestamp(),
-        });
-      }
-    } catch {}
-    return user;
-  } catch (err: any) {
-    console.warn("Anonymous auth failed, activating seamless guest athlete fallback:", err);
-    // If anonymous sign-in is disabled in Firebase console (ADMIN_ONLY_OPERATION),
-    // automatically sign in to a built-in guest session via Email provider so the user is never blocked!
-    const guestEmail = "apex_guest_athlete@pulse.internal";
-    const guestPass = "ApexGuestPass123!";
-    try {
-      const cred = await signInWithEmailAndPassword(auth, guestEmail, guestPass);
-      return cred.user;
-    } catch {
-      try {
-        const cred = await createUserWithEmailAndPassword(auth, guestEmail, guestPass);
-        await updateProfile(cred.user, { displayName: "Guest Athlete" });
-        return cred.user;
-      } catch {
-        throw err;
-      }
-    }
-  }
+  // A guest must have a unique Firebase identity. Never fall back to a shared login.
+  const { user } = await signInAnonymously(auth);
+  return user;
 }
 
 const PER_ACCOUNT_STORAGE_KEYS = [
@@ -318,6 +273,29 @@ const PER_ACCOUNT_STORAGE_KEYS = [
   "ap_evening_reminder_asked",
   "ap_welcome_back_for",
   "apex_user_avatar",
+  "kinetic_gallery_entries",
+  "kinetic_custom_academy_exercises",
+  "apex_active_session_v1",
+  "ap_health_on",
+  "ap_share_name",
+  "ap_community_msgs_v1",
+  "ap_community_squads_v1",
+  "ap_user_instants_v2",
+  "ap_seen_stories_v1",
+  "ap_saved_reels_v1",
+  "ap_hidden_reels_v1",
+  "ap_muted_authors_v1",
+  "kinetic_following_creators",
+  "kinetic_reel_comments_authentic_v3",
+  "kinetic_liked_reels",
+  "ap_local_story_sparks_v1",
+  "apex_pulse_story_hypes",
+  "apex_streak_shield_equipped",
+  "kinetic_seen_streak_milestone",
+  "kinetic_seen_badge_count",
+  "kinetic_rest_day_dismissed_date",
+  "kinetic_notification_prefs",
+  "apex_social_notif_prefs",
 ];
 
 export function clearAccountLocalState(uid?: string | null) {
@@ -343,8 +321,15 @@ export async function logOut() {
   clearSharedQueries(); // cached boards belong to the account that loaded them
   clearCallCache(); // remembered server answers too
   try {
+    // Send the deletion while Firestore still has the outgoing identity.
+    if (prevUid) await Promise.race([unregisterPush(prevUid), new Promise(resolve => setTimeout(resolve, 2000))]);
     await signOut(auth);
-  } finally {
+  } catch (error) {
+    window.dispatchEvent(new Event("apex-account-logout-failed"));
+    if (prevUid) void registerPush(prevUid);
+    throw error;
+  }
+  if (!auth.currentUser) {
     clearAccountLocalState(prevUid);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("apex-account-logout"));

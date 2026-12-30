@@ -49,27 +49,28 @@ const dayKey = (d = new Date()) => {
 export function onQueuedReward(l: Listener) { rewardListeners.add(l); return () => { rewardListeners.delete(l); }; }
 
 export function pendingReports(uid?: string | null): Item[] {
-  return read().filter(i => !uid || i.uid === uid);
+  return uid && uid === auth.currentUser?.uid ? read().filter(i => i.uid === uid) : [];
 }
 
 /** Number of workouts waiting to be reported (live). */
 export function usePendingReports(): number {
   return useSyncExternalStore(
     cb => { changeListeners.add(cb); return () => { changeListeners.delete(cb); }; },
-    () => read().length,
+    () => pendingReports(auth.currentUser?.uid).length,
     () => 0,
   );
 }
 
 /** Program sessions finished on the phone but not yet confirmed by the server, for one program. */
 export function pendingProgramSessions(uid: string, programId: string): number {
-  return read().filter(i => i.uid === uid && i.program?.id === programId).length;
+  return pendingReports(uid).filter(i => i.program?.id === programId).length;
 }
 
 /** Queues the report, tries to send it now, and resolves with its reward if it was sent. Null = queued for later. */
 export function reportWorkout(uid: string, log: WorkoutLog, program?: { id: string; session: number }): Promise<RewardResult | null> {
+  if (uid !== auth.currentUser?.uid) return Promise.resolve(null);
   const items = read();
-  if (!items.some(i => i.id === log.id)) {
+  if (!items.some(i => i.uid === uid && i.id === log.id)) {
     items.push({
       id: log.id, uid, queuedAt: Date.now(), program,
       payload: {
@@ -97,7 +98,7 @@ async function runFlush() {
   const uid = auth.currentUser?.uid;
   if (!uid || (typeof navigator !== "undefined" && !navigator.onLine)) return;
   let delay = 0;
-  for (;;) {
+  while (auth.currentUser?.uid === uid) {
     const now = Date.now();
     const fresh = read().filter(i => now - i.queuedAt < MAX_AGE_MS);
     if (fresh.length !== read().length) write(fresh);
@@ -105,15 +106,17 @@ async function runFlush() {
     if (!next) break;
     try {
       const res = await callFn<RewardResult & { duplicate?: boolean }>("recordWorkout", next.payload);
-      write(read().filter(i => i.id !== next.id));
+      if (auth.currentUser?.uid !== uid) break;
+      write(read().filter(i => i.uid !== uid || i.id !== next.id));
       const result = res.duplicate ? null : res;
       const w = waiters.get(next.id);
       if (w) { waiters.delete(next.id); w(result); }
       else if (result) rewardListeners.forEach(l => l(result));
     } catch (e) {
       const code = String((e as { code?: string })?.code || "");
+      if (auth.currentUser?.uid !== uid) break;
       if (permanent(code)) {
-        write(read().filter(i => i.id !== next.id)); // refused for good: do not retry forever
+        write(read().filter(i => i.uid !== uid || i.id !== next.id)); // refused for good: do not retry forever
         const w = waiters.get(next.id);
         if (w) { waiters.delete(next.id); w(null); }
         continue;

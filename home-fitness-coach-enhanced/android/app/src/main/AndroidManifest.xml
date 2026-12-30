@@ -28,19 +28,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- OAuth and App Deep Linking (com.apex.fitness://oauth and com.homefitnesscoach.app://oauth) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.apex.fitness" android:host="oauth" />
-            </intent-filter>
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.homefitnesscoach.app" android:host="oauth" />
-            </intent-filter>
             <!-- Invite links. (1) apexpulse://join?crew=CODE : used by the "Open in the app" button on the landing page.
                  (2) https://<host>/join?... : opens the app directly once /.well-known/assetlinks.json on that host
                  lists this app's signing certificate (ANDROID_CERT_SHA256 on the server). Until then Android shows

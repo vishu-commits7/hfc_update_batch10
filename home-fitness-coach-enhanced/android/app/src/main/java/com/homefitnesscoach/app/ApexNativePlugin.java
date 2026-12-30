@@ -18,6 +18,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -95,7 +96,11 @@ public class ApexNativePlugin extends Plugin {
 
     @PluginMethod
     public void googleSignIn(final PluginCall call) {
-        final String serverClientId = call.getString("serverClientId");
+        // Prefer the web OAuth client generated for this Android build variant.
+        int resource = getContext().getResources().getIdentifier(
+            "default_web_client_id", "string", getContext().getPackageName());
+        final String serverClientId = resource == 0
+            ? call.getString("serverClientId") : getContext().getString(resource);
         if (serverClientId == null || serverClientId.isEmpty()) {
             call.reject("missing-client-id");
             return;
@@ -117,17 +122,20 @@ public class ApexNativePlugin extends Plugin {
 
                     @Override
                     public void onError(GetCredentialException e) {
+                        if (e instanceof NoCredentialException) {
+                            tryGoogleIdFallback(call, manager, serverClientId, e);
+                            return;
+                        }
                         if (e instanceof GetCredentialCancellationException) {
                             String detail = e.getMessage() != null ? e.getMessage() : "";
-                            if (detail.toLowerCase().contains("temporarily blocked")) {
+                            if (detail.toLowerCase(java.util.Locale.ROOT).contains("temporarily blocked")) {
                                 call.reject("google-cooldown: " + detail);
                             } else {
                                 call.reject("cancelled: " + detail);
                             }
                             return;
                         }
-                        // Fallback to GetGoogleIdOption (One Tap / general Google ID picker)
-                        tryGoogleIdFallback(call, manager, serverClientId, e);
+                        call.reject("google-sign-in-failed");
                     }
                 }
             );
@@ -164,16 +172,18 @@ public class ApexNativePlugin extends Plugin {
 
                     @Override
                     public void onError(GetCredentialException fallbackErr) {
-                        if (fallbackErr instanceof GetCredentialCancellationException) {
+                        if (fallbackErr instanceof NoCredentialException) {
+                            call.reject("NoCredential");
+                        } else if (fallbackErr instanceof GetCredentialCancellationException) {
                             call.reject("cancelled: " + (fallbackErr.getMessage() != null ? fallbackErr.getMessage() : ""));
                         } else {
-                            call.reject(primaryError.getType() + ": " + primaryError.getMessage());
+                            call.reject(fallbackErr.getClass().getSimpleName() + ": " + fallbackErr.getMessage());
                         }
                     }
                 }
             );
         } catch (Exception ex) {
-            call.reject(primaryError.getType() + ": " + primaryError.getMessage());
+            call.reject(primaryError.getClass().getSimpleName() + ": " + primaryError.getMessage());
         }
     }
 
@@ -181,7 +191,13 @@ public class ApexNativePlugin extends Plugin {
         Credential credential = result.getCredential();
         if (credential instanceof CustomCredential
             && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
-            GoogleIdTokenCredential google = GoogleIdTokenCredential.createFrom(credential.getData());
+            final GoogleIdTokenCredential google;
+            try {
+                google = GoogleIdTokenCredential.createFrom(credential.getData());
+            } catch (Exception malformed) {
+                call.reject("invalid-google-credential");
+                return;
+            }
             JSObject ret = new JSObject();
             ret.put("idToken", google.getIdToken());
             ret.put("email", google.getId());

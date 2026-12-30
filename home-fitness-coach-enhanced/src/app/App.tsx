@@ -159,11 +159,11 @@ const EMPTY_PROFILE: UserProfile = {
 };
 
 const NAV: { view: NavTarget; icon: LucideIcon; label: string }[] = [
-  { view: "dashboard", icon: Dumbbell, label: "Today's Session" },
-  { view: "reels", icon: Film, label: "Motivation Feed" },
-  { view: "beast-duels", icon: Swords, label: "1v1 Beast Arena" },
-  { view: "exercise-library", icon: Compass, label: "Movement Academy" },
-  { view: "profile-hub", icon: UserRound, label: "Athlete Profile" },
+  { view: "dashboard", icon: Dumbbell, label: "Today" },
+  { view: "reels", icon: Film, label: "Feed" },
+  { view: "beast-duels", icon: Swords, label: "Duels" },
+  { view: "exercise-library", icon: Compass, label: "Exercises" },
+  { view: "profile-hub", icon: UserRound, label: "Profile" },
 ];
 
 const NAV_HINTS: Partial<Record<NavTarget, string>> = {};
@@ -202,6 +202,16 @@ function clearLocalTrainingData() {
  * fitness app is hitting a tab bar mid-burpee and losing the session.
  */
 export default function App() {
+  const { user, loading, storageError } = useAuthUser();
+  if (storageError) return <main role="alert" className="grid min-h-dvh place-content-center gap-4 p-6 text-ink">
+    <p>Allow local storage or free up space to open your workouts.</p>
+    <button className="rounded-2xl bg-volt p-3 text-void" onClick={() => window.location.reload()}>Try again</button>
+  </main>;
+  if (loading && !DEMO) return <div role="status" className="grid min-h-dvh place-items-center font-display font-bold text-ink">APEX PULSE</div>;
+  return <AccountApp key={user?.uid ?? "signed-out"} />;
+}
+
+function AccountApp() {
   // The first launch of this build starts with zero records. A versioned
   // marker stops the clean-up repeating on every refresh.
   const [freshReady] = useState(() => {
@@ -505,14 +515,17 @@ export default function App() {
     const onLogoutStart = () => {
       suppressPersistRef.current = true;
     };
+    const onLogoutFailed = () => { suppressPersistRef.current = false; };
     const onLogout = () => {
       suppressPersistRef.current = true;
       lastUidRef.current = null;
       resetToFreshAccountState(true);
     };
+    window.addEventListener("apex-account-logout-failed", onLogoutFailed);
     window.addEventListener("apex-account-logout-start", onLogoutStart);
     window.addEventListener("apex-account-logout", onLogout);
     return () => {
+      window.removeEventListener("apex-account-logout-failed", onLogoutFailed);
       window.removeEventListener("apex-account-logout-start", onLogoutStart);
       window.removeEventListener("apex-account-logout", onLogout);
     };
@@ -869,7 +882,7 @@ export default function App() {
       },
       {
         id: "ai-generate",
-        label: "Build Today's Session with Coach AI",
+        label: "Create a workout",
         hint: "Bespoke session tuned to your energy & equipment",
         icon: Sparkles,
         group: "Actions",
@@ -879,7 +892,7 @@ export default function App() {
       },
       {
         id: "analytics",
-        label: "Athlete Trophy Room & Performance Review",
+        label: "Achievements",
         hint: "Review consistency, PRs, and weekly volume",
         icon: Trophy,
         group: "Actions",
@@ -889,7 +902,7 @@ export default function App() {
       },
       {
         id: "beast-duels",
-        label: "1v1 Beast Arena Showdowns",
+        label: "Start a duel",
         hint: "Challenge rivals & test your endurance",
         icon: Swords,
         group: "Actions",
@@ -899,7 +912,7 @@ export default function App() {
       },
       {
         id: "daily-stories",
-        label: "Savage Motivation Reels",
+        label: "Watch reels",
         hint: "Full-screen daily visual fuel",
         icon: Flame,
         group: "Actions",
@@ -912,7 +925,7 @@ export default function App() {
       },
       {
         id: "flex-studio",
-        label: "Viral Flex Studio 2.0",
+        label: "Create a post",
         hint: "Create Instagram & WhatsApp story card",
         icon: Camera,
         group: "Actions",
@@ -922,7 +935,7 @@ export default function App() {
       },
       {
         id: "form-scanner",
-        label: "AI Form Vision Scanner",
+        label: "Check your form",
         hint: "Pose telemetry & bio-feedback",
         icon: Scan,
         group: "Actions",
@@ -935,7 +948,7 @@ export default function App() {
       },
       {
         id: "nav-tribe",
-        label: "Tribe & Squads",
+        label: "Community",
         hint: "Squad chats, rules & accountability pacts",
         icon: Users,
         group: "Navigate",
@@ -945,7 +958,7 @@ export default function App() {
       },
       {
         id: "nav-progress",
-        label: "Progress Tracker & Max PRs",
+        label: "Progress",
         hint: "Track bodyweight & PR charts",
         icon: TrendingUp,
         group: "Navigate",
@@ -955,7 +968,7 @@ export default function App() {
       },
       {
         id: "nav-hub",
-        label: "Recovery & Biometrics Hub",
+        label: "Recovery",
         hint: "Sleep, HRV, water & readiness",
         icon: Sparkles,
         group: "Navigate",
@@ -965,7 +978,7 @@ export default function App() {
       },
       {
         id: "nav-history",
-        label: "Workout History & Logs",
+        label: "Workout history",
         hint: "Review past workout sessions",
         icon: History,
         group: "Navigate",
@@ -1140,7 +1153,7 @@ export default function App() {
                   ))}
                   <RailItem
                     icon={Users}
-                    label="Tribe & Squads"
+                    label="Community"
                     active={currentView === "community"}
                     onClick={() => nav("community")}
                   />
@@ -1160,8 +1173,8 @@ export default function App() {
                     <Zap className="h-4 w-4" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-bold text-ink">Build Today's Session</span>
-                    <span className="block truncate text-[11px] font-medium text-ink-3">Adaptive Coach AI</span>
+                    <span className="block truncate text-xs font-bold text-ink">Create workout</span>
+                    <span className="block truncate text-[11px] font-medium text-ink-3">AI coach</span>
                   </div>
                 </motion.button>
 

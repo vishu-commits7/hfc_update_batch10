@@ -80,7 +80,6 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
 
     // The native account picker can legitimately stay open for a while.
     const timeoutTimer = setTimeout(() => {
-      setGoogleBusy(false);
       setError(t("auth.err.slow"));
     }, 120000);
 
@@ -89,7 +88,6 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
       clearTimeout(timeoutTimer);
       if (user) {
         track(EV.signinCompleted, { method: "google" });
-        onAuthed();
       }
     } catch (err: any) {
       clearTimeout(timeoutTimer);
@@ -150,15 +148,15 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
       </div>
 
       {/* Centered streamlined auth container */}
-      <div className="mt-6 mb-auto py-2 sm:my-auto sm:rounded-[28px] sm:border sm:border-line sm:bg-carbon sm:p-7 sm:shadow-sm">
+      <div className="mt-6 mb-auto rounded-[28px] border border-line bg-carbon p-5 shadow-sm sm:my-auto sm:p-7">
         <div className="mb-5">
           {!required && (
             <img src="/app-logo.jpg" alt="Apex Pulse" className="mb-3 h-11 w-11 rounded-2xl border border-line object-cover" />
           )}
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+          <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
             {mode === "login" ? t("auth.signIn") : mode === "signup" ? t("auth.create") : t("auth.forgot")}
           </h1>
-          <p className="mt-1 text-xs leading-relaxed text-ink-2">
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
             {mode === "login" && t("auth.sub.login")}
             {mode === "signup" && t("auth.sub.signup")}
             {mode === "reset" && t("auth.sub.reset")}
@@ -172,7 +170,7 @@ function AuthScreenInner({ onBack, onAuthed, required = false }: AuthScreenProps
               type="button"
               onClick={handleGoogleSignIn}
               disabled={googleBusy || busy || guestBusy}
-              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line-strong bg-carbon px-4 text-sm font-semibold text-ink transition hover:border-volt/50 active:scale-[0.98] disabled:opacity-50 sm:bg-graphite"
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-line-strong bg-graphite px-4 text-sm font-semibold text-ink transition hover:border-volt/50 active:scale-[0.98] disabled:opacity-50"
             >
               {googleBusy ? (
                 <Loader2 className="h-4 w-4 animate-spin text-volt" strokeWidth={1.5} />
