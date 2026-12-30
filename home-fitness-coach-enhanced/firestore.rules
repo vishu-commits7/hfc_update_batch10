@@ -110,8 +110,8 @@ service cloud.firestore {
       allow write: if false;
     }
     function isCrewAdmin(crewId, uid) {
-      let m = get(/databases/$(database)/documents/crews/$(crewId)/members/$(uid));
-      return m.exists() && m.data.role in ['owner', 'admin'];
+      let memberPath = /databases/$(database)/documents/crews/$(crewId)/members/$(uid);
+      return exists(memberPath) && get(memberPath).data.role in ['owner', 'admin'];
     }
     match /crews/{crewId} {
       allow read: if signedIn() && exists(/databases/$(database)/documents/crews/$(crewId)/members/$(request.auth.uid));

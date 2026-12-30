@@ -191,7 +191,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
           <button onClick={onClose} aria-label="Back" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink-2 active:scale-95">
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="truncate text-sm font-bold">{shown ? `@${shown.handle}` : ""}</h1>
+          <h1 className="break-all text-center text-sm font-bold leading-tight">{shown ? `@${shown.handle}` : ""}</h1>
           <div className="flex min-w-[44px] justify-end">
             {readOnly ? (
               <span className="rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-bold text-ink-2">

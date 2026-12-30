@@ -461,15 +461,16 @@ export default function App() {
   const prevAchievementCount = useRef<number | null>(null);
 
   /* ---------------------------- persistence --------------------------- */
+  const suppressPersistRef = useRef(false);
   useEffect(() => {
-    if (freshReady) localStorage.setItem("kinetic_profile", JSON.stringify(profile));
+    if (freshReady && !suppressPersistRef.current) localStorage.setItem("kinetic_profile", JSON.stringify(profile));
   }, [profile, freshReady]);
   useEffect(() => {
-    if (freshReady)
+    if (freshReady && !suppressPersistRef.current)
       localStorage.setItem("kinetic_workouts", JSON.stringify(savedWorkouts));
   }, [savedWorkouts, freshReady]);
   useEffect(() => {
-    if (freshReady) localStorage.setItem("kinetic_logs", JSON.stringify(logs));
+    if (freshReady && !suppressPersistRef.current) localStorage.setItem("kinetic_logs", JSON.stringify(logs));
   }, [logs, freshReady]);
   useEffect(() => {
     const open = () => openPaywallRef.current();
@@ -501,16 +502,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const onLogoutStart = () => {
+      suppressPersistRef.current = true;
+    };
     const onLogout = () => {
+      suppressPersistRef.current = true;
       lastUidRef.current = null;
       resetToFreshAccountState(true);
     };
+    window.addEventListener("apex-account-logout-start", onLogoutStart);
     window.addEventListener("apex-account-logout", onLogout);
-    return () => window.removeEventListener("apex-account-logout", onLogout);
+    return () => {
+      window.removeEventListener("apex-account-logout-start", onLogoutStart);
+      window.removeEventListener("apex-account-logout", onLogout);
+    };
   }, [resetToFreshAccountState]);
 
   useEffect(() => {
     const uid = user?.uid ?? null;
+    if (uid) {
+      suppressPersistRef.current = false;
+    }
     if (lastUidRef.current && uid && lastUidRef.current !== uid) {
       // Account changed directly without going through logOut() — wipe previous account's in-memory state.
       resetToFreshAccountState(false);
@@ -530,7 +542,7 @@ export default function App() {
   }, [showGoalSetup, me.uid, me.ready, me.profile?.totalWorkouts]);
 
   useEffect(() => {
-    if (freshReady) localStorage.setItem("kinetic_favorites", JSON.stringify(favorites));
+    if (freshReady && !suppressPersistRef.current) localStorage.setItem("kinetic_favorites", JSON.stringify(favorites));
   }, [favorites, freshReady]);
 
   useEffect(() => {

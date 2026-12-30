@@ -350,7 +350,7 @@ function DashboardInner({
         >
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-volt">In-progress session</p>
-            <p className="truncate text-sm font-bold text-ink">{resumeCp.workout.workoutTitle}</p>
+            <p className="text-sm font-bold leading-snug text-ink">{resumeCp.workout.workoutTitle}</p>
             <p className="font-numeric text-xs text-ink-2 tabular-nums">
               Exercise {resumeCp.currentExerciseIndex + 1} · Set {resumeCp.currentSet}
             </p>
@@ -902,10 +902,10 @@ function DashboardInner({
               <Trophy className="h-5 w-5" strokeWidth={1.5} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-ink">
+              <p className="text-sm font-bold leading-snug text-ink">
                 {milestone.title}
               </p>
-              <p className="truncate text-[11px] text-ink-3">{milestone.detail}</p>
+              <p className="text-[11px] leading-snug text-ink-3">{milestone.detail}</p>
             </div>
             <button
               type="button"

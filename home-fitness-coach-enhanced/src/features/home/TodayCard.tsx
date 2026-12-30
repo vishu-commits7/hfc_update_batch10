@@ -218,8 +218,8 @@ export default function TodayCard({
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-void/15">{action.icon}</span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-bold">{action.label}</span>
-            <span className="block truncate text-xs font-medium opacity-80">
+            <span className="block text-sm font-bold leading-snug">{action.label}</span>
+            <span className="block text-xs font-medium leading-snug opacity-85">
               {plan && plan.kind === "workout" ? `${areaLabel(plan.area)} · ${plan.minutes} min` : action.sub}
             </span>
           </span>

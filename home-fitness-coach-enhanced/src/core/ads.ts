@@ -62,6 +62,7 @@ let lastInterstitialAt = 0;
 
 let rewardedLoaded = false;
 let rewardedLoading = false;
+let rewardedInFlight = false;
 let rewardedRetries = 0;
 let rewardedRetryTimer: number | null = null;
 let rewardedState: RewardedAdState = "idle";
@@ -267,6 +268,9 @@ export async function showPostWorkoutInterstitial(
 export async function showRewardedAd(adFree = false): Promise<{ earned: boolean; reason?: string }> {
   if (adFree) return { earned: true };
   if (!adsSupported()) return { earned: true };
+  if (rewardedInFlight) {
+    return { earned: false, reason: "Reward video is already open." };
+  }
 
   const allowed = await initAds();
   if (!allowed) {
@@ -281,36 +285,48 @@ export async function showRewardedAd(adFree = false): Promise<{ earned: boolean;
     }
   }
 
+  rewardedInFlight = true;
   let earned = false;
-  const rewardedListener = await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
-    earned = true;
-  });
+  let rewardedListener: { remove: () => Promise<void> } | null = null;
+  let dismissedListener: { remove: () => Promise<void> } | null = null;
+  let failedListener: { remove: () => Promise<void> } | null = null;
+  let timeoutId: number | null = null;
 
   let settle!: () => void;
   const finished = new Promise<void>((resolve) => {
     settle = resolve;
   });
-  const dismissedListener = await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => settle());
-  const failedListener = await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => settle());
 
   try {
+    rewardedListener = await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
+      earned = true;
+    });
+    dismissedListener = await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => settle());
+    failedListener = await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => settle());
+
     rewardedLoaded = false;
     setRewardedState("loading");
-    await AdMob.showRewardVideoAd();
-    // Safety timeout in case a platform callback never fires after closing
-    await Promise.race([
-      finished,
-      new Promise<void>((resolve) => setTimeout(resolve, 1200)),
-    ]);
+    const showPromise = AdMob.showRewardVideoAd().then(() =>
+      Promise.race([
+        finished,
+        new Promise<void>((resolve) => { window.setTimeout(resolve, 1200); }),
+      ]),
+    );
+    const hardTimeout = new Promise<void>((_, reject) => {
+      timeoutId = window.setTimeout(() => reject(new Error("ad_timeout")), 90_000);
+    });
+    await Promise.race([showPromise, hardTimeout]);
     return earned
       ? { earned: true }
       : { earned: false, reason: "Watch the full video to unlock this pack for today." };
   } catch {
     return { earned: false, reason: "Reward video is preparing — try again in a moment." };
   } finally {
-    await rewardedListener.remove().catch(() => {});
-    await dismissedListener.remove().catch(() => {});
-    await failedListener.remove().catch(() => {});
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
+    rewardedInFlight = false;
+    await rewardedListener?.remove().catch(() => {});
+    await dismissedListener?.remove().catch(() => {});
+    await failedListener?.remove().catch(() => {});
     // Preload the next rewarded video immediately so follow-up unlocks feel instant.
     rewardedRetries = 0;
     void preloadRewarded();

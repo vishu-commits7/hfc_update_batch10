@@ -53,7 +53,7 @@ import { tapFeedback } from "../../core/haptics";
 
 export default function CrewView({ meUid, meName }: { meUid: string; meName: string }) {
   const { id: crewId, failed: idFailed, retry: retryId } = useCrewId(meUid);
-  const { crew, members, msgs, requests, bans, failed: crewFailed, sideFailed, retry: retryCrew } = useCrew(crewId);
+  const { crew, members, msgs, requests, bans, failed: crewFailed, sideFailed, retry: retryCrew } = useCrew(crewId, meUid);
   const [tab, setTab] = useState<"chat" | "board" | "manage">("chat");
   const [name, setName] = useState("");
   const [createDesc, setCreateDesc] = useState("");
@@ -229,7 +229,7 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h2 className="truncate text-base font-extrabold text-ink">{crew.name}</h2>
+              <h2 className="break-words text-base font-extrabold leading-snug text-ink">{crew.name}</h2>
               {isOwner ? (
                 <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-bold text-volt">
                   <Crown className="h-2.5 w-2.5" /> Owner
@@ -277,12 +277,12 @@ export default function CrewView({ meUid, meName }: { meUid: string; meName: str
                   void tapFeedback();
                   setTab(id);
                 }}
-                className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg transition ${
+                className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 transition ${
                   active ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
+                <span className="whitespace-nowrap">{label}</span>
               </button>
             );
           })}

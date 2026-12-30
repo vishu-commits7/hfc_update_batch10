@@ -82,7 +82,7 @@ export default function HydrationTrackerCard() {
           disabled={glasses <= 0}
           onClick={() => adjust(-1)}
           aria-label="Remove one glass of water"
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:text-ink disabled:opacity-35"
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-graphite text-ink-2 transition hover:text-ink disabled:opacity-35"
         >
           <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
         </motion.button>
@@ -92,7 +92,7 @@ export default function HydrationTrackerCard() {
           transition={SPRING_SNAP}
           onClick={() => adjust(1)}
           aria-label="Add one glass of water"
-          className={`flex h-9 min-w-0 flex-1 justify-center whitespace-nowrap cursor-pointer items-center gap-1 rounded-xl px-2 text-xs font-semibold transition ${
+          className={`flex h-11 min-w-0 flex-1 justify-center whitespace-nowrap cursor-pointer items-center gap-1 rounded-xl px-2 text-xs font-semibold transition ${
             goalReached
               ? "border border-emerald/30 bg-emerald/15 text-emerald"
               : "bg-volt/15 text-volt hover:bg-volt/25"

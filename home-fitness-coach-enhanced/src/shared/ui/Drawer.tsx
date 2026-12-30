@@ -8,7 +8,7 @@ import {
   scrimVariants,
   sheetVariants,
 } from "../../design/motion";
-import { useIsTablet } from "../../hooks/useMediaQuery";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
 
 export interface DrawerProps {
   open: boolean;
@@ -49,7 +49,7 @@ export function Drawer({
   children,
   width = 440,
 }: DrawerProps) {
-  const isTablet = useIsTablet();
+  const isTablet = useIsDesktop();
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -145,7 +145,7 @@ export function Drawer({
               "absolute flex flex-col border border-line shadow-2xl outline-none",
               isTablet
                 ? "right-0 top-0 h-full rounded-l-2xl2 border-y-0 border-r-0"
-                : "inset-x-0 bottom-0 max-h-[88vh] rounded-t-2xl2 border-x-0 border-b-0",
+                : "inset-x-0 bottom-0 mx-auto max-h-[88vh] w-full max-w-[480px] rounded-t-2xl2 border-x-0 border-b-0",
             ].join(" ")}
             style={{
               width: isTablet ? Math.min(width, 560) : undefined,

@@ -129,7 +129,7 @@ export function useCrewId(meUid: string) {
   return { id, failed, retry: () => { setId(undefined); setTryN(n => n + 1); } };
 }
 
-export function useCrew(crewId: string | null | undefined) {
+export function useCrew(crewId: string | null | undefined, viewerUid?: string | null) {
   const [crew, setCrew] = useState<Crew | null>(null);
   const [members, setMembers] = useState<CrewMember[]>([]);
   const [msgs, setMsgs] = useState<CrewMsg[]>([]);
@@ -163,13 +163,30 @@ export function useCrew(crewId: string | null | undefined) {
             : null,
         } : null);
       }, () => setFailed(true)),
-      onSnapshot(collection(db, "crews", crewId, "members"), s => setMembers(s.docs.map(d => {
+      onSnapshot(query(collection(db, "crews", crewId, "members"), fsLimit(50)), s => setMembers(s.docs.map(d => {
         const x = d.data();
         const role: CrewRole = x.role === "owner" ? "owner" : x.role === "admin" ? "admin" : "member";
         return { uid: d.id, name: x.name || "Athlete", avatar: x.avatar ?? null, role, weekId: x.weekId || "", weekWorkouts: Number(x.weekWorkouts || 0) } as CrewMember;
       })), () => setSideFailed(true)),
       onSnapshot(query(collection(db, "crews", crewId, "messages"), orderBy("at", "desc"), fsLimit(80)), s =>
         setMsgs(s.docs.map(d => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, from: x.from, name: x.name || "Athlete", text: x.text || "", at: toMs(x.at) } as CrewMsg; }).reverse()), () => setSideFailed(true)),
+    ];
+    return () => un.forEach(u => u());
+  }, [crewId, tryN]);
+
+  // Only subscribe to admin-only moderation queues when the viewer is owner or admin.
+  const viewerIsAdmin = Boolean(
+    viewerUid &&
+      crew &&
+      (crew.ownerUid === viewerUid || members.some((m) => m.uid === viewerUid && m.role === "admin")),
+  );
+  useEffect(() => {
+    if (DEMO || !crewId || !viewerIsAdmin) {
+      setRequests([]);
+      setBans([]);
+      return;
+    }
+    const un = [
       onSnapshot(query(collection(db, "crews", crewId, "requests"), fsLimit(50)), s => setRequests(s.docs.map(d => {
         const x = d.data();
         return { uid: d.id, name: x.name || "Athlete", avatar: x.avatar ?? null, requestedAt: toMs(x.requestedAt) } as CrewJoinRequest;
@@ -180,7 +197,8 @@ export function useCrew(crewId: string | null | undefined) {
       })), () => setBans([])),
     ];
     return () => un.forEach(u => u());
-  }, [crewId, tryN]);
+  }, [crewId, viewerIsAdmin, tryN]);
+
   return { crew, members, msgs, requests, bans, failed, sideFailed, retry: () => setTryN(n => n + 1) };
 }
 

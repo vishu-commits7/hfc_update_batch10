@@ -336,12 +336,19 @@ export function clearAccountLocalState(uid?: string | null) {
 
 export async function logOut() {
   const prevUid = auth.currentUser?.uid ?? null;
+  if (typeof window !== "undefined") {
+    // Tell App persistence effects to stop writing stale state before storage is wiped.
+    window.dispatchEvent(new Event("apex-account-logout-start"));
+  }
   clearSharedQueries(); // cached boards belong to the account that loaded them
   clearCallCache(); // remembered server answers too
-  clearAccountLocalState(prevUid);
-  await signOut(auth);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("apex-account-logout"));
+  try {
+    await signOut(auth);
+  } finally {
+    clearAccountLocalState(prevUid);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("apex-account-logout"));
+    }
   }
 }
 

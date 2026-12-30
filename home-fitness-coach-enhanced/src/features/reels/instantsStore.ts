@@ -437,12 +437,20 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
   const key = `${uid ?? ""}|${friendKey}|${followeeKey}`;
   if (key === activeSubKey && stopSubs) return;
 
+  const uidChanged = store.uid !== (uid ?? null);
   stopSubs?.();
   stopSubs = null;
   activeSubKey = key;
   instantBuckets.clear();
-  for (const k of [...storyBuckets.keys()]) {
-    if (!k.startsWith("w:")) storyBuckets.delete(k);
+  if (uidChanged || !uid) {
+    // Purge all retained profile Story listeners & buckets on sign-out or account switch.
+    watchedStoryUnsubs.forEach((entry) => entry.unsub());
+    watchedStoryUnsubs.clear();
+    storyBuckets.clear();
+  } else {
+    for (const k of [...storyBuckets.keys()]) {
+      if (!k.startsWith("w:")) storyBuckets.delete(k);
+    }
   }
 
   const initialSeen = loadSeenMap(uid ?? null);

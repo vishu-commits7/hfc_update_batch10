@@ -56,37 +56,39 @@ export const crewCreate = onCall(async (req) => {
   if (name.length < 3) throw new HttpsError("invalid-argument", "Crew name needs at least 3 characters.");
   const description = cleanDesc(req.data?.description);
   const rules = cleanRules(req.data?.rules);
-  const me = await profileOf(uid);
-  if (me.crewId) throw new HttpsError("failed-precondition", "Leave your current crew first.");
   const ref = db.collection("crews").doc();
-  const batch = db.batch();
-  batch.set(ref, {
-    name,
-    description,
-    rules,
-    ownerUid: uid,
-    memberCount: 1,
-    maxMembers: DEFAULT_MAX_MEMBERS,
-    weeklyGoal: 15,
-    weekId: "",
-    weekWorkouts: 0,
-    announcementOnly: false,
-    requireApproval: false,
-    pinnedMessage: null,
-    inviteCode: makeCode(),
-    createdAt: FieldValue.serverTimestamp(),
+  const userRef = db.doc(`users/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const uSnap = await tx.get(userRef);
+    if (uSnap.data()?.crewId) throw new HttpsError("failed-precondition", "Leave your current crew first.");
+    const u = uSnap.data() ?? {};
+    tx.set(ref, {
+      name,
+      description,
+      rules,
+      ownerUid: uid,
+      memberCount: 1,
+      maxMembers: DEFAULT_MAX_MEMBERS,
+      weeklyGoal: 15,
+      weekId: "",
+      weekWorkouts: 0,
+      announcementOnly: false,
+      requireApproval: false,
+      pinnedMessage: null,
+      inviteCode: makeCode(),
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.set(ref.collection("members").doc(uid), {
+      uid,
+      name: String(u.displayName || "Athlete"),
+      avatar: (u.avatarUrl as string) ?? null,
+      role: "owner",
+      joinedAt: FieldValue.serverTimestamp(),
+      weekWorkouts: 0,
+      weekId: "",
+    });
+    tx.set(userRef, { crewId: ref.id }, { merge: true });
   });
-  batch.set(ref.collection("members").doc(uid), {
-    uid,
-    name: me.name,
-    avatar: me.avatar,
-    role: "owner",
-    joinedAt: FieldValue.serverTimestamp(),
-    weekWorkouts: 0,
-    weekId: "",
-  });
-  batch.set(db.doc(`users/${uid}`), { crewId: ref.id }, { merge: true });
-  await batch.commit();
   return { id: ref.id };
 });
 
@@ -94,15 +96,18 @@ export const crewJoin = onCall(async (req) => {
   const uid = uidOf(req);
   const code = String(req.data?.code || "").trim().toUpperCase();
   if (!/^[A-Z2-9]{6}$/.test(code)) throw new HttpsError("invalid-argument", "That invite code isn't valid.");
-  const me = await profileOf(uid);
-  if (me.crewId) throw new HttpsError("failed-precondition", "Leave your current crew first.");
   const found = await db.collection("crews").where("inviteCode", "==", code).limit(1).get();
   if (found.empty) throw new HttpsError("not-found", "No crew with that code.");
   const cref = found.docs[0].ref;
+  const userRef = db.doc(`users/${uid}`);
   const result = await db.runTransaction(async (tx) => {
-    const c = await tx.get(cref);
+    const [c, uSnap] = await Promise.all([tx.get(cref), tx.get(userRef)]);
+    if (uSnap.data()?.crewId) throw new HttpsError("failed-precondition", "Leave your current crew first.");
     if (!c.exists) throw new HttpsError("not-found", "Crew not found.");
     const data = c.data()!;
+    const u = uSnap.data() ?? {};
+    const displayName = String(u.displayName || "Athlete");
+    const avatar = (u.avatarUrl as string) ?? null;
     const cap = Math.max(MIN_MEMBERS, Math.min(HARD_MAX_MEMBERS, Number(data.maxMembers || DEFAULT_MAX_MEMBERS)));
     if (Number(data.memberCount || 0) >= cap) throw new HttpsError("resource-exhausted", "This crew is full.");
     const [blocked, banned] = await Promise.all([
@@ -114,8 +119,8 @@ export const crewJoin = onCall(async (req) => {
     if (data.requireApproval === true) {
       tx.set(cref.collection("requests").doc(uid), {
         uid,
-        name: me.name,
-        avatar: me.avatar,
+        name: displayName,
+        avatar,
         requestedAt: FieldValue.serverTimestamp(),
       });
       return { id: cref.id, pending: true };
@@ -124,14 +129,14 @@ export const crewJoin = onCall(async (req) => {
     tx.update(cref, { memberCount: FieldValue.increment(1) });
     tx.set(cref.collection("members").doc(uid), {
       uid,
-      name: me.name,
-      avatar: me.avatar,
+      name: displayName,
+      avatar,
       role: "member",
       joinedAt: FieldValue.serverTimestamp(),
       weekWorkouts: 0,
       weekId: "",
     });
-    tx.set(db.doc(`users/${uid}`), { crewId: cref.id }, { merge: true });
+    tx.set(userRef, { crewId: cref.id }, { merge: true });
     return { id: cref.id, pending: false };
   });
   return result;
@@ -182,15 +187,44 @@ export const crewKick = onCall(async (req) => {
   const uid = uidOf(req);
   const target = String(req.data?.uid || "");
   const ban = req.data?.ban === true;
-  const { crewId, cref, crew, role } = await requireCrewRole(uid, ["owner", "admin"]);
-  if (target === uid) throw new HttpsError("invalid-argument", "Use Leave instead.");
-  const targetMem = await cref.collection("members").doc(target).get();
-  if (!targetMem.exists) throw new HttpsError("not-found", "Not in your crew.");
-  if (target === crew.ownerUid) throw new HttpsError("permission-denied", "Cannot remove the crew owner.");
-  if (role === "admin" && targetMem.data()?.role === "admin") {
-    throw new HttpsError("permission-denied", "Only the owner can remove another admin.");
-  }
-  await removeMember(crewId, target, ban, String(targetMem.data()?.name || "Athlete"));
+  if (!target || target === uid) throw new HttpsError("invalid-argument", "Use Leave instead.");
+  const { crewId, cref } = await requireCrewRole(uid, ["owner", "admin"]);
+
+  await db.runTransaction(async (tx) => {
+    const [cSnap, actorSnap, targetSnap, membersSnap] = await Promise.all([
+      tx.get(cref),
+      tx.get(cref.collection("members").doc(uid)),
+      tx.get(cref.collection("members").doc(target)),
+      tx.get(cref.collection("members").orderBy("joinedAt", "asc").limit(HARD_MAX_MEMBERS)),
+    ]);
+    if (!cSnap.exists || !actorSnap.exists) throw new HttpsError("permission-denied", "Not authorized.");
+    if (!targetSnap.exists) throw new HttpsError("not-found", "Not in your crew.");
+    const cData = cSnap.data()!;
+    const actorRole: CrewRole =
+      cData.ownerUid === uid ? "owner" : actorSnap.data()?.role === "admin" ? "admin" : "member";
+    if (actorRole === "member") {
+      throw new HttpsError("permission-denied", "Only the crew owner or admins can do that.");
+    }
+    if (target === cData.ownerUid) {
+      throw new HttpsError("permission-denied", "Cannot remove the crew owner.");
+    }
+    if (actorRole === "admin" && targetSnap.data()?.role === "admin") {
+      throw new HttpsError("permission-denied", "Only the owner can remove another admin.");
+    }
+    const restCount = membersSnap.docs.filter((m) => m.id !== target).length;
+    tx.delete(cref.collection("members").doc(target));
+    tx.set(db.doc(`users/${target}`), { crewId: FieldValue.delete() }, { merge: true });
+    if (ban) {
+      tx.set(cref.collection("bans").doc(target), {
+        uid: target,
+        name: String(targetSnap.data()?.name || "Athlete").slice(0, 60),
+        bannedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    if (restCount > 0) tx.update(cref, { memberCount: restCount });
+  });
+  const left = await db.collection(`crews/${crewId}/members`).limit(1).get();
+  if (left.empty) await db.recursiveDelete(cref);
   return { ok: true };
 });
 
@@ -253,10 +287,14 @@ export const crewTransferOwner = onCall(async (req) => {
   const { cref } = await requireCrewRole(uid, ["owner"]);
   if (!target || target === uid) throw new HttpsError("invalid-argument", "Select another crew member.");
   await db.runTransaction(async (tx) => {
-    const [tSnap, mySnap] = await Promise.all([
+    const [cSnap, tSnap, mySnap] = await Promise.all([
+      tx.get(cref),
       tx.get(cref.collection("members").doc(target)),
       tx.get(cref.collection("members").doc(uid)),
     ]);
+    if (!cSnap.exists || cSnap.data()?.ownerUid !== uid) {
+      throw new HttpsError("permission-denied", "Only the current crew owner can transfer ownership.");
+    }
     if (!tSnap.exists || !mySnap.exists) throw new HttpsError("not-found", "Member not found.");
     tx.update(cref, { ownerUid: target });
     tx.update(tSnap.ref, { role: "owner" });
@@ -281,16 +319,36 @@ export const crewRespondRequest = onCall(async (req) => {
   const reqRef = cref.collection("requests").doc(target);
 
   await db.runTransaction(async (tx) => {
-    const [cSnap, rSnap] = await Promise.all([tx.get(cref), tx.get(reqRef)]);
+    // Perform ALL reads before ANY writes (Firestore transaction requirement).
+    const uRef = db.doc(`users/${target}`);
+    const [cSnap, rSnap, actorSnap, uSnap] = await Promise.all([
+      tx.get(cref),
+      tx.get(reqRef),
+      tx.get(cref.collection("members").doc(uid)),
+      tx.get(uRef),
+    ]);
+    if (!cSnap.exists || !actorSnap.exists) {
+      throw new HttpsError("permission-denied", "Only crew admins can manage join requests.");
+    }
+    const cData = cSnap.data()!;
+    const actorRole: CrewRole =
+      cData.ownerUid === uid ? "owner" : actorSnap.data()?.role === "admin" ? "admin" : "member";
+    if (actorRole === "member") {
+      throw new HttpsError("permission-denied", "Only the crew owner or admins can do that.");
+    }
     if (!rSnap.exists) return;
-    tx.delete(reqRef);
-    if (!accept || !cSnap.exists) return;
-    const data = cSnap.data()!;
-    const cap = Math.max(MIN_MEMBERS, Math.min(HARD_MAX_MEMBERS, Number(data.maxMembers || DEFAULT_MAX_MEMBERS)));
-    if (Number(data.memberCount || 0) >= cap) throw new HttpsError("resource-exhausted", "Crew is full.");
-    const uSnap = await tx.get(db.doc(`users/${target}`));
-    if (uSnap.data()?.crewId) throw new HttpsError("failed-precondition", "User already joined another crew.");
+    if (!accept) {
+      tx.delete(reqRef);
+      return;
+    }
+    const cap = Math.max(MIN_MEMBERS, Math.min(HARD_MAX_MEMBERS, Number(cData.maxMembers || DEFAULT_MAX_MEMBERS)));
+    if (Number(cData.memberCount || 0) >= cap) throw new HttpsError("resource-exhausted", "Crew is full.");
+    if (uSnap.data()?.crewId) {
+      tx.delete(reqRef);
+      throw new HttpsError("failed-precondition", "User already joined another crew.");
+    }
     const r = rSnap.data()!;
+    tx.delete(reqRef);
     tx.update(cref, { memberCount: FieldValue.increment(1) });
     tx.set(cref.collection("members").doc(target), {
       uid: target,
@@ -301,7 +359,7 @@ export const crewRespondRequest = onCall(async (req) => {
       weekWorkouts: 0,
       weekId: "",
     });
-    tx.set(db.doc(`users/${target}`), { crewId }, { merge: true });
+    tx.set(uRef, { crewId }, { merge: true });
   });
   return { ok: true };
 });
