@@ -26,6 +26,7 @@ import { db, auth } from "../../core/firebase";
 import { callFn } from "../../core/functions";
 
 export const AVATAR_KEY = "apex_user_avatar";
+export const avatarKeyForUid = (uid?: string | null) => (uid ? `${AVATAR_KEY}:${uid}` : null);
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
@@ -55,8 +56,10 @@ export function friendlySocialError(err: unknown): string {
   return msg || "Something went wrong. Please try again.";
 }
 
-function readLocalAvatar(): string | null {
-  try { return localStorage.getItem(AVATAR_KEY); } catch { return null; }
+function readLocalAvatar(uid?: string | null): string | null {
+  const key = avatarKeyForUid(uid);
+  if (!key) return null;
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
 /* ------------------------------------------------------------------ */
@@ -102,7 +105,7 @@ export async function ensureProfile(user: User): Promise<SocialProfile> {
   const badName = (n?: string | null) => !n || /^user[_ -]?not[_ -]?found/i.test(n.trim()) || !n.trim();
   const fallbackName = !badName(user.displayName) ? user.displayName! : (user.email?.split("@")[0] || "Athlete");
   const snap = await withTimeout(getDoc(ref), 9000, "Loading profile");
-  const localAvatar = readLocalAvatar();
+  const localAvatar = readLocalAvatar(user.uid);
 
   if (!snap.exists()) {
     const displayName = fallbackName;

@@ -6,22 +6,27 @@ import { DEMO, demoIdentity } from "../../core/demo";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useAuthUser } from "../../core/useAuth";
 import {
-  AVATAR_KEY, ensureProfile, subscribeProfile, subscribeFollowEdges, slugHandle, updateMyProfile,
+  AVATAR_KEY, avatarKeyForUid, ensureProfile, subscribeProfile, subscribeFollowEdges, slugHandle, updateMyProfile,
   type SocialProfile, type FollowEdges,
 } from "./social";
 import { compressImageToDataUrl } from "../../core/imageCompress";
 
 /* ------------------------------ avatar ------------------------------ */
 
-export function readLocalAvatar(): string | null {
-  try { return localStorage.getItem(AVATAR_KEY); } catch { return null; }
+export function readLocalAvatar(uid?: string | null): string | null {
+  const key = avatarKeyForUid(uid);
+  if (!key) return null;
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
-/** Compresses a picked photo, stores it on-device, and (if signed in) on the profile. */
+/** Compresses a picked photo, stores it scoped to `uid`, and (if signed in) on the profile. */
 export async function setMyAvatarFromFile(file: File, uid?: string | null): Promise<string> {
   const dataUrl = await compressImageToDataUrl(file, 384, 0.8);
+  const key = avatarKeyForUid(uid);
   try {
-    localStorage.setItem(AVATAR_KEY, dataUrl);
+    // Drop legacy unscoped key so another account can never inherit this photo.
+    localStorage.removeItem(AVATAR_KEY);
+    if (key) localStorage.setItem(key, dataUrl);
   } catch { /* storage full: still shown this session via the event below */ }
   window.dispatchEvent(new Event("apex-avatar-changed"));
   if (uid) {
@@ -76,6 +81,22 @@ export interface MyIdentity {
   ready: boolean;
 }
 
+function stopEdges() {
+  edgesUnsub?.();
+  edgesUnsub = null;
+  edgesUid = null;
+  edges = EMPTY;
+  edgeListeners.forEach(l => l());
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("apex-account-logout", () => {
+    stopMine();
+    stopEdges();
+    window.dispatchEvent(new Event("apex-avatar-changed"));
+  });
+}
+
 export function useMyIdentity(): MyIdentity {
   // DEMO is fixed for the life of the page, so this branch never changes the order of hooks
   return DEMO ? demoIdentity : useRealIdentity();
@@ -109,7 +130,7 @@ function useRealIdentity(): MyIdentity {
     loading,
     name,
     handle: p?.handle || (user ? `${slugHandle(name)}_${user.uid.slice(0, 4).toLowerCase()}` : "athlete"),
-    avatar: readLocalAvatar() || p?.avatarUrl || user?.photoURL || null,
+    avatar: readLocalAvatar(user?.uid) || p?.avatarUrl || user?.photoURL || null,
     bio: p?.bio || "",
     profile: p,
     ready: snap.ready || !user,

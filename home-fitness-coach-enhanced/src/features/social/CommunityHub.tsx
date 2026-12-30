@@ -35,8 +35,9 @@ import {
   toggleLike,
   type CommunityPost,
 } from "./community";
-import { friendlySocialError } from "./social";
-import { useMyIdentity } from "./useSocial";
+import { friendlySocialError, listFollowersToFriend } from "./social";
+import { useFollowEdges, useMyIdentity } from "./useSocial";
+import FriendsTab from "./FriendsTab";
 import { InstantViewerModal } from "../reels/InstantModals";
 import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
@@ -210,7 +211,14 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
   const { uid: instantUid, getStoryRingState, getStoriesForUser, markInstantViewed, removeInstant, retryInstantSync } = useUserInstants();
   const [viewingStories, setViewingStories] = useState<UserInstant[] | null>(null);
 
-  const [tab, setTab] = useState<"lobby" | "squads">("lobby");
+  const edges = useFollowEdges();
+  const pendingFriendCount = useMemo(
+    () =>
+      [...edges.incoming.values()].filter((s) => s === "pending").length +
+      listFollowersToFriend(edges).length,
+    [edges],
+  );
+  const [tab, setTab] = useState<"lobby" | "friends" | "squads">("lobby");
   const [activeChannel, setActiveChannel] = useState<string>("lobby");
 
   // Demo-mode local state (used ONLY in ?demo=1 or signed-out preview)
@@ -560,31 +568,48 @@ export default function CommunityHub({ onBack, onOpenArena, onSignIn }: Communit
         </div>
       )}
 
-      {/* Top Mode Switcher: Common Chat / Squads */}
-      <div className="mb-3 grid shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-line bg-carbon p-1">
+      {/* Top Mode Switcher: Feed / Friends / Squads */}
+      <div className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-2xl border border-line bg-carbon p-1">
         <button
           type="button"
           onClick={() => { void tapFeedback(); setTab("lobby"); }}
-          className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
+          className={`flex min-h-[40px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
             tab === "lobby" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
           }`}
         >
-          <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>{currentSquad ? "Squad Chat" : isCloud ? "Live Feed" : "Common Chat"}</span>
+          <MessageSquare className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+          <span className="truncate">{currentSquad ? "Chat" : "Feed"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { void tapFeedback(); setTab("friends"); }}
+          className={`relative flex min-h-[40px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition-transform active:scale-[0.98] ${
+            tab === "friends" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
+          }`}
+        >
+          <Users className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+          <span className="truncate">Friends</span>
+          {pendingFriendCount > 0 && (
+            <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+              {pendingFriendCount}
+            </span>
+          )}
         </button>
         <button
           type="button"
           onClick={() => { void tapFeedback(); setTab("squads"); }}
-          className={`font-numeric flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold tabular-nums transition-transform active:scale-[0.98] ${
+          className={`font-numeric flex min-h-[40px] items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold tabular-nums transition-transform active:scale-[0.98] ${
             tab === "squads" ? "bg-volt text-void" : "text-ink-2 hover:text-ink"
           }`}
         >
-          <Users className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>{isCloud ? "Squads" : `Squads & Rules (${squads.length})`}</span>
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+          <span className="truncate">{isCloud ? "Squads" : `Squads (${squads.length})`}</span>
         </button>
       </div>
 
-      {tab === "squads" ? (
+      {tab === "friends" ? (
+        <FriendsTab onSignIn={onSignIn} onOpenArena={onOpenArena} />
+      ) : tab === "squads" ? (
         isCloud && me.uid ? (
           <div className="no-scrollbar flex-1 overflow-x-hidden overflow-y-auto px-0.5 pb-4">
             <Suspense fallback={<SkeletonRows rows={4} />}>

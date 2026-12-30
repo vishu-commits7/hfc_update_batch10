@@ -2,6 +2,7 @@ package com.homefitnesscoach.app;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.Window;
 
@@ -34,6 +35,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ApexAnalyticsPlugin.class);
         ApexAppCheckPlugin.install(this);
         super.onCreate(savedInstanceState);
+        // Ensure launch theme background is never left behind the WebView or top safe-area inset.
+        setTheme(R.style.AppTheme_NoActionBar);
         applySystemBarStyle(lightStatusIcons);
         // Follow the system font size (Settings > Display > Font size), capped so layouts stay usable.
         float fs = getResources().getConfiguration().fontScale;
@@ -64,7 +67,9 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             Window window = activity.getWindow();
             if (window == null) return;
-            window.getDecorView().setBackgroundColor(lightIcons ? DARK_BAR_BG : LIGHT_BAR_BG);
+            int bg = lightIcons ? DARK_BAR_BG : LIGHT_BAR_BG;
+            window.setBackgroundDrawable(new ColorDrawable(bg));
+            window.getDecorView().setBackgroundColor(bg);
             WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(window, window.getDecorView());
             if (controller != null) {

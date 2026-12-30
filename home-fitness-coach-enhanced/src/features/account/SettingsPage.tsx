@@ -99,6 +99,7 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
   const [showTerms, setShowTerms] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
   const [showNotifSettings, setShowNotifSettings] = useState(false);
+  const [notifPermError, setNotifPermError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [socialPrefs, setSocialPrefs] = useState<SocialNotifPrefs>(() => loadSocialPrefs());
   const setSocial = async (patch: Partial<SocialNotifPrefs>) => {
@@ -139,9 +140,11 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
     if (turningOn) {
       const granted = await requestNotificationPermission();
       if (!granted) {
+        setNotifPermError(t("set.notifsDenied"));
         setToast(t("set.notifsDenied"));
         return;
       }
+      setNotifPermError(null);
     }
     setNotifPrefs(next);
     saveNotificationPrefs(next);
@@ -450,6 +453,7 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
           setSocial={setSocial}
           notifPrefs={notifPrefs}
           updateNotifPrefs={updateNotifPrefs}
+          permError={notifPermError}
         />
       )}
       {showPolicy && <ContentPolicySheet onClose={() => setShowPolicy(false)} />}
@@ -517,7 +521,7 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
       )}
 
       {toast && (
-        <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-carbon border border-line px-5 py-2.5 text-xs font-bold text-ink shadow-xl">
+        <div className="fixed bottom-24 left-1/2 z-[350] -translate-x-1/2 rounded-full bg-carbon border border-line px-5 py-2.5 text-xs font-bold text-ink shadow-xl">
           {toast}
         </div>
       )}

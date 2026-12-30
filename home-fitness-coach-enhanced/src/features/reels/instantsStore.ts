@@ -318,11 +318,12 @@ function scheduleSeenCloudSync(uid: string | null) {
 }
 
 /**
- * Live-subscribes to one specific user's 24h Profile Stories (`userStories`).
- * Enforced server-side by `ownerIsPublic(ownerUid) || accepted(me, ownerUid) || ownerUid == me`.
+ * Live-subscribes to one specific user's 24h Profile Stories (`userStories`) and active 6h Instants (`friendInstants`).
+ * Fixes auth-state race by falling back to `auth.currentUser?.uid` before `store.uid` finishes syncing.
  */
 export function retainProfileStories(targetUid: string | null | undefined): () => void {
-  if (!targetUid || DEMO || !store.uid) return () => {};
+  const viewerUid = store.uid ?? activeUid();
+  if (!targetUid || DEMO || !viewerUid) return () => {};
   const existing = watchedStoryUnsubs.get(targetUid);
   if (existing) {
     existing.refs += 1;
@@ -341,7 +342,7 @@ export function retainProfileStories(targetUid: string | null | undefined): () =
   }
 
   const minExpires = Date.now() + EXPIRY_QUERY_GRACE_MS;
-  const unsub = onSnapshot(
+  const unsubStories = onSnapshot(
     query(
       collection(db, "userStories"),
       where("ownerUid", "==", targetUid),
@@ -367,7 +368,7 @@ export function retainProfileStories(targetUid: string | null | undefined): () =
       console.warn("userStories watch notice:", err);
     },
   );
-  const entry = { refs: 1, unsub };
+  const entry = { refs: 1, unsub: unsubStories };
   watchedStoryUnsubs.set(targetUid, entry);
   let released = false;
   return () => {
@@ -502,9 +503,10 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
     ),
   );
 
-  // 2) Mutual Friends' 6h Instants (`friendInstants`, max 20 live listeners)
-  const friends = friendKey ? friendKey.split(",").filter(Boolean).slice(0, 20) : [];
-  friends.forEach((fid) => {
+  // 2) Mutual Friends' 6h Instants ONLY (`friendInstants`, max 30 live listeners; matches firestore.rules).
+  const friends = friendKey ? friendKey.split(",").filter(Boolean) : [];
+  const instantPeers = [...new Set(friends)].slice(0, 30);
+  instantPeers.forEach((fid) => {
     unsubs.push(
       onSnapshot(
         query(
@@ -556,8 +558,8 @@ function syncSub(uid: string | null, friendKey: string, followeeKey: string) {
     ),
   );
 
-  // 4) Followees' & Friends' 24h Profile Stories (`userStories`, max 20 live listeners for avatar rings)
-  const storyPeers = [...new Set([...friends, ...(followeeKey ? followeeKey.split(",").filter(Boolean) : [])])].slice(0, 20);
+  // 4) Followees' & Friends' 24h Profile Stories (`userStories`, max 30 live listeners for avatar rings)
+  const storyPeers = [...new Set([...friends, ...(followeeKey ? followeeKey.split(",").filter(Boolean) : [])])].slice(0, 30);
   storyPeers.forEach((pid) => {
     unsubs.push(
       onSnapshot(
@@ -883,6 +885,24 @@ export function useUserInstants() {
     [instantsByUser],
   );
 
+  const getInstantRingState = useCallback(
+    (targetUid: string | null | undefined): "unseen" | "seen" | "none" => {
+      if (!targetUid) return "none";
+      const grp = instantsByUser.get(targetUid);
+      if (!grp || grp.items.length === 0) return "none";
+      return grp.hasUnseen ? "unseen" : "seen";
+    },
+    [instantsByUser],
+  );
+
+  const getInstantsForUser = useCallback(
+    (targetUid: string | null | undefined): UserInstant[] => {
+      if (!targetUid) return [];
+      return instantsByUser.get(targetUid)?.items ?? [];
+    },
+    [instantsByUser],
+  );
+
   const getStoriesForUser = useCallback(
     (targetUid: string | null | undefined): UserInstant[] => {
       if (!targetUid) return [];
@@ -1073,7 +1093,9 @@ export function useUserInstants() {
     hasUnseenStoryForUser,
     getStoryRingState,
     hasUnseenInstantForUser,
+    getInstantRingState,
     getStoriesForUser,
+    getInstantsForUser,
     lastSyncError: state.lastSyncError,
     clearSyncError,
     addInstant,

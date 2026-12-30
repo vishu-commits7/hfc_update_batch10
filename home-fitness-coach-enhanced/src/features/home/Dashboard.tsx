@@ -30,6 +30,7 @@ import { ACHIEVEMENTS, computeUnlockedAchievements } from "../progress/achieveme
 import { detectNewMilestone, type Milestone } from "../progress/milestones";
 import DashboardInsights from "./DashboardInsights";
 import HydrationTrackerCard from "./HydrationTrackerCard";
+import BonusCooldownCard from "../workout/BonusCooldownCard";
 import { milestoneCard, streakCard, type FlexCardData } from "../progress/flexCard";
 import FlexCardSheet from "../progress/FlexCardSheet";
 import { computeAnalytics } from "../progress/analytics";
@@ -84,6 +85,7 @@ interface DashboardProps {
   onNavigate: (view: NavTarget) => void;
   onResetAllData: () => void;
   isPremium?: boolean;
+  adFree?: boolean;
   onTogglePremium?: (value: boolean) => void;
   favorites?: string[];
   onEditProfile?: () => void;
@@ -142,6 +144,7 @@ function DashboardInner({
   onNavigate,
   onResetAllData: _onResetAllData,
   isPremium: _isPremium = true,
+  adFree = false,
   favorites: _favorites = [],
   onEditProfile: _onEditProfile,
   onOpenAnalytics: _onOpenAnalytics,
@@ -179,7 +182,6 @@ function DashboardInner({
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingOwnerUid, setViewingOwnerUid] = useState<string | null>(null);
   const [viewingInitialIdx, setViewingInitialIdx] = useState(0);
-  const [showViewedPeers, setShowViewedPeers] = useState(false);
   const [storyProfileUid, setStoryProfileUid] = useState<string | null>(null);
   const [findFriendsOpen, setFindFriendsOpen] = useState(false);
 
@@ -454,21 +456,16 @@ function DashboardInner({
         <HydrationTrackerCard />
       </motion.div>
 
+      <motion.div variants={staggerChild} className="w-full">
+        <BonusCooldownCard adFree={adFree} />
+      </motion.div>
+
       {/* ====================== INSTANTS ====================== */}
       <motion.div variants={staggerChild} className="w-full">
         <div className="mb-2 flex items-center justify-between px-0.5">
           <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">
             Instants
           </span>
-          {seenPeerGroups.length > 0 && (
-            <button
-              type="button"
-              onClick={() => { tapFeedback(); setShowViewedPeers((v) => !v); }}
-              className="rounded-full border border-line bg-graphite px-2.5 py-0.5 text-[10px] font-semibold text-ink-3 hover:text-ink"
-            >
-              {showViewedPeers ? "Hide viewed" : `Viewed (${seenPeerGroups.length})`}
-            </button>
-          )}
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -488,12 +485,12 @@ function DashboardInner({
             </span>
           </button>
 
-          {(myStoryGroup || unseenPeerGroups.length > 0 || (showViewedPeers && seenPeerGroups.length > 0) || (myIdentity.signedIn && friendCount === 0)) && (
+          {(myStoryGroup || unseenPeerGroups.length > 0 || seenPeerGroups.length > 0 || (myIdentity.signedIn && friendCount === 0)) && (
             <div className="no-scrollbar flex min-w-0 flex-1 gap-3 overflow-x-auto pb-1 pr-4">
               {[
                 ...(myStoryGroup ? [myStoryGroup] : []),
                 ...unseenPeerGroups,
-                ...(showViewedPeers ? seenPeerGroups : []),
+                ...seenPeerGroups,
               ].map((grp) => {
                 const latest = grp.items[grp.items.length - 1];
                 const label = grp.isMine ? "You" : grp.name;
@@ -503,14 +500,14 @@ function DashboardInner({
                     type="button"
                     onClick={() => openStoryGroup(grp)}
                     className={`group flex shrink-0 cursor-pointer flex-col items-center gap-1 transition-transform active:scale-[0.98] ${
-                      !grp.isMine && !grp.hasUnseen ? "opacity-65" : ""
+                      !grp.isMine && !grp.hasUnseen ? "opacity-75" : ""
                     }`}
                   >
                     <div
-                      className={`relative h-14 w-14 rounded-full p-[2px] ${
+                      className={`relative h-14 w-14 rounded-full p-[2.5px] ${
                         grp.hasUnseen
                           ? "bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981]"
-                          : "border border-line-strong"
+                          : "bg-[var(--story-seen)]"
                       }`}
                     >
                       <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-carbon bg-graphite">
@@ -529,15 +526,15 @@ function DashboardInner({
                         </span>
                       )}
                     </div>
-                    <span className="max-w-[78px] truncate text-[11px] font-medium text-ink">
+                    <span className={`max-w-[78px] truncate text-[11px] font-medium ${grp.hasUnseen ? "text-ink font-semibold" : "text-ink-3"}`}>
                       {label}
                     </span>
-                    {latest.musicTrack ? (
+                    {latest.musicTrack && (
                       <span className="flex max-w-[78px] items-center gap-0.5 truncate text-[9px] font-medium text-ink-3">
                         <Music className="h-2.5 w-2.5 shrink-0 text-volt" />
                         <span className="truncate">{latest.musicTrack.split(" - ")[0]}</span>
                       </span>
-                    ) : null}
+                    )}
                   </button>
                 );
               })}

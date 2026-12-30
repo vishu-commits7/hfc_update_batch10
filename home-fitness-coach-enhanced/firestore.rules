@@ -109,6 +109,10 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid in resource.data.members;
       allow write: if false;
     }
+    function isCrewAdmin(crewId, uid) {
+      let m = get(/databases/$(database)/documents/crews/$(crewId)/members/$(uid));
+      return m.exists() && m.data.role in ['owner', 'admin'];
+    }
     match /crews/{crewId} {
       allow read: if signedIn() && exists(/databases/$(database)/documents/crews/$(crewId)/members/$(request.auth.uid));
       allow write: if false;
@@ -116,13 +120,23 @@ service cloud.firestore {
         allow read: if signedIn() && exists(/databases/$(database)/documents/crews/$(crewId)/members/$(request.auth.uid));
         allow write: if false;
       }
+      match /requests/{rid} {
+        allow read: if signedIn() && (rid == request.auth.uid || isCrewAdmin(crewId, request.auth.uid));
+        allow write: if false;
+      }
+      match /bans/{bid} {
+        allow read: if signedIn() && isCrewAdmin(crewId, request.auth.uid);
+        allow write: if false;
+      }
       match /messages/{mid} {
         allow read: if signedIn() && exists(/databases/$(database)/documents/crews/$(crewId)/members/$(request.auth.uid));
         allow create: if signedIn() && request.resource.data.from == request.auth.uid
           && exists(/databases/$(database)/documents/crews/$(crewId)/members/$(request.auth.uid))
+          && (!get(/databases/$(database)/documents/crews/$(crewId)).data.announcementOnly || isCrewAdmin(crewId, request.auth.uid))
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
           && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'at']);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if signedIn() && (resource.data.from == request.auth.uid || isCrewAdmin(crewId, request.auth.uid));
       }
     }
     match /users/{uid}/workoutLog/{id} {
@@ -177,7 +191,7 @@ service cloud.firestore {
         && (!isCreate || (d.expiresAt > request.time.toMillis() && d.expiresAt <= request.time.toMillis() + maxTtlMs))
         && (isCreate || d.expiresAt == resource.data.expiresAt);
     }
-    // Instants: 6-hour lifetime, strictly visible to owner + mutual Friends (A->B and B->A accepted).
+    // Instants: 6-hour lifetime, strictly visible to owner + mutual Friends (A<->B accepted).
     match /friendInstants/{id} {
       allow read: if signedIn()
         && request.time.toMillis() < resource.data.expiresAt
@@ -220,6 +234,10 @@ service cloud.firestore {
     match /publicReels/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && reelFieldsOk();
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caption', 'tags'])
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 300
+        && request.resource.data.tags is list && request.resource.data.tags.size() <= 5;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
       match /chunks/{n} {
         allow read: if signedIn();
@@ -232,6 +250,10 @@ service cloud.firestore {
         || (exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + resource.data.ownerUid))
             && get(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + resource.data.ownerUid)).data.status == 'accepted'));
       allow create: if signedIn() && reelFieldsOk();
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caption', 'tags'])
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 300
+        && request.resource.data.tags is list && request.resource.data.tags.size() <= 5;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
       match /chunks/{n} {
         allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid

@@ -7,10 +7,11 @@ interface AvatarProps {
   className?: string;
   ring?: boolean;
   storyRing?: "unseen" | "seen" | "none";
+  showNewDot?: boolean;
   shape?: "circle" | "squircle";
 }
 
-/** Avatar that falls back to a coloured initial instead of a broken image, with optional Story ring. */
+/** Avatar that falls back to a coloured initial instead of a broken image, with optional Story/Instant ring. */
 export default function Avatar({
   src,
   name = "A",
@@ -18,6 +19,7 @@ export default function Avatar({
   className = "",
   ring = false,
   storyRing = "none",
+  showNewDot = false,
   shape = "circle",
 }: AvatarProps) {
   const [failed, setFailed] = useState(false);
@@ -70,6 +72,12 @@ export default function Avatar({
         <div className={`h-full w-full ${innerRadius} bg-carbon ${innerPad}`}>
           {avatarContent}
         </div>
+        {showNewDot && storyRing === "unseen" && (
+          <span
+            aria-label="New"
+            className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-carbon bg-[#06B6D4] shadow-xs"
+          />
+        )}
       </div>
     );
   }

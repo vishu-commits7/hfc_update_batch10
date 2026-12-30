@@ -178,7 +178,7 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
       void successFeedback();
     });
 
-  const isAcctPublic = (me.profile as any)?.accountPublic === true;
+  const isAcctPublic = shown ? shown.accountPublic === true : (me.profile as any)?.accountPublic === true;
 
 
   return (
@@ -439,6 +439,8 @@ export default function PublicProfileSheet({ uid, onClose, onMessage, onChalleng
                   onDone={setFlash}
                 />
               )}
+
+              {/* Profiles strictly show 24h Stories via the Avatar ring (Instants stay Friends-only in Home & Feed). */}
 
               {/* Click-to-reveal profile tabs (keeps profile minimal, no wall of text) */}
               <div className="mx-auto mt-5 flex max-w-sm gap-1 rounded-2xl border border-line bg-carbon p-1">

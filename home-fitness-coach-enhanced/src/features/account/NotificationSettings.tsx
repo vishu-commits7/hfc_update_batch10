@@ -12,6 +12,7 @@ interface Props {
   setSocial: (patch: Partial<SocialNotifPrefs>) => void;
   notifPrefs: NotificationPrefs;
   updateNotifPrefs: (patch: Partial<NotificationPrefs>) => void;
+  permError?: string | null;
 }
 
 const MODE_LABEL: Record<NotifMode, string> = { sound: "Sound", silent: "Muted", off: "Off" };
@@ -79,7 +80,7 @@ function ModeRow({ icon, title, sub, value, onChange }: { icon: React.ReactNode;
   );
 }
 
-export default function NotificationSettings({ onClose, socialPrefs, setSocial, notifPrefs, updateNotifPrefs }: Props) {
+export default function NotificationSettings({ onClose, socialPrefs, setSocial, notifPrefs, updateNotifPrefs, permError }: Props) {
   const [view, setView] = useState<View>("home");
   const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -165,43 +166,56 @@ export default function NotificationSettings({ onClose, socialPrefs, setSocial, 
           )}
 
           {view === "reminders" && (
-            <Card>
-              <ToggleRow
-                icon={<AlarmClock className="h-4 w-4" />}
-                title="Daily workout reminder"
-                sub={notifPrefs.dailyReminderEnabled ? `Every day at ${pad2(notifPrefs.dailyReminderHour)}:${pad2(notifPrefs.dailyReminderMinute)}` : "Off"}
-                on={notifPrefs.dailyReminderEnabled}
-                onClick={() => updateNotifPrefs({ dailyReminderEnabled: !notifPrefs.dailyReminderEnabled })}
-              />
-              {notifPrefs.dailyReminderEnabled && (
-                <div className="border-b border-line px-4 py-3">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-ink-2">Reminder time</label>
-                  <input
-                    type="time"
-                    value={`${pad2(notifPrefs.dailyReminderHour)}:${pad2(notifPrefs.dailyReminderMinute)}`}
-                    onChange={e => {
-                      const [h, m] = e.target.value.split(":").map(Number);
-                      updateNotifPrefs({ dailyReminderHour: h, dailyReminderMinute: m });
-                    }}
-                    className="mt-1.5 w-full rounded-xl border border-line bg-graphite px-3 py-2 text-sm font-bold text-ink"
-                  />
+            <div className="space-y-3">
+              {permError && (
+                <div className="rounded-2xl border border-amber-500/40 bg-amber-500/12 px-4 py-3 text-xs leading-relaxed text-ink">
+                  <p className="font-bold">Notifications are off in Android settings</p>
+                  <p className="mt-1 text-ink-2">
+                    Open App Info &gt; <strong className="text-ink">Notifications</strong> and turn it on. The system <span className="italic">Alarms &amp; reminders</span> switch stays greyed out on purpose because reminders use standard alerts.
+                  </p>
                 </div>
               )}
-              <ToggleRow
-                icon={<Flame className="h-4 w-4" />}
-                title="Streak-break warning"
-                sub="A nudge at 9 PM if you haven't trained yet today"
-                on={notifPrefs.streakWarningEnabled}
-                onClick={() => updateNotifPrefs({ streakWarningEnabled: !notifPrefs.streakWarningEnabled })}
-              />
-              <ToggleRow
-                icon={<Droplets className="h-4 w-4" />}
-                title="Water reminder"
-                sub="Regular nudges to drink a glass of water"
-                on={notifPrefs.waterReminderEnabled}
-                onClick={() => updateNotifPrefs({ waterReminderEnabled: !notifPrefs.waterReminderEnabled })}
-              />
-            </Card>
+              <Card>
+                <ToggleRow
+                  icon={<AlarmClock className="h-4 w-4" />}
+                  title="Daily workout reminder"
+                  sub={notifPrefs.dailyReminderEnabled ? `Every day at ${pad2(notifPrefs.dailyReminderHour)}:${pad2(notifPrefs.dailyReminderMinute)}` : "Off"}
+                  on={notifPrefs.dailyReminderEnabled}
+                  onClick={() => updateNotifPrefs({ dailyReminderEnabled: !notifPrefs.dailyReminderEnabled })}
+                />
+                {notifPrefs.dailyReminderEnabled && (
+                  <div className="border-b border-line px-4 py-3">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-ink-2">Reminder time</label>
+                    <input
+                      type="time"
+                      value={`${pad2(notifPrefs.dailyReminderHour)}:${pad2(notifPrefs.dailyReminderMinute)}`}
+                      onChange={e => {
+                        const [h, m] = e.target.value.split(":").map(Number);
+                        updateNotifPrefs({ dailyReminderHour: h, dailyReminderMinute: m });
+                      }}
+                      className="mt-1.5 w-full rounded-xl border border-line bg-graphite px-3 py-2 text-sm font-bold text-ink"
+                    />
+                  </div>
+                )}
+                <ToggleRow
+                  icon={<Flame className="h-4 w-4" />}
+                  title="Streak-break warning"
+                  sub="A nudge at 9 PM if you haven't trained yet today"
+                  on={notifPrefs.streakWarningEnabled}
+                  onClick={() => updateNotifPrefs({ streakWarningEnabled: !notifPrefs.streakWarningEnabled })}
+                />
+                <ToggleRow
+                  icon={<Droplets className="h-4 w-4" />}
+                  title="Water reminder"
+                  sub="Regular nudges to drink a glass of water"
+                  on={notifPrefs.waterReminderEnabled}
+                  onClick={() => updateNotifPrefs({ waterReminderEnabled: !notifPrefs.waterReminderEnabled })}
+                />
+              </Card>
+              <p className="px-1 text-[11px] leading-snug text-ink-3">
+                Uses standard Android notifications — exact Alarms access is not required.
+              </p>
+            </div>
           )}
         </div>
       </div>

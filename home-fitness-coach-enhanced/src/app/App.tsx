@@ -123,6 +123,7 @@ import { DEMO_EXERCISES } from "../features/exercises/ExerciseLibrary";
 import type { WorkoutCheckpoint } from "../features/workout/sessionCheckpoint";
 import { noteFirstOpen, takeReviewTurn, winMomentOf, type WinMoment } from "../features/progress/review";
 import ReviewPrompt from "../features/progress/ReviewPrompt";
+import { adsSupported, initAds, setBannerVisible, showPostWorkoutInterstitial } from "../core/ads";
 
 const FRESH_APP_VERSION = "home-fitness-coach-clean-premium-v6";
 
@@ -252,6 +253,13 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
+  const goHome = useCallback(() => {
+    viewStackRef.current = [];
+    setHasBackStack(false);
+    setCurrentView("dashboard");
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, []);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("duelRoom")) {
@@ -267,6 +275,8 @@ export default function App() {
   // Pro is decided by the server (Google Play subscription). While BILLING_ENABLED is off on the server, everyone is Pro.
   const entitlement = useEntitlement(user?.uid);
   const isPremium = entitlement.pro;
+  // Hide ads only when paid Pro is actively enforced on the server and owned by this user (or in DEMO screenshots).
+  const adFree = DEMO || (entitlement.enforced && entitlement.pro && !entitlement.loading);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
@@ -466,9 +476,61 @@ export default function App() {
     window.addEventListener("apex-open-paywall", open);
     return () => window.removeEventListener("apex-open-paywall", open);
   }, []);
+  const lastUidRef = useRef<string | null>(null);
+  const resetToFreshAccountState = useCallback((showIntro: boolean) => {
+    setProfile({ ...EMPTY_PROFILE });
+    setSavedWorkouts([]);
+    setLogs([]);
+    setFavorites([]);
+    setSelectedWorkout(null);
+    setResumeCheckpoint(null);
+    setEditingWorkout(null);
+    setInboxOpen(false);
+    setInboxProfileUid(null);
+    setArenaRoomCode(null);
+    setTourOpen(false);
+    setPersonalizeMode(null);
+    setShowGoalSetup(false);
+    setShowOnboarding(showIntro);
+    prevAchievementCount.current = null;
+    viewStackRef.current = [];
+    setHasBackStack(false);
+    setCurrentView("dashboard");
+    window.dispatchEvent(new CustomEvent("apex-water-changed", { detail: 0 }));
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  }, []);
+
   useEffect(() => {
-    if (freshReady)
-      localStorage.setItem("kinetic_favorites", JSON.stringify(favorites));
+    const onLogout = () => {
+      lastUidRef.current = null;
+      resetToFreshAccountState(true);
+    };
+    window.addEventListener("apex-account-logout", onLogout);
+    return () => window.removeEventListener("apex-account-logout", onLogout);
+  }, [resetToFreshAccountState]);
+
+  useEffect(() => {
+    const uid = user?.uid ?? null;
+    if (lastUidRef.current && uid && lastUidRef.current !== uid) {
+      // Account changed directly without going through logOut() — wipe previous account's in-memory state.
+      resetToFreshAccountState(false);
+    }
+    lastUidRef.current = uid;
+  }, [user?.uid, resetToFreshAccountState]);
+
+  // Returning cloud users with logged workouts shouldn't be prompted to re-run initial GoalSetup after re-login.
+  useEffect(() => {
+    if (showGoalSetup && me.uid && me.ready && (me.profile?.totalWorkouts ?? 0) > 0) {
+      try {
+        localStorage.setItem("ap_goalsetup_status", "done");
+        localStorage.setItem("ap_tour_done", "1");
+      } catch { /* ignore */ }
+      setShowGoalSetup(false);
+    }
+  }, [showGoalSetup, me.uid, me.ready, me.profile?.totalWorkouts]);
+
+  useEffect(() => {
+    if (freshReady) localStorage.setItem("kinetic_favorites", JSON.stringify(favorites));
   }, [favorites, freshReady]);
 
   useEffect(() => {
@@ -658,6 +720,10 @@ export default function App() {
     track(EV.workoutLogged, { minutes: newLog.durationMinutes || 0 });
     // ask for notification permission once, after a finished workout (never at launch)
     if (me.uid && !DEMO) { const u = me.uid; window.setTimeout(() => { void requestPushAfterFirstWorkout(u); }, 3000); }
+    const totalAfterLog = logs.length + 1;
+    window.setTimeout(() => {
+      void showPostWorkoutInterstitial(totalAfterLog, adFree, Boolean(celebration) || Boolean(reviewMoment));
+    }, 1200);
     if (me.uid) {
       void reportWorkout(newLog, programRef).then(r => {
         if (r) showReward(r);
@@ -947,6 +1013,40 @@ export default function App() {
   }, [nav, savedWorkouts, user]);
 
   const inSession = currentView === "active-workout";
+  const authGateBlocked =
+    !DEMO && !showOnboarding && !authLoading && !user && !inSession && (authGate === "login-first" || logs.length > 0);
+  const dockVisible =
+    !inSession &&
+    !isDesktop &&
+    !paletteOpen &&
+    !["settings", "ai-generator", "workout-builder", "programs", "cloud-sync", "auth"].includes(currentView);
+  const bannerEligibleView =
+    ["dashboard", "exercise-library", "history-logs", "progress-tracker", "programs"].includes(currentView);
+  const overlayBlockingAds =
+    showOnboarding ||
+    showGoalSetup ||
+    tourOpen ||
+    Boolean(personalizeMode) ||
+    analyticsOpen ||
+    paletteOpen ||
+    paywallOpen ||
+    storyReelOpen ||
+    flexStudioOpen ||
+    scannerOpen ||
+    Boolean(celebration) ||
+    Boolean(reviewMoment) ||
+    authGateBlocked;
+  const shouldShowBanner = adsSupported() && !adFree && bannerEligibleView && !overlayBlockingAds;
+
+  useEffect(() => {
+    if (DEMO || showOnboarding) return;
+    void initAds();
+  }, [showOnboarding]);
+
+  useEffect(() => {
+    const margin = dockVisible ? 76 : 8;
+    void setBannerVisible(shouldShowBanner, margin);
+  }, [shouldShowBanner, dockVisible]);
   useEffect(() => { if (inSession) trackOnce(EV.firstWorkoutStarted); }, [inSession]);
   useEffect(() => {
     const wantWhiteIcons =
@@ -1015,20 +1115,7 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Daily Coach Focus */}
-                <div className="mx-1 mt-5 rounded-2xl border border-line bg-graphite p-3">
-                  <div className="flex items-center gap-1.5">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald" />
-                    </span>
-                    <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald">
-                      TODAY'S INTENTION
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] font-medium leading-snug text-ink-2">
-                    Build relentless momentum. Finish every set with control.
-                  </p>
-                </div>
+                <div className="h-3" />
 
                 <nav className="mt-6 space-y-1.5" aria-label="Main">
                   {NAV.map((item) => (
@@ -1105,7 +1192,7 @@ export default function App() {
               "relative w-full min-w-0 transition-all duration-300",
               inSession
                 ? ""
-                : "max-w-[480px] w-full mx-auto border-x border-zinc-800/80 min-h-screen",
+                : "max-w-[480px] w-full mx-auto border-x border-line min-h-screen",
             ]
               .filter(Boolean)
               .join(" ")}
@@ -1198,8 +1285,10 @@ export default function App() {
                 inSession || currentView === "reels"
                   ? undefined
                   : {
-                      // bottom nav bar (64px) + gesture nav bar clearance + extra breathing room
-                      paddingBottom: "calc(max(env(safe-area-inset-bottom, 0px), 16px) + 80px)",
+                      // bottom nav bar (64px) + gesture nav bar clearance + extra breathing room (+64px when AdMob banner is active)
+                      paddingBottom: shouldShowBanner
+                        ? "calc(max(env(safe-area-inset-bottom, 0px), 16px) + 144px)"
+                        : "calc(max(env(safe-area-inset-bottom, 0px), 16px) + 80px)",
                     }
               }
             >
@@ -1238,6 +1327,7 @@ export default function App() {
                       }}
                       onResetAllData={handleResetAllData}
                       isPremium={isPremium}
+                      adFree={adFree}
                       onTogglePremium={handleSubscriptionToggle}
                       favorites={favorites}
                       onEditProfile={() => setPersonalizeMode("edit")}
@@ -1411,7 +1501,7 @@ export default function App() {
                   {currentView === "auth" && (
                     <AuthScreen
                       onBack={() => goBack("dashboard")}
-                      onAuthed={() => goBack("dashboard")}
+                      onAuthed={goHome}
                     />
                   )}
 
@@ -1599,7 +1689,7 @@ export default function App() {
       {!DEMO && !showOnboarding && !authLoading && !user && !inSession && (authGate === "login-first" || logs.length > 0) && (
         <div className="fixed inset-0 z-[200] overflow-y-auto bg-void">
           <Suspense fallback={<ScreenSkeleton />}>
-            <AuthScreen required onBack={() => {}} onAuthed={() => {}} />
+            <AuthScreen required onBack={() => {}} onAuthed={goHome} />
           </Suspense>
         </div>
       )}

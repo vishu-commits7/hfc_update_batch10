@@ -93,8 +93,27 @@ export const respondChallenge = (id: string, accept: boolean) => callFn("challen
 
 /* ---------------- crews ---------------- */
 
-export interface Crew { id: string; name: string; ownerUid: string; memberCount: number; weeklyGoal: number; weekId: string; weekWorkouts: number; inviteCode: string }
-export interface CrewMember { uid: string; name: string; avatar: string | null; role: "owner" | "member"; weekId: string; weekWorkouts: number }
+export type CrewRole = "owner" | "admin" | "member";
+export interface CrewPinnedMessage { id: string; text: string; byName: string; at: number }
+export interface Crew {
+  id: string;
+  name: string;
+  description: string;
+  rules: string[];
+  ownerUid: string;
+  memberCount: number;
+  maxMembers: number;
+  weeklyGoal: number;
+  weekId: string;
+  weekWorkouts: number;
+  inviteCode: string;
+  announcementOnly: boolean;
+  requireApproval: boolean;
+  pinnedMessage: CrewPinnedMessage | null;
+}
+export interface CrewMember { uid: string; name: string; avatar: string | null; role: CrewRole; weekId: string; weekWorkouts: number }
+export interface CrewJoinRequest { uid: string; name: string; avatar: string | null; requestedAt: number }
+export interface CrewBan { uid: string; name: string; bannedAt: number }
 export interface CrewMsg { id: string; from: string; name: string; text: string; at: number }
 
 /** The user's crew id lives on users/{uid}.crewId (server-owned). */
@@ -114,34 +133,79 @@ export function useCrew(crewId: string | null | undefined) {
   const [crew, setCrew] = useState<Crew | null>(null);
   const [members, setMembers] = useState<CrewMember[]>([]);
   const [msgs, setMsgs] = useState<CrewMsg[]>([]);
-  const [failed, setFailed] = useState(false);     // the crew itself could not be loaded
-  const [sideFailed, setSideFailed] = useState(false); // members or chat could not be loaded
+  const [requests, setRequests] = useState<CrewJoinRequest[]>([]);
+  const [bans, setBans] = useState<CrewBan[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [sideFailed, setSideFailed] = useState(false);
   const [tryN, setTryN] = useState(0);
   useEffect(() => {
     setFailed(false); setSideFailed(false);
-    if (DEMO || !crewId) { setCrew(null); setMembers([]); setMsgs([]); return; }
+    if (DEMO || !crewId) { setCrew(null); setMembers([]); setMsgs([]); setRequests([]); setBans([]); return; }
     const un = [
       onSnapshot(doc(db, "crews", crewId), s => {
         const x = s.data();
-        setCrew(x ? { id: s.id, name: x.name, ownerUid: x.ownerUid, memberCount: Number(x.memberCount || 0), weeklyGoal: Number(x.weeklyGoal || 15), weekId: x.weekId || "", weekWorkouts: Number(x.weekWorkouts || 0), inviteCode: x.inviteCode || "" } : null);
+        setCrew(x ? {
+          id: s.id,
+          name: x.name,
+          description: String(x.description || ""),
+          rules: Array.isArray(x.rules) ? x.rules.map(String) : [],
+          ownerUid: x.ownerUid,
+          memberCount: Number(x.memberCount || 0),
+          maxMembers: Number(x.maxMembers || 20),
+          weeklyGoal: Number(x.weeklyGoal || 15),
+          weekId: x.weekId || "",
+          weekWorkouts: Number(x.weekWorkouts || 0),
+          inviteCode: x.inviteCode || "",
+          announcementOnly: x.announcementOnly === true,
+          requireApproval: x.requireApproval === true,
+          pinnedMessage: x.pinnedMessage && x.pinnedMessage.id
+            ? { id: String(x.pinnedMessage.id), text: String(x.pinnedMessage.text || ""), byName: String(x.pinnedMessage.byName || "Admin"), at: Number(x.pinnedMessage.at || 0) }
+            : null,
+        } : null);
       }, () => setFailed(true)),
       onSnapshot(collection(db, "crews", crewId, "members"), s => setMembers(s.docs.map(d => {
         const x = d.data();
-        return { uid: d.id, name: x.name || "Athlete", avatar: x.avatar ?? null, role: x.role === "owner" ? "owner" : "member", weekId: x.weekId || "", weekWorkouts: Number(x.weekWorkouts || 0) } as CrewMember;
+        const role: CrewRole = x.role === "owner" ? "owner" : x.role === "admin" ? "admin" : "member";
+        return { uid: d.id, name: x.name || "Athlete", avatar: x.avatar ?? null, role, weekId: x.weekId || "", weekWorkouts: Number(x.weekWorkouts || 0) } as CrewMember;
       })), () => setSideFailed(true)),
-      onSnapshot(query(collection(db, "crews", crewId, "messages"), orderBy("at", "desc"), fsLimit(60)), s =>
+      onSnapshot(query(collection(db, "crews", crewId, "messages"), orderBy("at", "desc"), fsLimit(80)), s =>
         setMsgs(s.docs.map(d => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, from: x.from, name: x.name || "Athlete", text: x.text || "", at: toMs(x.at) } as CrewMsg; }).reverse()), () => setSideFailed(true)),
+      onSnapshot(query(collection(db, "crews", crewId, "requests"), fsLimit(50)), s => setRequests(s.docs.map(d => {
+        const x = d.data();
+        return { uid: d.id, name: x.name || "Athlete", avatar: x.avatar ?? null, requestedAt: toMs(x.requestedAt) } as CrewJoinRequest;
+      })), () => setRequests([])),
+      onSnapshot(query(collection(db, "crews", crewId, "bans"), fsLimit(50)), s => setBans(s.docs.map(d => {
+        const x = d.data();
+        return { uid: d.id, name: x.name || "Athlete", bannedAt: toMs(x.bannedAt) } as CrewBan;
+      })), () => setBans([])),
     ];
     return () => un.forEach(u => u());
   }, [crewId, tryN]);
-  return { crew, members, msgs, failed, sideFailed, retry: () => setTryN(n => n + 1) };
+  return { crew, members, msgs, requests, bans, failed, sideFailed, retry: () => setTryN(n => n + 1) };
 }
 
-export const crewCreate = (name: string) => callFn<{ id: string }>("crewCreate", { name });
-export const crewJoin = (code: string) => callFn<{ id: string }>("crewJoin", { code });
+export const crewCreate = (name: string, description?: string, rules?: string[]) =>
+  callFn<{ id: string }>("crewCreate", { name, description, rules });
+export const crewJoin = (code: string) => callFn<{ id: string; pending?: boolean }>("crewJoin", { code });
 export const crewLeave = () => callFn("crewLeave");
-export const crewKick = (uid: string) => callFn("crewKick", { uid });
+export const crewKick = (uid: string, ban = false) => callFn("crewKick", { uid, ban });
+export const crewUnban = (uid: string) => callFn("crewUnban", { uid });
 export const crewSetGoal = (goal: number) => callFn("crewSetGoal", { goal });
+export const crewUpdateSettings = (patch: {
+  name?: string;
+  description?: string;
+  rules?: string[];
+  weeklyGoal?: number;
+  maxMembers?: number;
+  announcementOnly?: boolean;
+  requireApproval?: boolean;
+}) => callFn("crewUpdateSettings", patch);
+export const crewSetRole = (uid: string, role: "admin" | "member") => callFn("crewSetRole", { uid, role });
+export const crewTransferOwner = (uid: string) => callFn("crewTransferOwner", { uid });
+export const crewResetInviteCode = () => callFn<{ inviteCode: string }>("crewResetInviteCode");
+export const crewRespondRequest = (uid: string, accept: boolean) => callFn("crewRespondRequest", { uid, accept });
+export const crewPinMessage = (messageId: string | null) => callFn("crewPinMessage", { messageId });
+export const crewDeleteMessage = (messageId: string) => callFn("crewDeleteMessage", { messageId });
 export async function crewSend(crewId: string, me: { uid: string; name: string }, text: string) {
   await addDoc(collection(db, "crews", crewId, "messages"), { from: me.uid, name: me.name, text: text.trim().slice(0, 500), at: serverTimestamp() });
 }

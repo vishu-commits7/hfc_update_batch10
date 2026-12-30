@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useMemo, memo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useBackClose } from "../../core/backStack";
 import {
-  Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus,
+  Film, Heart, Share2, Camera, MessageCircle, Music, Swords, CheckCircle2, Eye, Search, Loader2, RotateCcw, Flag, Volume2, VolumeX, Play, Pause, X, Check, MoreVertical, Zap, Plus, Bookmark, Link2, EyeOff, VolumeOff, Pencil, Trash2,
 } from "lucide-react";
 import { APP_MUSIC_TRACKS, startBeatLoop, unlockBeatAudio } from "./musicTracks";
 import { useUserInstants, type UserInstant, type UserStoryGroup } from "./instantsStore";
@@ -22,7 +22,7 @@ import {
 import { subscribeMyReelLike, setReelLike, recordReelView, requestFollow, cancelFollow } from "../social/social";
 import ReportSheet, { type ReportTarget } from "../safety/ReportSheet";
 import { useBlocked } from "../safety/blocks";
-import { subscribeReelFeed, subscribeTrendingReels, loadReelMedia, deleteReel, type SharedReel } from "./reelsStore";
+import { subscribeReelFeed, subscribeTrendingReels, loadReelMedia, deleteReel, updateReelCaption, type SharedReel } from "./reelsStore";
 import { Caption, TagFeed } from "./ReelExtras";
 import { EmptyState, EmptyAction, SkeletonRows } from "../../shared/ui/StateViews";
 import { useProfiles } from "../social/useProfiles";
@@ -258,8 +258,36 @@ interface CardReel {
   remote?: SharedReel;
 }
 
+const SAVED_REELS_KEY = "ap_saved_reels_v1";
+const HIDDEN_REELS_KEY = "ap_hidden_reels_v1";
+const MUTED_AUTHORS_KEY = "ap_muted_authors_v1";
+
+function readIdSet(key: string): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || "[]");
+    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+function writeIdSet(key: string, set: Set<string>) {
+  try { localStorage.setItem(key, JSON.stringify([...set].slice(0, 200))); } catch { /* ignore */ }
+}
+
+const FEED_CATEGORIES = [
+  ["all", "All"],
+  ["saved", "Saved"],
+  ["workout", "Workouts"],
+  ["form", "Form"],
+  ["pr", "PRs"],
+  ["mobility", "Mobility"],
+] as const;
+type FeedCategory = (typeof FEED_CATEGORIES)[number][0];
+
 const ReelCard = memo(function ReelCard({
-  reel, creator, mine, activeTrack, hideTopActions = false, onOpenMusic, onOpenComments, onOpenCreator, onOpenMyProfile, onChallenge, onOpenUser, onChallengeUser, onDeleted, onTag,
+  reel, creator, mine, activeTrack, hideTopActions = false, saved = false, isMutedAuthor = false,
+  onToggleSave, onHideReel, onToggleMuteAuthor, onRepostToStory, onCaptionEdited, onCopyLink,
+  onOpenMusic, onOpenComments, onOpenCreator, onOpenMyProfile, onChallenge, onOpenUser, onChallengeUser, onDeleted, onTag,
 }: {
   onTag?: (tag: string) => void;
   reel: CardReel;
@@ -267,6 +295,14 @@ const ReelCard = memo(function ReelCard({
   mine?: boolean;
   activeTrack?: string | null;
   hideTopActions?: boolean;
+  saved?: boolean;
+  isMutedAuthor?: boolean;
+  onToggleSave?: (id: string) => void;
+  onHideReel?: (id: string) => void;
+  onToggleMuteAuthor?: (authorUid: string) => void;
+  onRepostToStory?: (caption: string) => void;
+  onCaptionEdited?: (id: string, next: string) => void;
+  onCopyLink?: (reel: CardReel) => void;
   onOpenMusic?: () => void;
   commentsVersion: number;
   onOpenComments: (id: string) => void;
@@ -383,11 +419,20 @@ const ReelCard = memo(function ReelCard({
           <span className="text-[11px] font-bold tabular-nums drop-shadow">{commentCount}</span>
         </button>
         <button
+          onClick={() => { void tapFeedback(); onToggleSave?.(reel.id); }}
+          className="flex flex-col items-center gap-1 text-white active:scale-110"
+          aria-label={saved ? "Remove bookmark" : "Save reel"}
+        >
+          <span className={`flex h-10 w-10 items-center justify-center rounded-full backdrop-blur-sm ${saved ? "bg-volt text-void" : "bg-black/45 text-white"}`}>
+            <Bookmark className={`h-4 w-4 ${saved ? "fill-current" : ""}`} />
+          </span>
+        </button>
+        <button
           onClick={() => { void tapFeedback(); void shareContent({ title: `${creator?.name || me.name} on Apex Pulse`, text: reel.caption }); }}
           className="flex flex-col items-center gap-1 text-white active:scale-95"
           aria-label="Share"
         >
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm"><Share2 className="h-5 w-5" /></span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm"><Share2 className="h-4 w-4" /></span>
         </button>
         <button
           onClick={() => { void tapFeedback(); setSound(!sound); }}
@@ -398,6 +443,89 @@ const ReelCard = memo(function ReelCard({
             {sound ? <Volume2 className="h-4 w-4 text-white" /> : <VolumeX className="h-4 w-4 text-white/75" />}
           </span>
         </button>
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="More options"
+            onClick={() => { void tapFeedback(); setMenuOpen((o) => !o); }}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+          {menuOpen && (
+            <div className="absolute bottom-12 right-0 z-40 w-48 overflow-hidden rounded-2xl border border-white/15 bg-zinc-900/95 p-1.5 text-left text-xs font-semibold text-white shadow-2xl backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => { setMenuOpen(false); onCopyLink?.(reel); }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+              >
+                <Link2 className="h-3.5 w-3.5 text-white/80" /> Copy link
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMenuOpen(false); onRepostToStory?.(reel.caption); }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+              >
+                <Zap className="h-3.5 w-3.5 text-[#7DE0BA]" /> Share to Instant
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMenuOpen(false); onHideReel?.(reel.id); }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+              >
+                <EyeOff className="h-3.5 w-3.5 text-white/80" /> Not interested
+              </button>
+              {reel.remote && !isMineRemote && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); onToggleMuteAuthor?.(reel.remote!.ownerUid); }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+                  >
+                    <VolumeOff className="h-3.5 w-3.5 text-white/80" /> {isMutedAuthor ? "Unmute creator" : "Mute creator"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setReportOpen({ type: "reel", targetId: reel.id, ownerUid: reel.remote!.ownerUid, ownerName: ownerProfile?.displayName || reel.remote!.ownerName, audience: reel.remote!.audience });
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-rose-400 hover:bg-rose-500/10"
+                  >
+                    <Flag className="h-3.5 w-3.5" /> Report / Block
+                  </button>
+                </>
+              )}
+              {isMineRemote && reel.remote && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      const next = window.prompt("Edit reel caption (max 300 chars):", reel.caption);
+                      if (next !== null && next.trim() !== reel.caption) {
+                        void updateReelCaption(reel.remote!, next).then(() => onCaptionEdited?.(reel.id, next.trim())).catch(() => {});
+                      }
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-white/80" /> Edit caption
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (window.confirm("Delete this reel?")) void deleteReel(reel.remote!).then(() => onDeleted?.()).catch(() => {});
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-rose-400 hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete reel
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="absolute bottom-5 left-4 right-16 z-20 space-y-1.5 text-white">
@@ -434,30 +562,6 @@ const ReelCard = memo(function ReelCard({
               >
                 {followState === "accepted" ? "Following" : followState === "pending" ? "Requested" : "+ Follow"}
               </button>
-            )}
-            {isMineRemote && (
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="Reel options"
-                  onClick={() => { void tapFeedback(); setMenuOpen((o) => !o); }}
-                  className="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/50 text-white/85 active:scale-95"
-                >
-                  <MoreVertical className="h-3.5 w-3.5" />
-                </button>
-                {menuOpen && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (window.confirm("Delete this reel?")) void deleteReel(reel.remote!).then(() => onDeleted?.()).catch(() => {});
-                    }}
-                    className="absolute bottom-9 left-0 z-30 whitespace-nowrap rounded-xl border border-white/20 bg-zinc-900/95 px-3 py-1.5 text-[11px] font-bold text-rose-400 shadow-lg active:scale-95"
-                  >
-                    Delete reel
-                  </button>
-                )}
-              </div>
             )}
           </div>
         ) : mine ? (
@@ -509,7 +613,12 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const [chatUid, setChatUid] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [feedTry, setFeedTry] = useState(0);
-  const [feedMode, setFeedMode] = useState<"latest" | "trending">("latest");
+  const [feedMode, setFeedMode] = useState<"latest" | "following" | "trending">("latest");
+  const [category, setCategory] = useState<FeedCategory>("all");
+  const [savedIds, setSavedIds] = useState<Set<string>>(() => readIdSet(SAVED_REELS_KEY));
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => readIdSet(HIDDEN_REELS_KEY));
+  const [mutedAuthors, setMutedAuthors] = useState<Set<string>>(() => readIdSet(MUTED_AUTHORS_KEY));
+  const [repostQuote, setRepostQuote] = useState<string>("");
   const [trending, setTrending] = useState<SharedReel[] | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [instantsOpen, setInstantsOpen] = useState(false);
@@ -517,7 +626,6 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
   const [editingInstant, setEditingInstant] = useState<UserInstant | null>(null);
   const [viewingOwnerUid, setViewingOwnerUid] = useState<string | null>(null);
   const [viewingInitialIdx, setViewingInitialIdx] = useState(0);
-  const [showViewedPeers, setShowViewedPeers] = useState(false);
   const {
     uid: instantUid,
     instantsByUser,
@@ -576,9 +684,65 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
     return sorted;
   }, [feedReels]);
 
+  const toggleSave = useCallback((id: string) => {
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) { next.delete(id); setNotice("Removed from Saved."); }
+      else { next.add(id); setNotice("Saved! Filter by Saved anytime."); }
+      writeIdSet(SAVED_REELS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const hideReel = useCallback((id: string) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      writeIdSet(HIDDEN_REELS_KEY, next);
+      return next;
+    });
+    setNotice("Hidden from your feed.");
+  }, []);
+
+  const toggleMuteAuthor = useCallback((authorUid: string) => {
+    setMutedAuthors((prev) => {
+      const next = new Set(prev);
+      if (next.has(authorUid)) { next.delete(authorUid); setNotice("Creator unmuted."); }
+      else { next.add(authorUid); setNotice("Creator muted from your feed."); }
+      writeIdSet(MUTED_AUTHORS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const handleCopyReelLink = useCallback((r: CardReel) => {
+    const shareText = `${r.caption}\n(Watch on Apex Pulse — #${r.id})`;
+    void navigator.clipboard?.writeText(shareText).then(
+      () => setNotice("Link & caption copied!"),
+      () => setNotice("Couldn't copy right now."),
+    );
+  }, []);
+
+  const matchesCategoryFilter = useCallback((id: string, caption: string, badge: string, tags: string[] = []) => {
+    if (category === "all") return true;
+    if (category === "saved") return savedIds.has(id);
+    const hay = `${caption} ${badge} ${tags.join(" ")}`.toLowerCase();
+    if (category === "workout") return /\b(workout|set|reps|hiit|push|squat|chest|leg|core|abs|arm|train)\b/.test(hay);
+    if (category === "form") return /\b(form|technique|posture|cue|check|scan|tip)\b/.test(hay);
+    if (category === "pr") return /\b(pr|record|max|win|streak|beast|challenge|duel)\b/.test(hay);
+    if (category === "mobility") return /\b(stretch|mobility|recover|yoga|flex|warm|cool)\b/.test(hay);
+    return true;
+  }, [category, savedIds]);
+
   const displayedRemoteReels = useMemo(() => {
     const base = feedMode === "trending" ? (trending ?? remoteReels) : remoteReels;
-    const visible = base.filter(r => !blocked.has(r.ownerUid));
+    const followedSet = new Set(
+      [...edges.outgoing].filter(([, s]) => s === "accepted").map(([u]) => u),
+    );
+    const visible = base.filter((r) => {
+      if (blocked.has(r.ownerUid) || hiddenIds.has(r.id) || mutedAuthors.has(r.ownerUid)) return false;
+      if (feedMode === "following" && !followedSet.has(r.ownerUid) && r.ownerUid !== me.uid) return false;
+      return matchesCategoryFilter(r.id, r.caption, r.badge, r.tags);
+    });
     if (feedMode !== "trending") return visible;
     const sorted = [...visible].sort(
       (a, b) => (b.trendScore * 10 + b.likeCount * 3 + b.views) - (a.trendScore * 10 + a.likeCount * 3 + a.views) || b.createdAt - a.createdAt,
@@ -588,14 +752,17 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
       return [...sorted.slice(1), sorted[0]];
     }
     return sorted;
-  }, [feedMode, trending, remoteReels, blocked]);
+  }, [feedMode, trending, remoteReels, blocked, hiddenIds, mutedAuthors, edges.outgoing, me.uid, matchesCategoryFilter]);
 
   const displayedSampleReels = useMemo(() => {
-    if (feedMode !== "trending") return feedReels;
-    // Rotate sample feed so switching For You <-> Trending visibly changes the active reel
-    // even when a single remote reel or empty remote list is present.
-    return trendingFeedReels;
-  }, [feedMode, feedReels, trendingFeedReels]);
+    const followedCreators = getFollowingCreatorIds();
+    const list = feedMode === "trending" ? trendingFeedReels : feedReels;
+    return list.filter((r) => {
+      if (hiddenIds.has(r.id)) return false;
+      if (feedMode === "following" && !followedCreators.has(r.creatorId)) return false;
+      return matchesCategoryFilter(r.id, r.caption, r.badge);
+    });
+  }, [feedMode, feedReels, trendingFeedReels, hiddenIds, matchesCategoryFilter]);
 
   // Snap feed cleanly to top whenever switching For You <-> Trending
   useEffect(() => {
@@ -682,8 +849,8 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
         style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex shrink-0 items-center gap-4">
-            {([["latest", "For You"], ["trending", "Trending"]] as const).map(([k, l]) => {
+          <div className="pointer-events-auto flex shrink-0 items-center gap-3.5">
+            {([["latest", "For You"], ["following", "Following"], ["trending", "Trending"]] as const).map(([k, l]) => {
               const active = feedMode === k;
               return (
                 <button
@@ -752,6 +919,33 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
           </div>
         </div>
 
+        {/* Compact category & saved filter chips */}
+        {!instantsOpen && (
+          <div className="pointer-events-auto no-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {FEED_CATEGORIES.map(([key, label]) => {
+              const active = category === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    void tapFeedback();
+                    setCategory(key);
+                    if (feedScrollRef.current) feedScrollRef.current.scrollTop = 0;
+                  }}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold backdrop-blur-md transition ${
+                    active
+                      ? "bg-white text-black shadow-xs"
+                      : "border border-white/15 bg-black/35 text-white/80 hover:text-white"
+                  }`}
+                >
+                  {key === "saved" && savedIds.size > 0 ? `Saved (${savedIds.size})` : label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {instantsOpen && (
           <div className="pointer-events-auto mt-2.5 rounded-2xl border border-white/15 bg-black/80 p-2.5 backdrop-blur-md">
             <div className="no-scrollbar flex items-center gap-3 overflow-x-auto pr-4">
@@ -771,11 +965,11 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                 <span className="text-[10px] font-semibold text-white/90">Add</span>
               </button>
 
-              {(myStoryGroup || unseenPeerGroups.length > 0 || (showViewedPeers && seenPeerGroups.length > 0)) &&
+              {(myStoryGroup || unseenPeerGroups.length > 0 || seenPeerGroups.length > 0) &&
                 [
                   ...(myStoryGroup ? [myStoryGroup] : []),
                   ...unseenPeerGroups,
-                  ...(showViewedPeers ? seenPeerGroups : []),
+                  ...seenPeerGroups,
                 ].map((grp) => {
                   const latest = grp.items[grp.items.length - 1];
                   const label = grp.isMine ? "You" : grp.name;
@@ -785,14 +979,14 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     type="button"
                     onClick={() => openStoryGroup(grp)}
                     className={`group flex shrink-0 flex-col items-center gap-1 ${
-                      !grp.isMine && !grp.hasUnseen ? "opacity-60" : ""
+                      !grp.isMine && !grp.hasUnseen ? "opacity-75" : ""
                     }`}
                   >
                     <span
-                      className={`block h-12 w-12 rounded-full p-[2px] ${
+                      className={`relative block h-12 w-12 rounded-full p-[2.5px] ${
                         grp.hasUnseen
                           ? "bg-gradient-to-tr from-[#2563EB] via-[#06B6D4] to-[#10B981]"
-                          : "border border-white/25"
+                          : "bg-[var(--story-seen)]"
                       }`}
                     >
                       <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-black bg-zinc-900 text-center text-[9px] font-bold text-white">
@@ -806,27 +1000,18 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                         ) : null}
                       </span>
                     </span>
-                    <span className="max-w-[80px] truncate text-center text-[10px] font-semibold text-white/90">
+                    <span className={`max-w-[80px] truncate text-center text-[10px] font-semibold ${grp.hasUnseen ? "text-white" : "text-white/60"}`}>
                       {label}
                     </span>
-                    {latest.musicTrack ? (
+                    {latest.musicTrack && (
                       <span className="flex max-w-[80px] items-center gap-0.5 truncate text-[9px] text-white/85">
                         <Music className="h-2.5 w-2.5 shrink-0" />
                         <span className="truncate">{latest.musicTrack.split(" - ")[0]}</span>
                       </span>
-                    ) : null}
+                    )}
                   </button>
                   );
                 })}
-              {seenPeerGroups.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => { void tapFeedback(); setShowViewedPeers((v) => !v); }}
-                  className="shrink-0 self-center rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/80"
-                >
-                  {showViewedPeers ? "Hide" : `Viewed (${seenPeerGroups.length})`}
-                </button>
-              )}
             </div>
             {lastSyncError && (
               <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
@@ -874,6 +1059,26 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
             onOpenMyProfile={openMine}
             onChallenge={goArena}
             onOpenUser={uid => setProfileUid(uid)}
+            saved={savedIds.has(r.id)}
+            isMutedAuthor={mutedAuthors.has(r.ownerUid)}
+            onToggleSave={toggleSave}
+            onHideReel={hideReel}
+            onToggleMuteAuthor={toggleMuteAuthor}
+            onCopyLink={handleCopyReelLink}
+            onRepostToStory={(cap) => {
+              setRepostQuote(cap);
+              setEditingInstant({
+                id: "",
+                kind: "instant",
+                quote: cap.slice(0, 140),
+                createdAt: "Just now",
+              });
+              setInstantComposerOpen(true);
+            }}
+            onCaptionEdited={(id, nextCap) => {
+              setRemoteReels((prev) => prev.map((x) => (x.id === id ? { ...x, caption: nextCap } : x)));
+              setNotice("Caption updated.");
+            }}
             onChallengeUser={challenge}
             onTag={setTag}
           />
@@ -885,6 +1090,20 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
             creator={getCreatorById(r.creatorId)}
             activeTrack={selectedTrack}
             hideTopActions={instantsOpen}
+            saved={savedIds.has(r.id)}
+            onToggleSave={toggleSave}
+            onHideReel={hideReel}
+            onCopyLink={handleCopyReelLink}
+            onRepostToStory={(cap) => {
+              setRepostQuote(cap);
+              setEditingInstant({
+                id: "",
+                kind: "instant",
+                quote: cap.slice(0, 140),
+                createdAt: "Just now",
+              });
+              setInstantComposerOpen(true);
+            }}
             onOpenMusic={() => setMusicOpen(true)}
             commentsVersion={commentsVersion}
             onOpenComments={openComments}
@@ -893,6 +1112,21 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
             onChallenge={goArena}
           />
         ))}
+        {displayedRemoteReels.length === 0 && displayedSampleReels.length === 0 && (feedMode === "following" || category !== "all") && (
+          <div className="flex h-full w-full snap-start items-center justify-center px-6">
+            <EmptyState
+              icon={<Film className="h-6 w-6" />}
+              title={category === "saved" ? "No saved reels yet" : feedMode === "following" ? "No reels from people you follow" : "No matching reels"}
+              body={category === "saved" ? "Tap the bookmark icon on any reel to keep it here." : "Try switching tabs or resetting the category filter."}
+              action={
+                <EmptyAction
+                  label="Show all reels"
+                  onClick={() => { setFeedMode("latest"); setCategory("all"); }}
+                />
+              }
+            />
+          </div>
+        )}
         {feedMode === "trending" && trending !== null && trending.length === 0 && trendingFeedReels.length === 0 && (
           <div className="flex h-full w-full snap-start items-center justify-center px-6">
             <EmptyState
@@ -1040,19 +1274,20 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
 
       <InstantComposerModal
         open={instantComposerOpen}
-        initial={editingInstant}
+        initial={editingInstant && editingInstant.id ? editingInstant : (repostQuote ? { id: "", kind: "instant", quote: repostQuote.slice(0, 140), createdAt: "Just now" } : null)}
         darkSurface
         defaultKind="instant"
         accountPublic={me.profile?.accountPublic === true}
-        onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); }}
+        onClose={() => { setInstantComposerOpen(false); setEditingInstant(null); setRepostQuote(""); }}
         onSave={(data) => {
-          if (editingInstant) {
+          if (editingInstant && editingInstant.id) {
             updateInstant(editingInstant.id, data);
           } else {
             addInstant(data);
           }
           setInstantComposerOpen(false);
           setEditingInstant(null);
+          setRepostQuote("");
         }}
       />
 

@@ -299,10 +299,50 @@ export async function logInAsGuest() {
   }
 }
 
+const PER_ACCOUNT_STORAGE_KEYS = [
+  "kinetic_profile",
+  "kinetic_workouts",
+  "kinetic_logs",
+  "kinetic_progress_tracker_logs",
+  "kinetic_premium_preferences",
+  "kinetic_favorites",
+  "kinetic_water_intake",
+  "kinetic_onboarding_seen",
+  "ap_goalsetup_status",
+  "kinetic_personalize_status",
+  "ap_tour_done",
+  "kinetic_athlete_alias",
+  "kinetic_cooldown_unlocked_date",
+  "kinetic_rewards_unlocks_v1",
+  "ap_daily_goal_min",
+  "ap_evening_reminder_asked",
+  "ap_welcome_back_for",
+  "apex_user_avatar",
+];
+
+export function clearAccountLocalState(uid?: string | null) {
+  try {
+    PER_ACCOUNT_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+    if (uid) localStorage.removeItem(`apex_user_avatar:${uid}`);
+    // Clear any stray legacy scoped avatar keys so nothing bleeds into a new login.
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("apex_user_avatar:")) toRemove.push(k);
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch { /* storage unavailable */ }
+}
+
 export async function logOut() {
+  const prevUid = auth.currentUser?.uid ?? null;
   clearSharedQueries(); // cached boards belong to the account that loaded them
   clearCallCache(); // remembered server answers too
+  clearAccountLocalState(prevUid);
   await signOut(auth);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("apex-account-logout"));
+  }
 }
 
 export async function resetPassword(email: string) {

@@ -10,7 +10,7 @@
  */
 import {
   Bytes, collection, deleteDoc, doc, getDoc, getDocs, limit as fsLimit, onSnapshot, orderBy, query,
-  serverTimestamp, setDoc, where, writeBatch,
+  serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { getProfile } from "../social/social";
@@ -270,6 +270,14 @@ export async function deleteReel(reel: SharedReel) {
   await batch.commit();
   if (reel.mediaPath) { try { await deleteObject(sRef(storage, reel.mediaPath)); } catch { /* server cleans up too */ } }
   mediaCache.delete(reel.id);
+}
+
+export async function updateReelCaption(reel: SharedReel, caption: string) {
+  const clean = caption.trim().slice(0, 300);
+  await updateDoc(doc(db, colFor(reel.audience), reel.id), {
+    caption: clean,
+    tags: extractTags(clean),
+  });
 }
 
 export async function reelExists(reel: SharedReel) {
