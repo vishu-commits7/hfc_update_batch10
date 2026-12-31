@@ -37,7 +37,7 @@ import Confetti from "../shared/Confetti";
 import Onboarding from "./Onboarding";
 import type { PersonalizeData } from "./PersonalizeFlow";
 import type { Command } from "./CommandPalette";
-import { computeUnlockedAchievements } from "../features/progress/achievements";
+import { trainingBadges, type BadgeMoment } from "../features/progress/earnedBadges";
 import { CURATED_WORKOUTS } from "../constants";
 import { tapFeedback } from "../core/haptics";
 import { MagneticButton } from "../shared/ui";
@@ -75,6 +75,7 @@ const ActiveWorkout = lazy(() => import("../features/workout/ActiveWorkout"));
 const AnalyticsDrawer = lazy(() => import("../features/progress/AnalyticsDrawer"));
 const CommandPalette = lazy(() => import("./CommandPalette"));
 const PersonalizeFlow = lazy(() => import("./PersonalizeFlow"));
+const BadgeDialog = lazy(() => import("../features/progress/BadgeMoments"));
 const LevelUpOverlay = lazy(() => import("../features/progress/LevelUpOverlay"));
 const CoachTour = lazy(() => import("./CoachTour"));
 const PaywallSheet = lazy(() => import("../features/billing/PaywallSheet"));
@@ -473,7 +474,7 @@ function AccountApp() {
     };
   }, [logs, profile]);
 
-  const prevAchievementCount = useRef<number | null>(null);
+  const [newBadges, setNewBadges] = useState<BadgeMoment[]>([]);
 
   /* ---------------------------- persistence --------------------------- */
   const suppressPersistRef = useRef(false);
@@ -508,7 +509,7 @@ function AccountApp() {
     setPersonalizeMode(null);
     setShowGoalSetup(false);
     setShowOnboarding(showIntro);
-    prevAchievementCount.current = null;
+    setNewBadges([]);
     viewStackRef.current = [];
     setHasBackStack(false);
     setCurrentView("dashboard");
@@ -683,30 +684,18 @@ function AccountApp() {
     [],
   );
 
-  const checkForNewAchievement = (
-    nextProfile: UserProfile,
-    nextLogs: WorkoutLog[],
-  ) => {
+  // Compare actual badge IDs and discipline tiers, including a player's first workout.
+  const unlocksFor = (log: WorkoutLog) => {
+    let progressLogs: ProgressLog[] = [];
     try {
-      const progressLogs: ProgressLog[] = JSON.parse(
-        localStorage.getItem("kinetic_progress_tracker_logs") || "[]",
-      );
-      const unlocked = computeUnlockedAchievements(
-        nextProfile,
-        nextLogs,
-        progressLogs,
-        favorites.length,
-      );
-      if (
-        prevAchievementCount.current !== null &&
-        unlocked.size > prevAchievementCount.current
-      ) {
-        notify(`New badge unlocked — ${unlocked.size} total. Check the Hub.`);
-      }
-      prevAchievementCount.current = unlocked.size;
-    } catch {
-      /* progress log unreadable — badge check skipped, not fatal */
-    }
+      const prior = JSON.parse(localStorage.getItem("kinetic_progress_tracker_logs") || "[]");
+      if (Array.isArray(prior)) progressLogs = prior;
+    } catch { /* A damaged tracker must not block saving the workout. */ }
+    const badges = (history: WorkoutLog[]) => trainingBadges(
+      { ...profile, ...deriveProfileTotals(history) }, history, progressLogs, favorites.length,
+    );
+    const before = badges(logs);
+    return badges([log,...logs]).filter(b => !before.some(old=>old.id===b.id && old.tier===b.tier));
   };
 
   // Shows the rewards for one workout report (right away, or later when a queued report is finally sent).
@@ -730,17 +719,10 @@ function AccountApp() {
   }, [me.uid, showReward]);
 
   const handleLogWorkout = (newLog: WorkoutLog) => {
-    setLogs((prev) => {
-      const nextLogs = [newLog, ...prev];
-      // Check for new achievements against the guaranteed latest log history
-      queueMicrotask(() => {
-        checkForNewAchievement(
-          { ...profile, ...deriveProfileTotals(nextLogs) },
-          nextLogs,
-        );
-      });
-      return nextLogs;
-    });
+    setLogs(prev=>[newLog,...prev]);
+    let badges: BadgeMoment[] = [];
+    try { badges = unlocksFor(newLog); } catch { /* Award sync can still supply server badges. */ }
+    if (!me.uid) setNewBadges(badges);
     const programRef = selectedWorkout && selectedWorkout.id === newLog.workoutId ? selectedWorkout.program : undefined;
     setCurrentView("dashboard");
     setSelectedWorkout(null);
@@ -757,9 +739,10 @@ function AccountApp() {
         setAdBreak({count:totalAfterLog, owner, report});
       }
       void report.then(r => {
+        setNewBadges(badges);
         if (r) showReward(r);
         else if (!navigator.onLine) notify("Saved on your phone. Rewards arrive when you're back online.");
-      }).catch(() => {});
+      }).catch(() => setNewBadges(badges));
     }
   };
 
@@ -769,7 +752,7 @@ function AccountApp() {
     setSavedWorkouts([]);
     setLogs([]);
     setFavorites([]);
-    prevAchievementCount.current = null;
+    setNewBadges([]);
     localStorage.setItem("kinetic_fresh_build_version", FRESH_APP_VERSION);
     notify("Clean slate unlocked. Ready to build something great.");
   };
@@ -1070,7 +1053,7 @@ function AccountApp() {
     storyReelOpen ||
     flexStudioOpen ||
     scannerOpen ||
-    Boolean(celebration) ||
+    Boolean(celebration) || newBadges.length>0 ||
     Boolean(reviewMoment) ||
     authGateBlocked;
   const {open: musicOpen, status: playback} = useMusic();
@@ -1770,7 +1753,8 @@ function AccountApp() {
       <OfflineBanner />
       {!DEMO && <ModerationGate uid={user?.uid} onSignOut={() => { void import("../core/useAuth").then(m => m.logOut()).catch(() => {}); }} />}
       <Confetti active={confettiActive} />
-      {celebration && <Suspense fallback={null}><LevelUpOverlay reward={celebration} onClose={() => { const m = winMomentOf(celebration); setCelebration(null); if (takeReviewTurn(m)) setReviewMoment(m); }} /></Suspense>}
+      {!celebration && newBadges.length>0 && <Suspense fallback={null}><BadgeDialog badges={newBadges} onClose={()=>setNewBadges([])}/></Suspense>}
+      {celebration && <Suspense fallback={null}><LevelUpOverlay reward={celebration} local={newBadges} onClose={() => { const m = winMomentOf(celebration); setCelebration(null); setNewBadges([]); if (takeReviewTurn(m)) setReviewMoment(m); }} /></Suspense>}
       {reviewMoment && <ReviewPrompt moment={reviewMoment} onClose={() => setReviewMoment(null)} />}
 
       <MusicDrawer />

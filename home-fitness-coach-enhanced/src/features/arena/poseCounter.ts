@@ -5,7 +5,7 @@
  * just falls back to tap counting.
  */
 import { useEffect, useRef, useState } from "react";
-import { RepEngine, type Cue, type Evidence, type Family, type Pt, type Reject } from "./repEngine";
+import { RepEngine, type Cue, type Evidence, type Movement, type Pt, type Reject } from "./repEngine";
 
 export type { Family } from "./repEngine";
 export { familyFor } from "./repEngine";
@@ -100,8 +100,12 @@ const IDLE: PoseLive = { status: "off", depth: 0, cue: null, rejected: 0, lastRe
  * `clock` returns milliseconds since the match went live; `onRep` gets the evidence record for each counted rep.
  * Video frames stay on the phone: only the small evidence records are sent to the server.
  */
-export function usePoseCounter(stream: MediaStream | null, enabled: boolean, family: Family | null, clock: () => number, onRep: (ev: Evidence) => void): PoseLive {
+export function usePoseCounter(stream: MediaStream | null, enabled: boolean, family: Movement | null, clock: () => number, onRep: (ev: Evidence) => void, step = 0, scoring = true): PoseLive {
   const [live, setLive] = useState<PoseLive>(IDLE);
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const scoringRef = useRef(scoring);
+  scoringRef.current = scoring;
   const repRef = useRef(onRep);
   repRef.current = onRep;
   const clockRef = useRef(clock);
@@ -113,7 +117,22 @@ export function usePoseCounter(stream: MediaStream | null, enabled: boolean, fam
     let raf = 0;
     const video = document.createElement("video");
     video.muted = true; video.playsInline = true; video.srcObject = stream;
-    const engine = new RepEngine(family);
+    let engine = new RepEngine(family);
+    const track = stream.getVideoTracks()[0];
+    const unavailable = () => {
+      if (!alive) return;
+      alive = false;
+      cancelAnimationFrame(raf);
+      setLive({ ...IDLE, status: "error" });
+    };
+    if (!track || track.readyState === "ended") { unavailable(); return; }
+    track.addEventListener("ended", unavailable);
+    // Preflight uses the same stream and model, but never sends a countdown rep.
+    let active = scoring;
+    let lastFrame = performance.now();
+    const watchdog = window.setInterval(() => {
+      if (alive && !document.hidden && performance.now() - lastFrame > (shown.startsWith("loading") ? 12000 : 4000)) unavailable();
+    }, 1000);
     let lastReject: Reject | null = null;
     let shown = "";
     const show = (status: PoseStatus, depth: number, cue: Cue | null) => {
@@ -134,7 +153,7 @@ export function usePoseCounter(stream: MediaStream | null, enabled: boolean, fam
         // Two slow windows in a row (about 9 fps or worse) means this phone can't keep up, so use taps.
         let seen = 0, win = 0, winMs = 0, slowWins = 0;
         const loop = () => {
-          if (!alive) return;
+          if (!alive || stepRef.current !== step) return;
           raf = requestAnimationFrame(loop);
           const now = performance.now();
           if (now - lastTs < 66 || video.readyState < 2 || video.currentTime === lastVideoT) return; // ~15 fps
@@ -150,8 +169,15 @@ export function usePoseCounter(stream: MediaStream | null, enabled: boolean, fam
                 if (slowWins >= 2) { alive = false; markTooSlow(); show("slow", 0, null); return; }
               }
             }
+            lastFrame = now;
+            if (active !== scoringRef.current) {
+              engine = new RepEngine(family);
+              active = scoringRef.current;
+              lastReject = null;
+            }
             const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
             const f = engine.feed(res?.landmarks?.[0] as Pt[] | undefined, clockRef.current(), aspect);
+            if (!active) { show(f.tracking ? "tracking" : "lost", 0, f.cue); return; }
             if (f.rep && !f.rep.ok) lastReject = f.rep.reason;
             if (f.rep?.ok) { lastReject = null; repRef.current(f.rep.ev); }
             show(f.tracking ? "tracking" : "lost", f.depth, f.cue);
@@ -159,11 +185,11 @@ export function usePoseCounter(stream: MediaStream | null, enabled: boolean, fam
         };
         raf = requestAnimationFrame(loop);
       } catch {
-        if (alive) show("error", 0, null);
+        unavailable();
       }
     })();
-    return () => { alive = false; cancelAnimationFrame(raf); video.pause(); video.srcObject = null; };
-  }, [stream, enabled, family]);
+    return () => { alive = false; clearInterval(watchdog); track.removeEventListener("ended", unavailable); cancelAnimationFrame(raf); video.pause(); video.srcObject = null; };
+  }, [stream, enabled, family, step]);
 
   return live;
 }

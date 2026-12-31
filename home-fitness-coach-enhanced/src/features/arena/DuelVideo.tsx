@@ -26,7 +26,7 @@ export default function DuelVideo({
   if (state === "off") return null;
   return (
     <div className={`relative w-full overflow-hidden rounded-3xl border border-line bg-carbon ${compact ? "aspect-[4/3]" : "aspect-[3/4]"}`}>
-      {remote ? (
+      {!remote && local ? <Stream stream={local} mirror muted className="h-full w-full bg-black object-contain" /> : remote ? (
         <Stream stream={remote} muted className="h-full w-full object-cover" />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center">
@@ -36,11 +36,12 @@ export default function DuelVideo({
           </p>
         </div>
       )}
-      {local && (
+      {local && remote && (
         <div className="absolute bottom-2 right-2 h-28 w-20 overflow-hidden rounded-xl border-2 border-white/30 bg-black shadow-lg">
-          <Stream stream={local} mirror muted className="h-full w-full object-cover" />
+          <Stream stream={local} mirror muted className="h-full w-full object-contain" />
         </div>
       )}
+      {!remote && local && <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-1 text-[11px] font-semibold text-white">{state === "error" ? "Video link unavailable" : "Your camera"}</span>}
       {state === "live" && <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white">● LIVE · {oppName}</span>}
     </div>
   );

@@ -115,6 +115,7 @@ export function rankFor(xp: number) {
 }
 
 export interface MatchRecord {
+  newTrophies?: string[];
   code: string;
   at: number;
   exercise: string;
@@ -206,7 +207,7 @@ function useRealProgress(uid: string | null | undefined): ProgressData {
         ...d,
         matches: snap.docs.map(s => {
           const x = s.data() as Record<string, any>;
-          return { code: s.id, at: toMs(x.at), exercise: x.exercise || "", myReps: x.myReps || 0, oppReps: x.oppReps || 0, oppUid: x.oppUid || "", oppName: x.oppName || "Athlete", result: x.result || "loss", xpGained: x.xpGained || 0, ratingDelta: Number(x.ratingDelta || 0) } as MatchRecord;
+          return { newTrophies: Array.isArray(x.newTrophies) ? x.newTrophies.filter((id: unknown) => typeof id === "string") : [], code: s.id, at: toMs(x.at), exercise: x.exercise || "", myReps: x.myReps || 0, oppReps: x.oppReps || 0, oppUid: x.oppUid || "", oppName: x.oppName || "Athlete", result: x.result || "loss", xpGained: x.xpGained || 0, ratingDelta: Number(x.ratingDelta || 0) } as MatchRecord;
         }),
       }));
     }, () => {}));

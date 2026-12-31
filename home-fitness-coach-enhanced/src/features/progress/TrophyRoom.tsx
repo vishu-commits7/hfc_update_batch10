@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, ChevronRight, LockKeyhole, Pin, Star } from "lucide-react";
 import { useBonus } from "../../core/bonusAccess";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
+import { BadgeFinish } from "../../shared/FinishScene";
 import { Medal, SceneArt } from "../../shared/BadgeArt";
 import { StyleStudio } from "../../shared/StyleStudio";
 import { Drawer } from "../../shared/ui/Drawer";
@@ -73,7 +74,7 @@ export default function TrophyRoom({state, badges}: {state: RankState; badges: C
       {picked && <div className="space-y-4 text-center">
         <div className="keep-dark relative grid min-h-48 place-items-center overflow-hidden rounded-3xl">
           <SceneArt scene={scene}/>
-          <div className="badge-reveal"><Medal look={picked} size={165} locked={!picked.earned}/></div>
+          {picked.earned ? <BadgeFinish look={picked}/> : <div className="badge-reveal"><Medal look={picked} size={165} locked/></div>}
         </div>
         <p className="text-sm font-semibold">{picked.description}</p>
         {picked.detail && <p className="text-xs font-bold text-ink-2">{picked.detail}</p>}

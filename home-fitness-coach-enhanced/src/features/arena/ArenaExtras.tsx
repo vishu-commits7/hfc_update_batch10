@@ -1,11 +1,12 @@
 import { StyleStudio } from "../../shared/StyleStudio";
 import { DuelScene } from "../../shared/PulseCharacters";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Eye, Ghost, Loader2, Minus, Plus, Swords, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Hand, ChevronDown, Eye, Ghost, Loader2, Minus, Plus, Swords, Zap } from "lucide-react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { callFn } from "../../core/functions";
-import { POPULAR } from "./arenaCatalog";
+import { BODY_PARTS, exerciseById, POPULAR } from "./arenaCatalog";
+import { familyFor, movementFor, setupText } from "./repEngine";
 import { friendlySocialError, subscribeLiveRooms, subscribeRoom, type ArenaRoom } from "../social/social";
 import { tapFeedback } from "../../core/haptics";
 import { GHOST_FALLBACK_S, startGhostMatch, type GhostAsk } from "./ghost";
@@ -17,6 +18,11 @@ const SEARCH_LIMIT_S = 60;
 export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched: (code: string) => void }) {
   const [exId, setExId] = useState(POPULAR[0]?.id ?? "pushups");
   const [reps, setReps] = useState(POPULAR[0]?.defaultReps ?? 20);
+  const [category, setCategory] = useState("popular");
+  const exercise = exerciseById(exId)!;
+  const motion = movementFor(exercise.name);
+  const rated = !!familyFor(exercise.name);
+  const moves = BODY_PARTS.find(b => b.id === category)?.exercises ?? POPULAR;
   const [searching, setSearching] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -52,7 +58,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   useEffect(() => {
     if (!searching || elapsed < GHOST_FALLBACK_S || ghostTried.current || done.current) return;
     ghostTried.current = true;
-    const ex = POPULAR.find(e => e.id === exId);
+    const ex = exerciseById(exId);
     if (!ex) return;
     startGhostMatch(ex.id, ex.name, reps, "auto").then(r => {
       if (done.current) return;
@@ -62,7 +68,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   }, [elapsed, searching]);
 
   const ghostDuel = async (kind: GhostAsk) => {
-    const ex = POPULAR.find(e => e.id === exId);
+    const ex = exerciseById(exId);
     if (!ex || ghostBusy) return;
     void tapFeedback(); setMsg(null); setGhostBusy(true);
     try {
@@ -80,7 +86,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   useEffect(() => () => { if (!done.current) void callFn("arenaQuickCancel").catch(() => {}); }, []);
 
   const start = async () => {
-    const ex = POPULAR.find(e => e.id === exId);
+    const ex = exerciseById(exId);
     if (!ex) return;
     void tapFeedback(); setMsg(null); setElapsed(0); ghostTried.current = false; setSearching(true);
     try {
@@ -101,22 +107,50 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
         <div className="mt-4 rounded-xl bg-graphite p-5 text-center">
           <Loader2 className="mx-auto h-6 w-6 animate-spin text-volt" />
           <p className="mt-3 text-sm font-semibold">Looking for an opponent… {elapsed}s</p>
-          <p className="text-xs text-ink-3">{POPULAR.find(e => e.id === exId)?.name} · first to {reps}</p>
+          <p className="text-xs text-ink-3">{exerciseById(exId)?.name} · first to {reps}</p>
           <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-ink-3">
             <Ghost className="h-3.5 w-3.5" />
             {elapsed < GHOST_FALLBACK_S
-              ? `A ghost joins in ${GHOST_FALLBACK_S - elapsed}s if nobody turns up (50% rating)`
-              : "No live opponent found — switching to Ghost race (50% rating)…"}
+              ? `A ghost joins in ${GHOST_FALLBACK_S - elapsed}s if nobody turns up`
+              : "No live opponent found — switching to Ghost race…"}
           </p>
           <button onClick={() => cancel()} className="mt-4 rounded-full border border-line px-5 py-2 text-xs font-bold text-ink-2 active:scale-95">Cancel</button>
         </div>
       ) : (
         <>
-          <div className="mt-3 flex flex-wrap gap-1.5 pb-1">
-            {POPULAR.slice(0, 8).map(e => (
-              <button key={e.id} onClick={() => { void tapFeedback(); setExId(e.id); setReps(e.defaultReps); }}
-                aria-pressed={exId === e.id} className={`min-h-10 shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold ${exId === e.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{e.name}</button>
-            ))}
+          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)] gap-2">
+            <label className="relative">
+              <span className="text-[11px] font-bold text-ink-3">Category</span>
+              <select aria-label="Category" className="mt-1 h-12 w-full appearance-none truncate rounded-xl border border-line bg-graphite pl-2 pr-6 text-xs font-bold"
+                value={category} onChange={event => {
+                  const next = event.target.value;
+                  const choices = BODY_PARTS.find(b => b.id === next)?.exercises ?? POPULAR;
+                  const move = choices.find(e => familyFor(e.name)) ?? choices.find(e => movementFor(e.name)) ?? choices[0];
+                  setCategory(next); setExId(move.id); setReps(move.defaultReps);
+                }}>
+                <option value="popular">Popular</option>
+                {BODY_PARTS.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute bottom-4 right-1" size={16}/>
+            </label>
+            <label className="relative">
+              <span className="text-[11px] font-bold text-ink-3">Exercise</span>
+              <select aria-label="Exercise" className="mt-1 h-12 w-full appearance-none truncate rounded-xl border border-line bg-graphite pl-2 pr-6 text-xs font-bold"
+                value={exId} onChange={event => {
+                  const move = exerciseById(event.target.value)!;
+                  setExId(move.id); setReps(move.defaultReps);
+                }}>
+                {moves.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute bottom-4 right-1" size={16}/>
+            </label>
+          </div>
+          <div className="mt-2 flex items-center gap-2.5 rounded-xl bg-volt/10 px-3 py-2 text-left" aria-live="polite">
+            {motion ? <Camera className="shrink-0 text-volt" size={19}/> : <Hand className="shrink-0 text-volt" size={19}/>}
+            <div>
+              <p className="text-xs font-bold">{motion ? "Auto count" : "Tap to count"} · {rated ? "Rating eligible" : "Friendly"}</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-ink-2">{motion ? setupText(motion) : "Tap after each rep. No rating change."}</p>
+            </div>
           </div>
           <div className="mt-2 flex items-center justify-between rounded-xl border border-line bg-graphite px-3 py-2">
             <span className="text-xs font-semibold text-ink-2">Target reps</span>
@@ -129,7 +163,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
           <button onClick={start} className="mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1863c2] to-[#5144c1] text-sm font-bold text-[#fff] shadow-sm active:scale-[0.98]"><Swords className="h-4 w-4" /> Find opponent</button>
           <div className="mt-3 rounded-xl border border-line bg-graphite p-3">
             <p className="flex items-center gap-1.5 text-xs font-bold"><Ghost className="h-3.5 w-3.5 text-volt" /> Race a ghost</p>
-            <p className="mt-0.5 text-[11px] text-ink-2 leading-relaxed">Race a recording. Other players’ runs count for half rating.</p>
+            <p className="mt-0.5 text-[11px] text-ink-2 leading-relaxed">{rated ? "Race a recording. Player ghosts carry half rating." : "Race a recording at your own pace."}</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button onClick={() => void ghostDuel("peer")} disabled={ghostBusy} className="min-h-[44px] rounded-xl border border-line bg-carbon text-xs font-bold text-ink active:scale-95 disabled:opacity-50">Player at my level</button>
               <button onClick={() => void ghostDuel("self")} disabled={ghostBusy} className="min-h-[44px] rounded-xl border border-line bg-carbon text-xs font-bold text-ink active:scale-95 disabled:opacity-50">My best run</button>

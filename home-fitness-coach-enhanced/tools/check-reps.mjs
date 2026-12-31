@@ -18,6 +18,7 @@ const ts = require(path.join(root, "node_modules/typescript"));
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "reps-check-"));
 const load = (rel, name) => { fs.writeFileSync(path.join(out, name), ts.transpileModule(fs.readFileSync(path.join(root, rel), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText); return require(path.join(out, name)); };
 const app = load("src/features/arena/repEngine.ts", "engine.js");
+const catalog = load("src/features/arena/arenaCatalog.ts", "catalog.js");
 const srv = load("functions/src/repVerify.ts", "verify.js");
 fs.rmSync(out, { recursive: true, force: true });
 
@@ -95,6 +96,65 @@ r = run("jack", v => jack(v, 0.05), { top: 12, bottom: 168, periodMs: 900 });
 ok(r.counted === 0, `waving the arms with the feet together is not a jumping jack (counted ${r.counted})`);
 const lostBody = pushup(170).map(p => ({ ...p, visibility: 0.2 }));
 ok(new app.RepEngine("pushup").feed(lostBody, 3000).cue === "frame", "a body that is not clearly visible asks the player to step back");
+
+// Category transitions, including same-family variants and local-only exercises.
+for (const part of catalog.BODY_PARTS) {
+  ok(part.exercises.some(e => app.movementFor(e.name)), "automatic option for " + part.name);
+  for (const {name} of part.exercises) {
+    ok(app.activeStep(null,name,0).ratedFamily === srv.roomFamily({exercise:name}), "rating scope for " + name);
+  }
+}
+const plan = ["Classic Push-ups", "Wide Push-ups", "Burpees", "Good Mornings", "Jumping Jacks"].map(name => ({ name, reps: 5 }));
+["pushup", "pushup", null, "hinge", "jack"].forEach((motion, i) => {
+  const step = app.activeStep(plan, "Circuit", i * 5);
+  ok(step.index === i && step.left === 5 && step.motion === motion && !step.ratedFamily, "circuit step " + i);
+});
+function bentHip(angle, floor = false) {
+  const h = [0.5, floor ? 0.85 : 0.5];
+  const sh = floor ? [0.25,0.85] : [0.5 + 0.25*Math.sin(rad(angle)), 0.5 + 0.25*Math.cos(rad(angle))];
+  const at = d => floor ? [0.5 - d*Math.cos(rad(angle)), 0.85 - d*Math.sin(rad(angle))] : [0.5,0.5+d];
+  return body({...both(11,12,sh),...both(23,24,h),...both(25,26,at(0.2)),...both(27,28,at(0.39))});
+}
+function seated(angle) {
+  const a = rad(angle + 40);
+  return body({...both(11,12,[0.5+0.25*Math.cos(a),0.8-0.25*Math.sin(a)]),...both(23,24,[0.5,0.8]),...both(25,26,[0.68,0.65]),...both(27,28,[0.8,0.81])});
+}
+function splitStance(v) {
+  const lm = squat(v);
+  for (const i of [26,28]) lm[i].x -= (175-v)*0.003;
+  return lm;
+}
+function pike(v) {
+  const lm = pushup(v);
+  for (const i of [23,24]) lm[i].y = 0.3;
+  return lm;
+}
+for (const [family,make,top,bottom] of [
+  ["situp",seated,136,60], ["dip",v=>pushup(v,{upright:true}),170,80],
+  ["lunge",splitStance,175,88], ["pike",pike,170,80],
+  ["legRaise",v=>bentHip(v,true),172,84], ["hinge",bentHip,174,106],
+]) {
+  const reps = run(family,v=>make(v),{top,bottom});
+  ok(reps.counted===5, family+" full cycles, got "+reps.counted+" "+reps.rejects);
+  if (app.LIMITS[family]) ok(srv.verifyBatch(family,reps.ev,0,reps.endMs).accepted===5, family+" evidence");
+  ok(!run(family,v=>make(v),{top,bottom:(top+bottom)/2}).counted, family+" partial cycles");
+}
+ok(!run("lunge",squat,{top:175,bottom:90}).counted,"squats cannot pass as lunges");
+ok(!run("pike",v=>pushup(v),{top:170,bottom:80}).counted,"flat push-up is not a pike");
+ok(!run("hinge",squat,{top:175,bottom:90}).counted,"squats cannot pass as hinges");
+const tracked = new app.RepEngine("pushup");
+for (const [k,v] of [170,170,125,85,80,80].entries()) tracked.feed(pushup(v), k*100);
+for (const [k,v] of [80,85,130,170,170,170].entries()) tracked.feed(pushup(v), 1400+k*100);
+ok(!tracked.counted, "stalled video cannot join two partial reps");
+const obscured = pushup(170);
+obscured[15].visibility=0;
+ok(tracked.feed(obscured,2000).tracking,"visible side wins over missing wrist");
+obscured[16].x=NaN;
+ok(!tracked.feed(obscured,2100).tracking,"a bad wrist cannot hide in an average");
+const mirror = run("squat",v=>squat(v).map(p=>({...p,x:1-p.x})),{top:175,bottom:90});
+ok(mirror.counted===5, "mirrored squats");
+const glitch = run("pushup",(_,phase)=>pushup(phase>0.49 && phase<0.53 ? 15 : 170),{top:170,bottom:80});
+ok(!glitch.counted,"one-frame joint errors cannot score");
 
 /* ---- phone and server agree ---- */
 for (const fam of Object.keys(app.LIMITS)) ok(JSON.stringify(app.LIMITS[fam]) === JSON.stringify(srv.LIMITS[fam]), `limits match for ${fam}`);

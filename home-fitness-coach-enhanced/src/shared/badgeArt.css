@@ -21,6 +21,7 @@
   .badge-reveal::before {animation:badge-turn 28s linear infinite}
   .badge-reveal::after {animation:badge-turn 22s linear infinite reverse}
   .badge-reveal>.badge-medal {animation:prize-landing .72s cubic-bezier(.22,1.36,.54,1) both}
+  .badge-reveal.badge-finish>.badge-medal {animation-delay:.83s}
   .scene-art i {animation:stardust linear infinite}
   .scene-Blossom i {animation-name:falling-petal}
   .scene-Aurora .sky-silk {animation:silk 6s ease-in-out infinite alternate}

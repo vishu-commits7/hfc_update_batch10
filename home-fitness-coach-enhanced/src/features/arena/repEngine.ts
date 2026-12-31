@@ -15,6 +15,8 @@
  * The limits below must match that file; the check script fails if they drift apart.
  */
 export type Family = "pushup" | "squat" | "lunge" | "situp" | "dip" | "jack";
+// Extra camera patterns are local-only. Only Family can produce rated evidence.
+export type Movement = Family | "hinge" | "pike" | "legRaise";
 export interface Pt { x: number; y: number; visibility?: number }
 /** [endMs, durationMs, minAngle, maxAngle, form %, visibility %] */
 export type Evidence = [number, number, number, number, number, number];
@@ -44,7 +46,34 @@ export const MIN_REP_MS = 350;
 export const MAX_REP_MS = 11_000;
 export const MIN_FORM_SHARE = 0.7;
 export const MIN_VIS = 0.5;
-const LOST_ABORT_MS = 700;
+const LOST_ABORT_MS = 500;
+
+const LOCAL_LIMITS = {
+  hinge: { down: 115, up: 162 },
+  pike: { down: 105, up: 148 },
+  legRaise: { down: 103, up: 150 },
+};
+
+export function movementFor(name: string): Movement | null {
+  switch (name.trim().toLowerCase()) {
+    case "good mornings": return "hinge";
+    case "pike push-ups": return "pike";
+    case "leg raises": return "legRaise";
+    default: return familyFor(name);
+  }
+}
+
+/** Every plan step has a fresh judge, even when two variants share a joint pattern. */
+export function activeStep(plan: { name: string; reps: number }[] | null | undefined, exercise: string, reps: number) {
+  let index = 0, done = reps;
+  while (plan && index + 1 < plan.length && done >= plan[index].reps) done -= plan[index++].reps;
+  const step = plan?.[index];
+  const name = step?.name || exercise;
+  return {
+    name, index, left: Math.max(0, (step?.reps ?? 0) - done),
+    motion: movementFor(name), ratedFamily: (plan?.length ?? 0) > 1 ? null : familyFor(name),
+  };
+}
 
 export type Cue =
   | "frame"        // step back: the whole body must be visible
@@ -67,20 +96,33 @@ export interface Frame {
 const L = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28 };
 class Body {
   constructor(private lm: Pt[], private aspect: number) {}
-  p(i: number) { const q = this.lm[i]; return q ? { x: q.x * this.aspect, y: q.y, v: q.visibility ?? 0 } : { x: 0, y: 0, v: 0 }; }
-  vis(ids: number[]) { return ids.reduce((s, i) => s + this.p(i).v, 0) / ids.length; }
+  private right = false;
+  p(i: number) {
+    const q = this.lm[i];
+    if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.visibility) ||
+        q.x < 0 || q.x > 1 || q.y < 0 || q.y > 1) return { x: 0, y: 0, v: 0 };
+    return { x: q.x * this.aspect, y: q.y, v: Math.min(1, q.visibility!) };
+  }
+  // A missing wrist or ankle cannot be hidden by high confidence at other joints.
+  vis(ids: number[]) { return Math.min(...ids.map(i => this.p(i).v)); }
+  choose(spec: Spec, locked: boolean | null) {
+    if (locked !== null) return this.right = locked;
+    const left = this.vis(spec.joints(this));
+    this.right = true;
+    return this.right = this.vis(spec.joints(this)) > left;
+  }
   /** angle at b, in degrees, between b->a and b->c */
   angle(a: number, b: number, c: number) {
     const A = this.p(a), B = this.p(b), C = this.p(c);
     const v1 = { x: A.x - B.x, y: A.y - B.y }, v2 = { x: C.x - B.x, y: C.y - B.y };
     const m = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y);
-    return m ? (Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / m))) * 180) / Math.PI : 180;
+    return m ? (Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / m))) * 180) / Math.PI : NaN;
   }
   /** how far the line a->b is from horizontal: 0 = lying flat, 90 = upright */
   tilt(a: number, b: number) { const A = this.p(a), B = this.p(b); return (Math.atan2(Math.abs(A.y - B.y), Math.abs(A.x - B.x)) * 180) / Math.PI; }
   dist(a: number, b: number) { const A = this.p(a), B = this.p(b); return Math.hypot(A.x - B.x, A.y - B.y); }
   /** the side of the body the camera sees better */
-  side() { return this.vis([L.lSh, L.lHip, L.lKn]) >= this.vis([L.rSh, L.rHip, L.rKn]) ? "l" : "r"; }
+  side() { return this.right ? "r" : "l"; }
 }
 
 interface Spec {
@@ -99,7 +141,36 @@ interface Spec {
 }
 
 const pick = (b: Body, l: number[], r: number[]) => (b.side() === "l" ? l : r);
-const SPECS: Record<Family, Spec> = {
+const leg = (b: Body) => pick(b, [11,23,25,27], [12,24,26,28]);
+const torso = (b: Body) => { const [s,h] = leg(b); return b.tilt(s,h); };
+const hipAngle = (b: Body) => { const [s,h,k] = leg(b); return b.angle(s,h,k); };
+const kneeAngle = (b: Body) => { const [,h,k,a] = leg(b); return b.angle(h,k,a); };
+const arm = (b: Body) => pick(b, [11,13,15,23], [12,14,16,24]);
+const elbow = (b: Body) => { const [s,e,w] = arm(b); return b.angle(s,e,w); };
+const split = (b: Body) => Math.abs(b.p(27).x-b.p(28).x) > 0.85 * b.dist(23,25);
+const standing = (b: Body) => { const [s,h,,a] = leg(b); return b.p(s).y < b.p(h).y && b.p(h).y < b.p(a).y; };
+const SPECS: Record<Movement, Spec> = {
+  hinge: {
+    joints: leg, metric: hipAngle,
+    posture: b => standing(b) ? null : "position",
+    form: b => kneeAngle(b) >= 140,
+    peak: b => torso(b) < 48,
+    top: b => torso(b) > 65,
+  },
+  legRaise: {
+    joints: leg, metric: hipAngle,
+    posture: b => torso(b) <= 30 ? null : "position",
+    form: b => kneeAngle(b) >= 145,
+    peak: b => { const [,h,,a] = leg(b); return b.p(a).y < b.p(h).y - b.dist(h,a)*0.7; },
+  },
+  pike: {
+    joints: b => [...arm(b), ...leg(b).slice(2)], metric: elbow,
+    posture: b => {
+      const [s,h,,a] = leg(b), w = arm(b)[2];
+      return b.p(h).y < b.p(s).y && b.p(h).y < b.p(a).y && b.p(w).y > b.p(s).y ? null : "position";
+    },
+    form: b => hipAngle(b) < 125,
+  },
   // side view. Elbow bends; shoulders, hips and ankles stay in one line; the body is near horizontal.
   pushup: {
     joints: b => pick(b, [L.lSh, L.lEl, L.lWr, L.lHip, L.lAn], [L.rSh, L.rEl, L.rWr, L.rHip, L.rAn]),
@@ -112,7 +183,7 @@ const SPECS: Record<Family, Spec> = {
     joints: b => pick(b, [L.lSh, L.lEl, L.lWr, L.lHip], [L.rSh, L.rEl, L.rWr, L.rHip]),
     metric: b => { const j = pick(b, [L.lSh, L.lEl, L.lWr], [L.rSh, L.rEl, L.rWr]); return b.angle(j[0], j[1], j[2]); },
     posture: b => { const j = pick(b, [L.lSh, L.lHip], [L.rSh, L.rHip]); return b.tilt(j[0], j[1]) >= 45 && b.p(j[0]).y < b.p(j[1]).y ? null : "position"; },
-    form: () => true,
+    form: b => { const [s,,w] = arm(b); return b.p(w).y > b.p(s).y; },
   },
   // side view, standing. Knee bends until the thigh is about level; stand fully tall to finish.
   squat: {
@@ -124,17 +195,18 @@ const SPECS: Record<Family, Spec> = {
   },
   // side view. The more bent knee does the work; both legs straighten to finish; torso stays upright.
   lunge: {
-    joints: () => [L.lHip, L.lKn, L.lAn, L.rHip, L.rKn, L.rAn],
+    joints: b => [leg(b)[0], L.lHip, L.lKn, L.lAn, L.rHip, L.rKn, L.rAn],
+    peak: split,
     metric: b => Math.min(b.angle(L.lHip, L.lKn, L.lAn), b.angle(L.rHip, L.rKn, L.rAn)),
     posture: b => { const j = pick(b, [L.lSh, L.lHip, L.lAn], [L.rSh, L.rHip, L.rAn]); return b.p(j[0]).y < b.p(j[1]).y && b.p(j[1]).y < b.p(j[2]).y ? null : "position"; },
     form: b => { const j = pick(b, [L.lSh, L.lHip], [L.rSh, L.rHip]); return b.tilt(j[0], j[1]) >= 45; },
   },
   // side view, lying with knees bent. The hip closes as the chest comes up, and opens again on the way down.
   situp: {
-    joints: b => pick(b, [L.lSh, L.lHip, L.lKn], [L.rSh, L.rHip, L.rKn]),
+    joints: leg,
     metric: b => { const j = pick(b, [L.lSh, L.lHip, L.lKn], [L.rSh, L.rHip, L.rKn]); return b.angle(j[0], j[1], j[2]); },
     posture: b => { const j = pick(b, [L.lHip, L.lKn, L.lAn], [L.rHip, L.rKn, L.rAn]); return b.angle(j[0], j[1], j[2]) <= 165 ? null : "position"; }, // knees bent, not a standing toe-touch
-    form: () => true,
+    form: b => { const [,h,k,a] = leg(b); return b.p(k).y < b.p(h).y && b.p(k).y < b.p(a).y; },
     top: b => { const j = pick(b, [L.lSh, L.lHip], [L.rSh, L.rHip]); return b.tilt(j[0], j[1]) <= 35; }, // shoulders back down near the floor
   },
   // front view, standing. Arms go overhead while the feet jump apart, then both return.
@@ -142,9 +214,10 @@ const SPECS: Record<Family, Spec> = {
     joints: () => [L.lSh, L.rSh, L.lWr, L.rWr, L.lHip, L.rHip, L.lAn, L.rAn],
     metric: b => 180 - (b.angle(L.lHip, L.lSh, L.lWr) + b.angle(L.rHip, L.rSh, L.rWr)) / 2, // small when the arms are up
     posture: b => (b.p(L.lSh).y < b.p(L.lHip).y && b.p(L.lHip).y < b.p(L.lAn).y ? null : "position"),
-    form: () => true,
-    peak: b => b.dist(L.lAn, L.rAn) >= 1.3 * b.dist(L.lSh, L.rSh), // feet clearly wider than the shoulders
-    top: b => b.dist(L.lAn, L.rAn) <= 1.25 * b.dist(L.lSh, L.rSh), // feet back together
+    form: b => b.p(12).y < b.p(24).y && b.p(24).y < b.p(28).y,
+    peak: b => b.p(15).y < b.p(11).y && b.p(16).y < b.p(12).y &&
+      Math.abs(b.p(27).x-b.p(28).x) >= 1.3 * b.dist(L.lSh, L.rSh), // feet clearly wider than the shoulders
+    top: b => b.p(15).y > b.p(11).y && b.p(16).y > b.p(12).y && b.dist(L.lAn, L.rAn) <= 1.25 * b.dist(L.lSh, L.rSh), // feet back together
   },
 };
 
@@ -160,31 +233,47 @@ export class RepEngine {
   private lastSeen = 0; private lastEnd = -1e9;
   counted = 0; rejected = 0;
 
-  constructor(public family: Family) { this.spec = SPECS[family]; this.lim = LIMITS[family]; }
+  private right: boolean | null = null;
+  private stableTop = 0;
+  private peakFrames = 0;
+  constructor(public family: Movement) {
+    this.spec = SPECS[family];
+    this.lim = ({ ...LIMITS, ...LOCAL_LIMITS })[family];
+  }
 
-  private reset() { this.moving = false; this.bottom = false; this.peakSeen = false; this.frames = 0; this.good = 0; this.visSum = 0; this.min = 180; }
+  private disarm() {
+    this.reset();
+    this.right = null; this.stableTop = 0; this.armed = false; this.smooth = null;
+  }
+
+  private reset() { this.peakFrames = 0; this.right = null; this.moving = false; this.bottom = false; this.peakSeen = false; this.frames = 0; this.good = 0; this.visSum = 0; this.min = 180; }
 
   /** Feed one camera frame. `t` = milliseconds since the match went live. `aspect` = video width / height. */
   feed(lm: Pt[] | undefined | null, t: number, aspect = 1): Frame {
     const { down, up } = this.lim;
-    const lostFor = t - this.lastSeen;
-    if (!lm || lm.length < 29) { if (this.moving && lostFor > LOST_ABORT_MS) this.reset(); return { tracking: false, depth: 0, cue: "frame" }; }
+    const lost: Frame = { tracking: false, depth: 0, cue: "frame" };
+    if (!Number.isFinite(t) || t < this.lastSeen || t - this.lastSeen > LOST_ABORT_MS) this.disarm();
+    if (!lm || lm.length < 29 || !Number.isFinite(t) || !Number.isFinite(aspect) || aspect <= 0) return lost;
     const b = new Body(lm, aspect);
+    const side = b.choose(this.spec, this.right);
     const vis = b.vis(this.spec.joints(b));
-    if (vis < MIN_VIS) { if (this.moving && lostFor > LOST_ABORT_MS) this.reset(); return { tracking: false, depth: 0, cue: "frame" }; }
+    const raw = this.spec.metric(b);
+    if (vis < MIN_VIS || !Number.isFinite(raw)) return lost;
     this.lastSeen = t;
     const wrong = this.spec.posture(b);
-    if (wrong) { this.reset(); this.armed = false; this.smooth = null; return { tracking: true, depth: 0, cue: wrong }; }
+    if (wrong) { this.disarm(); return { tracking: true, depth: 0, cue: wrong }; }
 
-    const raw = this.spec.metric(b);
     this.smooth = this.smooth === null ? raw : this.smooth * 0.5 + raw * 0.5;
     const m = this.smooth;
     const depth = Math.max(0, Math.min(1, (up - m) / (up - down)));
     const startBand = up - 10;
 
     if (!this.moving) {
-      if (m >= up) this.armed = true;
-      if (this.armed && m < startBand) { this.moving = true; this.startT = t; this.min = m; this.frames = 0; this.good = 0; this.visSum = 0; this.bottom = false; this.peakSeen = false; }
+      if (!this.armed) {
+        this.stableTop = m >= up && raw >= up && (!this.spec.top || this.spec.top(b)) ? this.stableTop + 1 : 0;
+        this.armed = this.stableTop >= 2;
+      }
+      if (this.armed && m < startBand) { this.right = side; this.moving = true; this.startT = t; this.min = m; this.frames = 0; this.good = 0; this.visSum = 0; this.bottom = false; this.peakSeen = false; }
       return { tracking: true, depth, cue: this.armed ? "ready" : "lockout" };
     }
 
@@ -193,9 +282,14 @@ export class RepEngine {
     const formOk = this.spec.form(b);
     if (formOk) this.good++;
     if (m < this.min) this.min = m;
-    if (m <= down) { this.bottom = true; if (!this.spec.peak || this.spec.peak(b)) this.peakSeen = true; }
+    this.peakFrames = raw <= down ? this.peakFrames + 1 : 0;
+    if (this.peakFrames >= 2) {
+      this.min = Math.min(this.min, raw);
+      this.bottom = true;
+      if (!this.spec.peak || this.spec.peak(b)) this.peakSeen = true;
+    }
     const dur = t - this.startT;
-    if (dur > MAX_REP_MS) { this.reset(); this.armed = false; this.rejected++; return { tracking: true, depth, cue: "ready", rep: { ok: false, reason: "slow" } }; }
+    if (dur > MAX_REP_MS) { this.disarm(); this.rejected++; return { tracking: true, depth, cue: "ready", rep: { ok: false, reason: "slow" } }; }
 
     if (m >= up) {
       if (this.spec.top && !this.spec.top(b)) return { tracking: true, depth, cue: "lockout" }; // not finished yet: keep waiting
@@ -221,22 +315,34 @@ export class RepEngine {
 }
 
 /** Words shown to the player for each cue, per exercise. */
-export function cueText(family: Family, cue: Cue): string {
+export function cueText(family: Movement, cue: Cue): string {
   if (cue === "frame") return family === "jack" ? "Step back. Face the camera, whole body in view." : "Step back. Turn side-on, whole body in view.";
+  if (cue === "ready") return "Ready";
+  if (family === "hinge") return { position: "Stand side-on", lower: "Hinge at the hips", lockout: "Stand tall", line: "Keep knees softly bent" }[cue];
+  if (family === "legRaise") return { position: "Lie on your back", lower: "Lift both legs", lockout: "Lower legs with control", line: "Keep legs extended" }[cue];
+  if (family === "pike") return { position: "Raise hips into a pike", lower: "Bend elbows", lockout: "Press back up", line: "Keep hips high" }[cue];
   if (cue === "position") return ({ pushup: "Get into push-up position", dip: "Sit tall with hands on the chair edge", squat: "Stand tall, side-on to the camera", lunge: "Stand tall, side-on to the camera", situp: "Lie back with knees bent", jack: "Stand tall facing the camera" } as const)[family];
   if (cue === "lower") return ({ pushup: "Lower: chest closer to the floor", dip: "Lower: bend the elbows more", squat: "Lower: hips down to knee height", lunge: "Lower: back knee near the floor", situp: "Sit all the way up", jack: "Arms all the way overhead" } as const)[family];
   if (cue === "lockout") return ({ pushup: "Straighten your arms at the top", dip: "Straighten your arms at the top", squat: "Stand all the way up", lunge: "Stand all the way up", situp: "Shoulders back down to the floor", jack: "Arms down, feet together" } as const)[family];
-  if (cue === "line") return ({ pushup: "Keep your body in one straight line", dip: "Stay upright", squat: "Chest up", lunge: "Stay upright", situp: "Control the movement", jack: "Jump your feet wider" } as const)[family];
+  if (cue === "line") return ({ pushup: "Keep your body in one straight line", dip: "Stay upright", squat: "Chest up", lunge: "Use a split stance and stay upright", situp: "Control the movement", jack: "Jump your feet wider" } as const)[family];
   return "Good. Keep going.";
 }
-export function rejectText(family: Family, r: Reject): string {
+export function rejectText(family: Movement, r: Reject): string {
   return r === "depth" ? `Not counted: ${cueText(family, "lower").toLowerCase()}`
     : r === "form" ? `Not counted: ${cueText(family, "line").toLowerCase()}`
     : r === "fast" ? "Not counted: too fast to be a full rep" : "Not counted: took too long";
 }
 /** Where to put the phone. */
-export function setupText(family: Family): string {
-  return family === "jack"
-    ? "Prop the phone upright about 2.5 m away, facing you. Your whole body, head to feet, must be in view."
-    : "Prop the phone upright about 2.5 m away, side-on to you. Your whole body, head to feet, must be in view.";
+export function setupText(family: Movement): string {
+  return ({
+    pushup: "Side view · Show shoulders, hands and feet.",
+    dip: "Side view · Keep elbows and hands visible.",
+    squat: "Side view · Show hips, knees and ankles.",
+    lunge: "Side view · Keep both legs in frame.",
+    situp: "Side view · Show shoulders, bent knees and feet.",
+    jack: "Front view · Leave room for arms overhead.",
+    hinge: "Side view · Show shoulders, hips and knees.",
+    pike: "Side view · Keep hands, hips and feet visible.",
+    legRaise: "Side view · Leave room above your feet.",
+  })[family];
 }

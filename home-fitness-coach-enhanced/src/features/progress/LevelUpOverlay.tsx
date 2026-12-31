@@ -8,6 +8,8 @@ import { Medal, SceneArt } from "../../shared/BadgeArt";
 import { useBonus } from "../../core/bonusAccess";
 import { computeRank } from "./ranks";
 import { levelLook } from "./collection";
+import { BadgeMoments } from "./BadgeMoments";
+import { earnedBadges, type BadgeMoment } from "./earnedBadges";
 import TrophyIcon from "./TrophyIcon";
 import { celebrateFeedback } from "../../core/haptics";
 import { cardLink, levelCard, renderFlexCard, shareFlexCard } from "./flexCard";
@@ -16,13 +18,15 @@ import { useMyIdentity } from "../social/useSocial";
 import type { RewardResult } from "./progress";
 
 /** Full-screen reward moment: level up, new rank and any trophies just earned. */
-export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResult; onClose: () => void }) {
+export default function LevelUpOverlay({ reward, local = [], onClose }: { reward: RewardResult; local?: BadgeMoment[]; onClose: () => void }) {
   useBackClose(true, onClose);
   useEffect(() => { void celebrateFeedback(); }, []);
   const [sharing, setSharing] = useState(false);
   const me = useMyIdentity();
   const {scene} = useBonus();
   const reduced = useReducedMotion();
+  const badges = earnedBadges(reward.newTrophies.map(t=>t.id));
+  for (const badge of local) if (!badges.some(b=>b.id===badge.id)) badges.push(badge);
   const rank = computeRank(reward.xp);
   const share = async () => {
     if (sharing) return;
@@ -37,7 +41,7 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
       await shareFlexCard(blob, "apex-pulse-level.png", `I just hit level ${reward.level} (${reward.rank}) on Apex Pulse!`, cardLink(card));
     } catch { /* user cancelled or share unsupported */ } finally { setSharing(false); }
   };
-  const headline = reward.rankUp ? `${reward.rank} rank!` : reward.levelUp ? `Level ${reward.level}!` : reward.newTrophies.length ? "New trophy!" : reward.questsCompleted?.length ? "Quest complete!" : reward.freezeUsed ? "Streak saved!" : reward.weekGoalHit ? "Weekly goal reached!" : "Nice work!";
+  const headline = reward.rankUp ? `${reward.rank} rank!` : reward.levelUp ? `Level ${reward.level}!` : badges.length ? "Badge earned!" : reward.questsCompleted?.length ? "Quest complete!" : reward.freezeUsed ? "Streak saved!" : reward.weekGoalHit ? "Weekly goal reached!" : "Nice work!";
 
   return (
     <OverlayPortal>
@@ -50,8 +54,9 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
           <div className="keep-dark relative isolate flex w-full flex-col items-center overflow-hidden rounded-[28px] px-5 py-5 text-white">
             <SceneArt scene={scene}/><div className="absolute inset-0 bg-linear-to-t from-[#09112a] via-[#0c153d47] to-transparent"/>
             <span className="relative rounded-full bg-[#061532c7] px-3 py-1 text-xs font-bold uppercase tracking-[.2em] text-white/90">{reward.rank} · Level {reward.level}</span>
-            <div className="badge-reveal"><Medal size={156} look={{...levelLook(rank),variant:reward.level-1}}/></div>
-            <h1 className="relative mt-1 text-3xl font-black tracking-tight">{headline}</h1>
+            {badges.length ? <div className="relative mt-3 w-full"><BadgeMoments badges={badges}/></div> :
+              <div className="badge-reveal"><Medal size={156} look={{...levelLook(rank),variant:reward.level-1}}/></div>}
+            {(!badges.length || reward.rankUp || reward.levelUp) && <h1 className="relative mt-2 text-3xl font-black tracking-tight">{headline}</h1>}
             <p className="relative mt-2 flex items-center gap-1.5 text-sm font-semibold">
               <Sparkles size={16} color="#ffe28f"/> +{reward.xpGained} XP
               {reward.streakDays && reward.streakDays > 1 ? ` · ${reward.streakDays}-day streak` : ""}
