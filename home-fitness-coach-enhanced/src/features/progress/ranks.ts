@@ -27,6 +27,8 @@ export const RANKS: Rank[] = [
 export interface RankState {
   xp: number;
   level: number;
+  levelProgress: number;
+  xpToNextLevel: number;
   rank: Rank;
   next: Rank | null;
   /** 0..1 progress from this rank's floor to the next rank's floor. */
@@ -53,12 +55,17 @@ export function computeRank(xp: number): RankState {
   RANKS.forEach((r, i) => {
     if (xp >= r.minXp) idx = i;
   });
+  const level = 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 90));
+  const floor = 90 * (level - 1) ** 2;
+  const target = 90 * level ** 2;
   const rank = RANKS[idx];
   const next = RANKS[idx + 1] ?? null;
   const progress = next ? (xp - rank.minXp) / (next.minXp - rank.minXp) : 1;
   return {
     xp,
-    level: 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 90)),
+    level,
+    levelProgress: Math.max(0, (xp - floor) / (target - floor)),
+    xpToNextLevel: target - xp,
     rank,
     next,
     progress: Math.max(0, Math.min(1, progress)),

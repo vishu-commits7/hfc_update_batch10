@@ -36,6 +36,46 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 export interface AchievementProgress {
   def: AchievementDef;
   unlocked: boolean;
+  value: number;
+  target: number;
+  unit: string;
+}
+
+export function achievementProgress(profile: UserProfile, logs: WorkoutLog[], progressLogs: ProgressLog[], favorites: number): AchievementProgress[] {
+  const exercises = new Set<string>();
+  for (const day of progressLogs) {
+    for (const row of day.exercises ?? []) {
+      const name = row.exerciseName?.trim().toLowerCase();
+      if (name) exercises.add(name);
+    }
+  }
+  const days = new Set<number>();
+  let early = 0, late = 0, energetic = 0;
+  for (const log of logs) {
+    const d = new Date(log.completedAt);
+    if (d.getHours() < 7) early++;
+    if (d.getHours() >= 21) late++;
+    if ([6,0].includes(d.getDay())) days.add(d.getDay());
+    if (log.feeling === "Energetic") energetic++;
+  }
+  const goals: Record<string, [number, string, number?]> = {
+    first_workout: [profile.totalWorkouts, "workout", 1],
+    workouts: [profile.totalWorkouts, "workouts"],
+    streak: [profile.streakDays, "days"],
+    minutes: [profile.totalMinutes, "minutes"],
+    calories: [profile.totalCaloriesBurned, "kcal"],
+    explorer: [exercises.size, "exercises"],
+    favorites: [favorites, "favorites"],
+    early_bird: [early, "early workout", 1],
+    night_owl: [late, "late workout", 1],
+    weekend_warrior: [days.size, "weekend days", 2],
+    feeling_energetic: [energetic, "sessions"],
+  };
+  return ACHIEVEMENTS.map(def => {
+    const [value,unit,fixed] = goals[def.id.replace(/_\d+$/, "")];
+    const target = fixed ?? Number(def.id.split("_").pop());
+    return {def, value, unit, target, unlocked: value >= target};
+  });
 }
 
 export function computeUnlockedAchievements(
@@ -44,50 +84,6 @@ export function computeUnlockedAchievements(
   progressLogs: ProgressLog[],
   favoritesCount: number
 ): Set<string> {
-  const unlocked = new Set<string>();
-
-  const totalWorkouts = profile.totalWorkouts;
-  if (totalWorkouts >= 1) unlocked.add("first_workout");
-  if (totalWorkouts >= 5) unlocked.add("workouts_5");
-  if (totalWorkouts >= 10) unlocked.add("workouts_10");
-  if (totalWorkouts >= 25) unlocked.add("workouts_25");
-  if (totalWorkouts >= 50) unlocked.add("workouts_50");
-  if (totalWorkouts >= 100) unlocked.add("workouts_100");
-
-  if (profile.streakDays >= 3) unlocked.add("streak_3");
-  if (profile.streakDays >= 7) unlocked.add("streak_7");
-  if (profile.streakDays >= 14) unlocked.add("streak_14");
-  if (profile.streakDays >= 30) unlocked.add("streak_30");
-
-  if (profile.totalMinutes >= 100) unlocked.add("minutes_100");
-  if (profile.totalMinutes >= 500) unlocked.add("minutes_500");
-  if (profile.totalMinutes >= 1000) unlocked.add("minutes_1000");
-
-  if (profile.totalCaloriesBurned >= 1000) unlocked.add("calories_1000");
-  if (profile.totalCaloriesBurned >= 5000) unlocked.add("calories_5000");
-  if (profile.totalCaloriesBurned >= 10000) unlocked.add("calories_10000");
-
-  const uniqueExercises = new Set<string>();
-  progressLogs.forEach(pl => pl.exercises.forEach(ex => uniqueExercises.add(ex.exerciseName.toLowerCase())));
-  if (uniqueExercises.size >= 5) unlocked.add("explorer_5");
-  if (uniqueExercises.size >= 15) unlocked.add("explorer_15");
-
-  if (favoritesCount >= 5) unlocked.add("favorites_5");
-  if (favoritesCount >= 10) unlocked.add("favorites_10");
-
-  let sawSaturday = false, sawSunday = false, energeticCount = 0;
-  logs.forEach(log => {
-    const d = new Date(log.completedAt);
-    const hour = d.getHours();
-    if (hour < 7) unlocked.add("early_bird");
-    if (hour >= 21) unlocked.add("night_owl");
-    const day = d.getDay();
-    if (day === 6) sawSaturday = true;
-    if (day === 0) sawSunday = true;
-    if (log.feeling === "Energetic") energeticCount++;
-  });
-  if (sawSaturday && sawSunday) unlocked.add("weekend_warrior");
-  if (energeticCount >= 5) unlocked.add("feeling_energetic_5");
-
-  return unlocked;
+  return new Set(achievementProgress(profile, logs, progressLogs, favoritesCount)
+    .filter(row => row.unlocked).map(row => row.def.id));
 }

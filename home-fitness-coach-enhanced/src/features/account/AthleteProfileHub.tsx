@@ -1,3 +1,6 @@
+import { LevelRing, SceneArt } from "../../shared/BadgeArt";
+import { collection, levelLook } from "../progress/collection";
+import { useBonus } from "../../core/bonusAccess";
 import FlexCardSheet from "../progress/FlexCardSheet";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
@@ -10,13 +13,11 @@ import {
   Flame,
   Clock,
   Dumbbell,
-  ShieldCheck,
   TrendingUp,
-  Crown,
   ChevronDown,
 } from "lucide-react";
-import type { UserProfile, WorkoutLog } from "../../types";
-import { computeUnlockedAchievements } from "../progress/achievements";
+import type { UserProfile, WorkoutLog, ProgressLog } from "../../types";
+import { achievementProgress } from "../progress/achievements";
 import TrophyRoom from "../progress/TrophyRoom";
 import { computeRank, computeXp } from "../progress/ranks";
 import { useProgress } from "../progress/progress";
@@ -30,6 +31,7 @@ import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals
 import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface AthleteProfileHubProps {
+  favoritesCount: number;
   profile: UserProfile;
   setProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
   logs: WorkoutLog[];
@@ -41,6 +43,7 @@ interface AthleteProfileHubProps {
 type TabType = "history" | "biometrics" | "achievements" | "reels";
 
 function AthleteProfileHubInner({
+  favoritesCount,
   profile,
   logs,
   onOpenSettings,
@@ -80,9 +83,20 @@ function AthleteProfileHubInner({
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
-  const unlockedBadges = useMemo(() => {
-    return computeUnlockedAchievements(profile, logs, [], 0);
-  }, [profile, logs]);
+  const {pin, scene} = useBonus();
+  const milestones = useMemo(() => {
+    let history: ProgressLog[] = [];
+    try {
+      const data = JSON.parse(localStorage.getItem("kinetic_progress_tracker_logs") || "[]");
+      if (Array.isArray(data)) history = data;
+    } catch { /* Leave corrupt local records out of badge calculations. */ }
+    return achievementProgress({
+      ...profile,
+      totalWorkouts: Math.max(profile.totalWorkouts, serverProg.totalWorkouts),
+      streakDays: Math.max(profile.streakDays, serverProg.streakDays),
+    }, logs, history, favoritesCount);
+  }, [profile, logs, favoritesCount, serverProg.totalWorkouts, serverProg.streakDays]);
+  const badges = useMemo(() => collection(milestones, logs, serverProg), [milestones, logs, serverProg]);
 
   // Load user reels from localStorage (authentic only)
   useEffect(() => {
@@ -115,15 +129,10 @@ function AthleteProfileHubInner({
     setUserReels((prev) => [newReel, ...prev]);
   };
 
-  const rankState = useMemo(
-    () => {
-      const localXp = computeXp(profile, logs.length, unlockedBadges.size);
-      const unifiedXp = identity.uid ? Math.max(serverProg.xp, localXp) : localXp;
-      return computeRank(unifiedXp);
-    },
-    [profile, logs.length, unlockedBadges, identity.uid, serverProg.xp],
-  );
-
+  const hasServerXp = identity.uid && (serverProg.xp > 0 || serverProg.totalWorkouts > 0);
+  const rankState = computeRank(hasServerXp ? serverProg.xp : computeXp(profile, logs.length, milestones.filter(b=>b.unlocked).length));
+  const pinned = badges.find(b => b.id === pin && b.earned);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const displayWorkouts = identity.uid ? Math.max(serverProg.totalWorkouts, logs.length) : logs.length;
   const displayStreak = identity.uid ? Math.max(serverProg.streakDays, profile.streakDays || 0) : (profile.streakDays || 0);
 
@@ -161,9 +170,9 @@ function AthleteProfileHubInner({
   }, [profile.heightCm, profile.weightKg]);
 
   return (
-    <div className="w-full space-y-1.5 pb-32 text-ink animate-fade-in">
+    <div className="w-full space-y-3 pb-32 text-ink animate-fade-in">
       {/* -------------------- 1. ATHLETE PROFILE HEADER -------------------- */}
-      <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2 shadow-sm">
+      <div className="rounded-[26px] border border-line bg-carbon p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
           {/* Avatar -> View or Add 24h Story (camera photo upload moved cleanly away to avoid tap collision) */}
           <button
@@ -197,12 +206,9 @@ function AthleteProfileHubInner({
           {/* Profile Name & Status */}
           <div className="min-w-0 flex-1 pt-0.5">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h1 className="text-lg font-bold leading-snug tracking-tight text-ink">
+              <h1 className="font-display text-xl font-bold leading-tight tracking-tight text-ink [overflow-wrap:anywhere]">
                 {displayName}
               </h1>
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
-                <ShieldCheck className="h-3.5 w-3.5" />
-              </span>
             </div>
             <p className="truncate text-xs font-medium text-ink-3">@{userHandle}</p>
           </div>
@@ -240,25 +246,34 @@ function AthleteProfileHubInner({
           </div>
         </div>
 
-        {/* Status & Nested Training Details */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span
-            className="font-numeric inline-flex items-center gap-1.5 rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink tabular-nums"
-          >
-            <span className="inline-block h-2 w-2 rounded-full" style={{ background: rankState.rank.color }} />
-            <Crown className="h-3 w-3 text-volt" strokeWidth={1.5} /> {rankState.rank.name} · Lv {rankState.level}
-          </span>
-          <span className="font-numeric rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 tabular-nums">
-            Arena {serverProg.rating || 1000}{serverProg.arenaWins > 0 ? ` · ${serverProg.arenaWins} ${serverProg.arenaWins === 1 ? "win" : "wins"}` : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => { tapFeedback(); setShowProfileDetails((v) => !v); }}
-            aria-expanded={showProfileDetails}
-            className="inline-flex items-center gap-1 rounded-lg border border-line bg-graphite px-2.5 py-1 text-xs font-semibold text-ink-2 hover:text-ink"
-          >
-            <span>Details</span>
-            <ChevronDown className={`h-3 w-3 transition-transform ${showProfileDetails ? "rotate-180" : ""}`} />
+        <button type="button" onClick={() => {
+          tapFeedback();
+          setActiveTab("achievements");
+          tabsRef.current?.scrollIntoView({block:"start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+        }} aria-label="View trophies and rank" className="keep-dark relative mt-4 block w-full overflow-hidden rounded-[22px] p-4 text-left text-white"
+          style={{background:"radial-gradient(circle at 86% 15%, #226c83 0%, transparent 47%), linear-gradient(121deg,#101e3b,#142e50)"}}>
+          <SceneArt scene={scene} quiet/>
+          <div className="relative flex items-center justify-between gap-1">
+            <div className="min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-[.14em] text-[#a3f3e8]">{rankState.rank.name} rank</span>
+              <p className="font-display mt-1 text-3xl font-bold tracking-tight">Level {rankState.level}</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums text-white/85">{rankState.xp.toLocaleString()} XP</p>
+            </div>
+            <LevelRing progress={rankState.levelProgress} look={pinned ?? levelLook(rankState)}/>
+          </div>
+          <div className="relative mt-3 h-2 overflow-hidden rounded-full bg-white/15">
+            <div className="xp-fill h-full rounded-full bg-gradient-to-r from-[#65c8ff] to-[#7effc0]" style={{width:rankState.levelProgress * 100 + "%"}}/>
+          </div>
+          <div className="relative mt-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-white/85">
+            <span>{rankState.xpToNextLevel.toLocaleString()} XP to level {rankState.level + 1}</span>
+            <span className="shrink-0 text-[#98f4e2]">Trophies →</span>
+          </div>
+        </button>
+        <div className="mt-2 flex items-center justify-between gap-1 text-xs">
+          <span className="font-semibold text-ink-2">Arena rating {serverProg.rating || 1000} · {serverProg.arenaWins || 0} wins</span>
+          <button type="button" onClick={() => { tapFeedback(); setShowProfileDetails(v => !v); }} aria-expanded={showProfileDetails}
+            className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-ink">
+            Details <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showProfileDetails ? "rotate-180" : ""}`} />
           </button>
         </div>
 
@@ -271,15 +286,15 @@ function AthleteProfileHubInner({
         )}
 
         {/* Action Buttons Strip */}
-        <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
+        <div className="grid auto-cols-fr grid-flow-col gap-2">
           <button
             onClick={() => {
               tapFeedback();
               onEditProfile();
             }}
-            className="min-h-[42px] flex-1 whitespace-nowrap rounded-xl border border-line bg-graphite px-3 text-center text-xs font-semibold text-ink transition hover:border-line-strong active:scale-[0.98]"
+            className="min-h-11 rounded-xl bg-volt px-1 text-center text-xs font-bold text-void transition hover:border-line-strong active:scale-[0.98]"
           >
-            Edit
+            Edit profile
           </button>
           {identity.signedIn && (
             <button
@@ -287,7 +302,7 @@ function AthleteProfileHubInner({
                 tapFeedback();
                 setPublicOpen(true);
               }}
-              className="flex min-h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+              className="flex min-h-11 items-center justify-center rounded-xl border border-line bg-graphite px-1 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
             >
               Public
             </button>
@@ -297,7 +312,7 @@ function AthleteProfileHubInner({
               tapFeedback();
               setFlexShareOpen(true);
             }}
-            className="flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-graphite px-3.5 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
+            className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-line bg-graphite px-1 text-xs font-semibold text-ink-2 transition hover:border-line-strong hover:text-ink active:scale-[0.98]"
             title="Share Profile Card"
           >
             <Share2 className="h-4 w-4" strokeWidth={1.5} />
@@ -307,7 +322,7 @@ function AthleteProfileHubInner({
       </div>
 
       {/* -------------------- 2. ATHLETIC TELEMETRY TILES -------------------- */}
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl border border-line bg-carbon px-3.5 py-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Workouts</span>
@@ -347,15 +362,16 @@ function AthleteProfileHubInner({
 
       {/* -------------------- 3. SEGMENTED NAVIGATION PILLS -------------------- */}
       <div
-        className="sticky z-20 -mx-1 flex items-center gap-1 rounded-2xl border border-line bg-carbon px-1.5 py-1 shadow-sm"
-        style={{ top: "calc(max(env(safe-area-inset-top, 0px), 36px) + 60px)" }}
+        ref={tabsRef}
+        className="sticky z-20 grid grid-cols-4 gap-0.5 rounded-2xl border border-line bg-carbon p-1 shadow-sm"
+        style={{top:"calc(var(--safe-t) + 62px)", scrollMarginTop:"calc(var(--safe-t) + 66px)"}}
       >
         <button
           onClick={() => {
             tapFeedback();
             setActiveTab("history");
           }}
-          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-11 min-w-0 items-center justify-center rounded-xl px-0.5 py-1.5 text-[clamp(10px,3vw,12px)] font-semibold transition active:scale-[0.98] ${
             activeTab === "history"
               ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
@@ -369,13 +385,13 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("biometrics");
           }}
-          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-11 min-w-0 items-center justify-center rounded-xl px-0.5 py-1.5 text-[clamp(10px,3vw,12px)] font-semibold transition active:scale-[0.98] ${
             activeTab === "biometrics"
               ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
           }`}
         >
-          <span>Biometrics</span>
+          <span>Stats</span>
         </button>
 
         <button
@@ -383,7 +399,7 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("achievements");
           }}
-          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-11 min-w-0 items-center justify-center rounded-xl px-0.5 py-1.5 text-[clamp(10px,3vw,12px)] font-semibold transition active:scale-[0.98] ${
             activeTab === "achievements"
               ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
@@ -397,7 +413,7 @@ function AthleteProfileHubInner({
             tapFeedback();
             setActiveTab("reels");
           }}
-          className={`flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-2 py-1.5 text-xs font-semibold transition active:scale-[0.98] ${
+          className={`flex min-h-11 min-w-0 items-center justify-center rounded-xl px-0.5 py-1.5 text-[clamp(10px,3vw,12px)] font-semibold transition active:scale-[0.98] ${
             activeTab === "reels"
               ? "bg-volt text-void shadow-xs"
               : "text-ink-2 hover:text-ink"
@@ -516,7 +532,7 @@ function AthleteProfileHubInner({
 
       {/* Tab: Trophies, rank & achievements */}
       {activeTab === "achievements" && (
-        <TrophyRoom profile={profile} logs={logs} unlocked={unlockedBadges} xpOverride={identity.uid ? serverProg.xp : undefined} />
+        <TrophyRoom state={rankState} badges={badges} />
       )}
 
       {/* Tab: Posts & Media */}

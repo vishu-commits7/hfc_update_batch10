@@ -1,212 +1,102 @@
-import { Award, Crown, Flame, Footprints, HeartPulse, Dumbbell, Lock, Wind } from "lucide-react";
-import type { UserProfile, WorkoutLog } from "../../types";
-import { ACHIEVEMENTS } from "./achievements";
-import {
-  RANKS,
-  TIER_COLORS,
-  TIER_NAMES,
-  computeDisciplines,
-  computeRank,
-  computeXp,
-  type DisciplineId,
-} from "./ranks";
-import { AchievementBadgeIcon } from "../../shared/ui/AchievementBadgeIcon";
+import { useState } from "react";
+import { Check, ChevronRight, LockKeyhole, Pin, Star } from "lucide-react";
+import { useBonus } from "../../core/bonusAccess";
+import { celebrateFeedback, tapFeedback } from "../../core/haptics";
+import { Medal, SceneArt } from "../../shared/BadgeArt";
+import { StyleStudio } from "../../shared/StyleStudio";
+import { Drawer } from "../../shared/ui/Drawer";
+import { levelLook, type Collectible } from "./collection";
+import { RANKS, type RankState } from "./ranks";
 
-const DISCIPLINE_ICON: Record<DisciplineId, React.ElementType> = {
-  upper: Dumbbell,
-  lower: Footprints,
-  core: Flame,
-  cardio: HeartPulse,
-  mobility: Wind,
-};
+const filters = ["All", "Earned", "Next up", "Discipline", "Competition"] as const;
+export default function TrophyRoom({state, badges}: {state: RankState; badges: Collectible[]}) {
+  const {scene, pin, setPin} = useBonus();
+  const [filter, setFilter] = useState<typeof filters[number]>("All");
+  const [picked, setPicked] = useState<Collectible | null>(null);
+  const [path, setPath] = useState(false);
+  const featured = badges.find(b=>b.earned && b.id === pin);
+  const earned = badges.filter(b=>b.earned).length;
+  const closest = badges.filter(b=>!b.earned).sort((a,b)=>(b.progress ?? -1)-(a.progress ?? -1));
+  const visible = filter === "Next up" ? closest : badges.filter(b=>filter === "All" || (filter === "Earned" ? b.earned : filter === b.group));
+  const preview = (item: Collectible) => { void tapFeedback(); setPicked(item); };
 
-const TIER_BADGE_COLOR: Record<string, string> = {
-  bronze: "#cd7f32",
-  silver: "#aab4c3",
-  gold: "#f5b301",
-  platinum: "#22b8cf",
-};
-
-/**
- * Trophy Room: a rank and level up top, discipline trophies with three
- * tiers each (what kind of training you have actually done), then the
- * flat milestone badges. Colours come from design tokens so it reads in
- * both light and dark.
- */
-export default function TrophyRoom({
-  profile,
-  logs,
-  unlocked,
-  xpOverride,
-}: {
-  profile: UserProfile;
-  logs: WorkoutLog[];
-  unlocked: Set<string>;
-  xpOverride?: number;
-}) {
-  const xp = Math.max(xpOverride ?? 0, computeXp(profile, logs.length, unlocked.size));
-  const state = computeRank(xp);
-  const disciplines = computeDisciplines(logs);
-
-  return (
-    <div className="space-y-5">
-      {/* ---------- Rank card ---------- */}
-      <section
-        className="relative overflow-hidden rounded-3xl border border-line bg-carbon p-5"
-        aria-label="Rank and level"
-      >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full opacity-25"
-          style={{ background: `radial-gradient(closest-side, ${state.rank.color}, transparent)` }}
-        />
-        <div className="relative flex items-center gap-4">
-          <div
-            className="grid h-[72px] w-[72px] shrink-0 place-items-center rounded-2xl border-2"
-            style={{ borderColor: state.rank.color, background: `${state.rank.color}1f`, color: state.rank.color }}
-          >
-            <Crown className="h-8 w-8" strokeWidth={2.2} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">Current rank</p>
-            <h3 className="text-2xl font-black tracking-tight text-ink">{state.rank.name}</h3>
-            <p className="text-xs font-semibold text-ink-3">
-              Level {state.level} · {state.xp.toLocaleString()} XP
-            </p>
-          </div>
+  return <div className="space-y-4 pb-4">
+    <section aria-label="Badge showcase" className="keep-dark relative isolate overflow-hidden rounded-[26px] bg-[#101b39] text-white">
+      <SceneArt scene={scene}/>
+      <div className="relative flex items-center justify-between gap-2 bg-linear-to-b from-[#060e29] via-[#060e29d1] to-[#060e2940] px-4 pt-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[.16em] text-white/80">{scene} · Level {state.level}</p>
+          <h3 className="font-display text-xl font-bold">{state.rank.name} rank</h3>
         </div>
-
-        <div className="relative mt-5">
-          <div className="h-2.5 overflow-hidden rounded-full bg-graphite">
-            <div
-              className="h-full rounded-full transition-[width] duration-700"
-              style={{ width: `${Math.max(4, state.progress * 100)}%`, background: state.rank.color }}
-            />
+        <StyleStudio look={featured ?? levelLook(state)}/>
+      </div>
+      <div className="relative grid place-items-center bg-linear-to-b from-[#060e2940] via-transparent to-[#08112a9e] pb-2">
+        <div className="badge-reveal" key={pin}><Medal size={132} look={featured ?? levelLook(state)}/></div>
+        <p className="mt-1 flex items-center gap-1 text-sm font-bold">{featured ? <Pin size={13}/> : <Star size={13}/>} {featured?.title ?? "Level badge"}</p>
+      </div>
+      <button className="relative flex w-full items-center gap-3 bg-[#08112ae6] px-4 py-3 text-left" onClick={()=>setPath(true)} aria-label="View rank path">
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold">
+            <span>{state.xp.toLocaleString()} XP</span>
+            <span className="text-[#98f4e2]">{state.next ? state.xpToNext.toLocaleString()+" XP to "+state.next.name : "Highest rank"}</span>
           </div>
-          <div className="mt-2 flex justify-between text-[11px] font-semibold text-ink-3">
-            <span>{state.rank.name}</span>
-            <span>
-              {state.next
-                ? `${state.xpToNext.toLocaleString()} XP to ${state.next.name}`
-                : "Max rank reached"}
-            </span>
-          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-white/15"><div className="xp-fill h-full rounded-full" style={{background:state.rank.color,width:state.progress*100+"%"}}/></div>
         </div>
-
-        <div className="relative mt-4 flex gap-1.5 overflow-x-auto no-scrollbar pr-8 [mask-image:linear-gradient(to_right,black_0%,black_88%,transparent_100%)]">
-          {RANKS.map((r) => {
-            const reached = xp >= r.minXp;
-            return (
-              <span
-                key={r.id}
-                className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide"
-                style={
-                  reached
-                    ? { borderColor: r.color, color: r.color, background: `${r.color}14` }
-                    : { borderColor: "var(--line)", color: "var(--ink-4)" }
-                }
-              >
-                {r.name}
-              </span>
-            );
-          })}
-        </div>
-        <p className="relative mt-3 text-[11px] leading-relaxed text-ink-3">
-          Earn XP from every session, minute trained, streak day and badge.
-        </p>
-      </section>
-
-      {/* ---------- Discipline trophies ---------- */}
-      <section aria-label="Discipline trophies" className="space-y-2.5">
-        <div className="flex items-baseline justify-between px-1">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-3">Discipline trophies</h3>
-          <span className="text-[11px] font-semibold text-ink-3">Bronze 3 · Silver 10 · Gold 25 sessions</span>
-        </div>
-
-        {disciplines.map((d) => {
-          const Icon = DISCIPLINE_ICON[d.discipline.id];
-          const color = d.tierReached >= 0 ? TIER_COLORS[d.tierReached] : "var(--ink-4)";
-          return (
-            <div key={d.discipline.id} className="rounded-2xl border border-line bg-carbon p-4">
-              <div className="flex items-center gap-3">
-                <div
-                  className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border-2"
-                  style={{
-                    borderColor: color,
-                    color,
-                    background: d.tierReached >= 0 ? `${TIER_COLORS[d.tierReached]}1a` : "transparent",
-                  }}
-                >
-                  {d.tierReached >= 0 ? <Icon className="h-5 w-5" /> : <Lock className="h-4 w-4" />}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-ink">
-                    {d.tierReached >= 0 ? d.discipline.tiers[d.tierReached] : d.discipline.label}
-                  </p>
-                  <p className="text-xs text-ink-3">
-                    {d.tierReached >= 0 ? `${TIER_NAMES[d.tierReached]} · ` : ""}
-                    {d.sessions} {d.sessions === 1 ? "session" : "sessions"}
-                    {d.nextTarget ? ` · next at ${d.nextTarget}` : " · maxed"}
-                  </p>
-                </div>
-                <div className="flex gap-1" aria-hidden>
-                  {TIER_COLORS.map((c, i) => (
-                    <span
-                      key={c}
-                      className="h-3 w-3 rounded-full border"
-                      style={
-                        i <= d.tierReached
-                          ? { background: c, borderColor: c }
-                          : { borderColor: "var(--line-strong)" }
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-graphite">
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${Math.max(d.sessions > 0 ? 6 : 0, d.progress * 100)}%`, background: color }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* ---------- Milestone badges ---------- */}
-      <section aria-label="Milestone badges" className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-3">Milestone badges</h3>
-          <span className="text-xs font-bold tabular-nums text-ink">
-            {unlocked.size} / {ACHIEVEMENTS.length}
+        <ChevronRight size={16}/>
+      </button>
+    </section>
+    <section aria-label="Badge collection" className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h3 className="font-display text-lg font-bold">My badges</h3>
+        <span className="text-xs font-bold text-ink-2">{earned} / {badges.length} earned</span>
+      </div>
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+        {filters.map(f=><button key={f} onClick={()=>setFilter(f)} aria-pressed={filter===f}
+          className={`min-h-10 shrink-0 rounded-full border px-3 text-xs font-bold ${filter===f?"border-ink bg-ink text-void":"border-line bg-carbon text-ink-2"}`}>{f}</button>)}
+      </div>
+      {!visible.length && <div className="rounded-2xl bg-carbon p-4 text-sm">{filter==="Earned"?"Finish your first workout to earn First Rep.":"All goals reached."}</div>}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        {visible.map(b=><button key={b.id} onClick={()=>preview(b)} aria-label={b.title + (b.earned?", earned":", locked")}
+          className="relative flex min-w-0 flex-col items-center overflow-hidden rounded-[21px] border border-line bg-carbon px-2 py-3 text-center transition-colors active:bg-graphite">
+          {b.earned && <span className="absolute inset-0" style={{background:"radial-gradient(circle at 50% 33%,"+b.color+"45, transparent 60%)"}}/>}
+          <span className="absolute right-3 top-3 text-ink-2">
+            {b.earned && (pin===b.id ? <Pin size={14}/> : <Check size={14}/>)}
           </span>
+          <Medal look={b} size={82} locked={!b.earned} still={pin!==b.id}/>
+          <span className="relative my-1 text-[13px] font-bold leading-tight">{b.title}</span>
+          <span className="mt-auto text-[11px] font-semibold text-ink-2">{b.earned ? b.tier[0].toUpperCase()+b.tier.slice(1) : b.detail ?? "Locked"}</span>
+          {b.progress !== undefined && b.progress < 1 && <span className="mt-2 h-1 w-4/5 overflow-hidden rounded-full bg-graphite"><span className="block h-full rounded-full bg-ink-2" style={{width:b.progress*100+"%"}}/></span>}
+        </button>)}
+      </div>
+    </section>
+    <Drawer title={picked?.title ?? "Badge"} subtitle={picked?.earned ? "Earned · "+picked.tier : "How to unlock"} open={!!picked} onClose={()=>setPicked(null)}>
+      {picked && <div className="space-y-4 text-center">
+        <div className="keep-dark relative grid min-h-48 place-items-center overflow-hidden rounded-3xl">
+          <SceneArt scene={scene}/>
+          <div className="badge-reveal"><Medal look={picked} size={165} locked={!picked.earned}/></div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          {ACHIEVEMENTS.map((a) => {
-            const isUnlocked = unlocked.has(a.id);
-            const tierColor = TIER_BADGE_COLOR[a.tier ?? "bronze"] ?? "#cd7f32";
-            return (
-              <div
-                key={a.id}
-                className={`rounded-2xl border p-4 ${isUnlocked ? "border-line-strong bg-carbon" : "border-line bg-carbon opacity-55"}`}
-              >
-                <div className="flex items-center justify-between">
-                  <div
-                    className="grid h-10 w-10 place-items-center rounded-xl"
-                    style={{ background: isUnlocked ? `${tierColor}22` : "var(--graphite)" }}
-                  >
-                    <AchievementBadgeIcon name={a.icon} isUnlocked={isUnlocked} className="h-5 w-5" />
-                  </div>
-                  <Award className="h-4 w-4" style={{ color: isUnlocked ? tierColor : "var(--ink-4)" }} />
-                </div>
-                <h4 className="mt-2.5 truncate text-[13px] font-bold text-ink">{a.title}</h4>
-                <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-ink-3">{a.description}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    </div>
-  );
+        <p className="text-sm font-semibold">{picked.description}</p>
+        {picked.detail && <p className="text-xs font-bold text-ink-2">{picked.detail}</p>}
+        <button className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-volt text-sm font-bold text-void" onClick={()=>{
+          if (picked.earned) {
+            setPin(pin === picked.id ? "" : picked.id);
+            void celebrateFeedback();
+          }
+          setPicked(null);
+        }}>
+          {picked.earned && <Pin size={16}/>}
+          {!picked.earned ? "Got it" : pin === picked.id ? "Use level badge" : "Pin to profile"}
+        </button>
+      </div>}
+    </Drawer>
+    <Drawer title="Rank path" subtitle={"Level "+state.level+" · "+state.xpToNextLevel.toLocaleString()+" XP to level "+(state.level+1)} open={path} onClose={()=>setPath(false)}>
+      <div className="space-y-2">
+        {RANKS.map((r,i)=><div key={r.id} className={"flex items-center gap-3 rounded-2xl border p-2.5 "+(r.id===state.rank.id ? "border-ink bg-graphite" : "border-line")}>
+          <Medal look={{color:r.color,variant:i,stars:1+Math.floor(i/2)}} locked={state.xp<r.minXp} size={52} still={r.id!==state.rank.id}/>
+          <div className="min-w-0 flex-1"><p className="text-sm font-bold">{r.name}</p><p className="text-xs text-ink-2">{r.minXp.toLocaleString()} XP</p></div>
+          {state.rank.id===r.id ? <span className="pr-2 text-xs font-bold">You</span> : state.xp>=r.minXp ? <Check size={16}/> : <LockKeyhole size={16}/>}
+        </div>)}
+      </div>
+    </Drawer>
+  </div>;
 }

@@ -42,7 +42,8 @@ import { CURATED_WORKOUTS } from "../constants";
 import { tapFeedback } from "../core/haptics";
 import { MagneticButton } from "../shared/ui";
 import LofiMusicButton, { MusicDrawer } from "../shared/LofiMusicButton";
-import { lofiMusic } from "../core/lofiMusic";
+import { BonusProvider } from "../core/bonusAccess";
+import { lofiMusic, useMusic } from "../core/lofiMusic";
 import { syncNativeSystemBars } from "../core/nativeBridge";
 import { useTheme } from "../hooks/useTheme";
 import { useIsDesktop } from "../hooks/useMediaQuery";
@@ -287,8 +288,10 @@ function AccountApp() {
   // Pro is decided by the server (Google Play subscription). While BILLING_ENABLED is off on the server, everyone is Pro.
   const entitlement = useEntitlement(user?.uid);
   const isPremium = entitlement.pro;
-  // Hide ads only when paid Pro is actively enforced on the server and owned by this user (or in DEMO screenshots).
-  const adFree = DEMO || (entitlement.enforced && entitlement.pro && !entitlement.loading);
+  const adFree = DEMO || (entitlement.enforced && entitlement.pro) || entitlement.proUntil > Date.now();
+  const checkingAds = authLoading || (!!user && entitlement.loading);
+  const owner = DEMO ? "demo" : user ? "uid-" + user.uid : "guest";
+  const [adBreak, setAdBreak] = useState<{count: number; owner: string; report: Promise<RewardResult | null>} | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [confettiActive, setConfettiActive] = useState(false);
@@ -742,17 +745,18 @@ function AccountApp() {
     setCurrentView("dashboard");
     setSelectedWorkout(null);
     setConfettiActive(true);
-    notify("Boom! Session logged and locked in. Outstanding effort today, athlete.");
+    notify("Workout saved.");
     trackOnce(EV.firstWorkoutFinished);
     track(EV.workoutLogged, { minutes: newLog.durationMinutes || 0 });
     // ask for notification permission once, after a finished workout (never at launch)
-    if (me.uid && !DEMO) { const u = me.uid; window.setTimeout(() => { void requestPushAfterFirstWorkout(u); }, 3000); }
+    if (me.uid && !DEMO && !logs.length) { const u = me.uid; window.setTimeout(() => { void requestPushAfterFirstWorkout(u); }, 3000); }
     const totalAfterLog = logs.length + 1;
-    window.setTimeout(() => {
-      void showPostWorkoutInterstitial(totalAfterLog, adFree, Boolean(celebration) || Boolean(reviewMoment));
-    }, 1200);
     if (me.uid) {
-      void reportWorkout(newLog, programRef).then(r => {
+      const report = reportWorkout(newLog, programRef);
+      if (adsSupported() && !adFree && !checkingAds && totalAfterLog % 2 === 0) {
+        setAdBreak({count:totalAfterLog, owner, report});
+      }
+      void report.then(r => {
         if (r) showReward(r);
         else if (!navigator.onLine) notify("Saved on your phone. Rewards arrive when you're back online.");
       }).catch(() => {});
@@ -1040,7 +1044,7 @@ function AccountApp() {
   }, [nav, savedWorkouts, user]);
 
   // One music session per account. Keep it through workout and rest, never over the feed.
-  useEffect(() => () => lofiMusic.reset(), []);
+  useEffect(() => () => lofiMusic.reset(), [me.uid]);
   useEffect(() => {
     if (currentView === "reels" || currentView === "auth") lofiMusic.pause();
     lofiMusic.close();
@@ -1054,7 +1058,7 @@ function AccountApp() {
     !paletteOpen &&
     !["settings", "ai-generator", "workout-builder", "programs", "cloud-sync", "auth"].includes(currentView);
   const bannerEligibleView =
-    ["dashboard", "exercise-library", "history-logs", "progress-tracker", "programs"].includes(currentView);
+    ["exercise-library", "history-logs", "programs"].includes(currentView);
   const overlayBlockingAds =
     showOnboarding ||
     showGoalSetup ||
@@ -1069,17 +1073,66 @@ function AccountApp() {
     Boolean(celebration) ||
     Boolean(reviewMoment) ||
     authGateBlocked;
-  const shouldShowBanner = adsSupported() && !adFree && bannerEligibleView && !overlayBlockingAds;
+  const {open: musicOpen, status: playback} = useMusic();
+  const allowAds = !checkingAds && !adFree && adsSupported() && !overlayBlockingAds && !musicOpen;
+  const shouldShowBanner = allowAds && bannerEligibleView;
 
   useEffect(() => {
-    if (DEMO || showOnboarding) return;
-    void initAds();
-  }, [showOnboarding]);
+    if (allowAds && currentView === "dashboard") void initAds();
+  }, [allowAds, currentView]);
 
   useEffect(() => {
-    const margin = dockVisible ? 76 : 8;
-    void setBannerVisible(shouldShowBanner, margin);
+    if (!shouldShowBanner) { void setBannerVisible(false); return; }
+    let previous: boolean | undefined;
+    const update = () => {
+      const blocked = document.hidden || !!document.querySelector('[role="dialog"],[aria-modal="true"],input:focus,textarea:focus');
+      if (blocked === previous) return;
+      previous = blocked;
+      void setBannerVisible(!blocked, dockVisible ? 80 : 8);
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {childList:true, subtree:true});
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", update);
+    document.addEventListener("visibilitychange", update);
+    update();
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", update);
+      document.removeEventListener("visibilitychange", update);
+      void setBannerVisible(false);
+    };
   }, [shouldShowBanner, dockVisible]);
+
+  useEffect(() => {
+    if (!adBreak) return;
+    // A brief, untouched transition only. A late report must never interrupt the next screen.
+    const cancel = () => { setAdBreak(null); };
+    if (!allowAds || currentView !== "dashboard" || owner !== adBreak.owner || playback !== "paused") {
+      cancel();
+      return;
+    }
+    let active = true;
+    const interrupt = () => { active = false; cancel(); };
+    const events = ["pointerdown", "keydown", "visibilitychange", "wheel"];
+    events.forEach(e => document.addEventListener(e, interrupt, true));
+    const timeout = window.setTimeout(interrupt, 1600);
+    void adBreak.report.then(r => {
+      if (!active) return;
+      cancel();
+      if (!r || r.duplicate || r.levelUp || r.rankUp || r.newTrophies.length || r.questsCompleted?.length ||
+          r.freezeUsed || r.freezeEarned || r.weekGoalHit || r.inviteReward || r.program?.credited ||
+          document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
+      void showPostWorkoutInterstitial(adBreak.count, adFree);
+    }).catch(interrupt);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      events.forEach(e => document.removeEventListener(e, interrupt, true));
+    };
+  }, [adBreak, owner, currentView, allowAds, adFree, playback]);
+
   useEffect(() => { if (inSession) trackOnce(EV.firstWorkoutStarted); }, [inSession]);
   useEffect(() => {
     const wantWhiteIcons =
@@ -1100,6 +1153,7 @@ function AccountApp() {
     (authGate === "login-first" || logs.length > 0);
 
   return (
+    <BonusProvider key={owner} owner={owner} adFree={adFree} pending={checkingAds}>
     <div
       className="min-h-[100dvh] antialiased selection:bg-volt selection:text-void relative"
       style={{ background: "var(--void)", color: "var(--ink)" }}
@@ -1362,7 +1416,6 @@ function AccountApp() {
                       }}
                       onResetAllData={handleResetAllData}
                       isPremium={isPremium}
-                      adFree={adFree}
                       onTogglePremium={handleSubscriptionToggle}
                       favorites={favorites}
                       onEditProfile={() => setPersonalizeMode("edit")}
@@ -1401,6 +1454,7 @@ function AccountApp() {
 
                   {currentView === "profile-hub" && (
                     <AthleteProfileHub
+                      favoritesCount={favorites.length}
                       profile={derivedProfile}
                       setProfile={setProfile}
                       logs={logs}
@@ -1755,6 +1809,7 @@ function AccountApp() {
         </Suspense>
       )}
     </div>
+    </BonusProvider>
   );
 }
 

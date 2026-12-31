@@ -43,7 +43,7 @@ const REWARDED_ID = FORCE_TEST_ADS
   ? TEST_REWARDED_ID
   : ((import.meta.env.VITE_ADMOB_REWARDED_ID as string | undefined)?.trim() || DEFAULT_REWARDED_ID);
 
-// Respectful interstitial guardrails: skip workout #1, every 2nd workout, 4-min minimum cooldown.
+// Fullscreen placements share a cooldown so a sponsor video never leads into another ad.
 const INTERSTITIAL_COOLDOWN_MS = 4 * 60 * 1000;
 
 export const adsSupported = () =>
@@ -54,11 +54,17 @@ export type RewardedAdState = "idle" | "loading" | "ready" | "unavailable";
 let initPromise: Promise<boolean> | null = null;
 let ready = false;
 let canRequestAds = false;
+let privacyRequired = false;
+export const needsAdPrivacyOptions = () => privacyRequired;
 let useNpa = false;
 let bannerShown = false;
 let bannerMargin = -1;
 let interstitialLoaded = false;
+let interstitialInFlight = false;
+let rewardedAt = 0;
+const FRESH_FOR = 55 * 60_000;
 let lastInterstitialAt = 0;
+let interstitialAt = 0;
 
 let rewardedLoaded = false;
 let rewardedLoading = false;
@@ -99,11 +105,13 @@ function scheduleRewardedRetry() {
 
 export async function preloadRewarded(): Promise<boolean> {
   if (!adsSupported() || !canRequestAds) return false;
-  if (rewardedLoaded) {
+  if (rewardedInFlight) return false;
+  if (rewardedLoaded && Date.now() - rewardedAt < FRESH_FOR) {
     setRewardedState("ready");
     return true;
   }
   if (rewardedLoading) return false;
+  rewardedLoaded = false;
   rewardedLoading = true;
   setRewardedState("loading");
   try {
@@ -114,6 +122,9 @@ export async function preloadRewarded(): Promise<boolean> {
       immersiveMode: true,
     });
     rewardedLoaded = true;
+    rewardedAt = Date.now();
+    if (rewardedRetryTimer !== null) window.clearTimeout(rewardedRetryTimer);
+    rewardedRetryTimer = null;
     rewardedRetries = 0;
     setRewardedState("ready");
     return true;
@@ -147,12 +158,14 @@ export function initAds(): Promise<boolean> {
         if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) {
           info = await AdMob.showConsentForm();
         }
-        canRequestAds = info.canRequestAds !== false;
+        privacyRequired = info.privacyOptionsRequirementStatus === "REQUIRED";
+        canRequestAds = info.canRequestAds === true;
         useNpa = info.status === AdmobConsentStatus.UNKNOWN || info.status === AdmobConsentStatus.REQUIRED;
       } catch {
-        // Offline or region without GDPR message configured: fall back to non-personalized ads.
-        canRequestAds = true;
-        useNpa = true;
+        // No ad request until UMP explicitly allows it. An offline launch may retry.
+        canRequestAds = false;
+        initPromise = null;
+        return false;
       }
 
       ready = true;
@@ -171,7 +184,18 @@ export function initAds(): Promise<boolean> {
 }
 
 /** Shows or removes the anchored adaptive banner ad above the mobile dock. */
-export async function setBannerVisible(visible: boolean, bottomMarginDp = 76): Promise<void> {
+let bannerTask = Promise.resolve();
+let bannerRevision = 0;
+export function setBannerVisible(visible: boolean, bottomMarginDp = 76): Promise<void> {
+  const revision = ++bannerRevision;
+  // Serialize native calls: hiding during a slow load must leave the banner hidden.
+  bannerTask = bannerTask.then(async () => {
+    if (revision === bannerRevision) await updateBanner(visible, bottomMarginDp, revision);
+  }).catch(() => {});
+  return bannerTask;
+}
+
+async function updateBanner(visible: boolean, bottomMarginDp: number, revision: number) {
   if (!adsSupported()) return;
 
   if (!visible) {
@@ -187,7 +211,7 @@ export async function setBannerVisible(visible: boolean, bottomMarginDp = 76): P
   }
 
   const allowed = await initAds();
-  if (!allowed) return;
+  if (!allowed || revision !== bannerRevision) return;
   if (bannerShown && bannerMargin === bottomMarginDp) return;
 
   try {
@@ -219,6 +243,7 @@ async function preloadInterstitial(): Promise<void> {
       immersiveMode: true,
     });
     interstitialLoaded = true;
+    interstitialAt = Date.now();
   } catch {
     interstitialLoaded = false;
   }
@@ -240,106 +265,91 @@ export async function showPostWorkoutInterstitial(
   if (totalWorkoutsAfterLog < 2 || totalWorkoutsAfterLog % 2 !== 0) return false;
   if (Date.now() - lastInterstitialAt < INTERSTITIAL_COOLDOWN_MS) return false;
 
-  const allowed = await initAds();
-  if (!allowed) return false;
-
+  if (!canRequestAds || rewardedInFlight || interstitialInFlight || document.hidden) return false;
+  if (!interstitialLoaded || Date.now() - interstitialAt >= FRESH_FOR) {
+    interstitialLoaded = false;
+    void preloadInterstitial();
+    return false; // Never wait for a network request at a navigation boundary.
+  }
+  interstitialLoaded = false;
+  interstitialInFlight = true;
   try {
-    if (!interstitialLoaded) {
-      await preloadInterstitial();
-    }
-    if (!interstitialLoaded) return false;
     await AdMob.showInterstitial();
     lastInterstitialAt = Date.now();
-    interstitialLoaded = false;
-    void preloadInterstitial();
     return true;
   } catch {
-    interstitialLoaded = false;
-    void preloadInterstitial();
     return false;
+  } finally {
+    interstitialInFlight = false;
+    void preloadInterstitial();
   }
 }
 
-/**
- * Presents an opt-in rewarded video ad and resolves `true` only if the user earns the reward.
- * Returns `true` automatically for ad-free Pro users and on non-native web preview so the
- * recovery routine remains testable without breaking UX.
- */
-export async function showRewardedAd(adFree = false): Promise<{ earned: boolean; reason?: string }> {
-  if (adFree) return { earned: true };
-  if (!adsSupported()) return { earned: true };
-  if (rewardedInFlight) {
-    return { earned: false, reason: "Reward video is already open." };
-  }
+type VideoResult = { earned: boolean; reason?: string };
+const unavailable = { earned: false, reason: "No video available. Try again later." };
 
-  const allowed = await initAds();
-  if (!allowed) {
-    return { earned: false, reason: "Reward video is preparing — try again in a moment." };
-  }
-
-  // Use preloaded ad when ready; otherwise make one fresh load attempt right now.
-  if (!rewardedLoaded) {
-    const loadedNow = await preloadRewarded();
-    if (!loadedNow) {
-      return { earned: false, reason: "Reward video is preparing — try again in a moment." };
-    }
-  }
-
-  rewardedInFlight = true;
-  let earned = false;
-  let rewardedListener: { remove: () => Promise<void> } | null = null;
-  let dismissedListener: { remove: () => Promise<void> } | null = null;
-  let failedListener: { remove: () => Promise<void> } | null = null;
-  let timeoutId: number | null = null;
-
-  let settle!: () => void;
-  const finished = new Promise<void>((resolve) => {
-    settle = resolve;
-  });
-
-  try {
-    rewardedListener = await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
-      earned = true;
-    });
-    dismissedListener = await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => settle());
-    failedListener = await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => settle());
-
-    rewardedLoaded = false;
-    setRewardedState("loading");
-    const showPromise = AdMob.showRewardVideoAd().then(() =>
-      Promise.race([
-        finished,
-        new Promise<void>((resolve) => { window.setTimeout(resolve, 1200); }),
-      ]),
-    );
-    const hardTimeout = new Promise<void>((_, reject) => {
-      timeoutId = window.setTimeout(() => reject(new Error("ad_timeout")), 90_000);
-    });
-    await Promise.race([showPromise, hardTimeout]);
-    return earned
-      ? { earned: true }
-      : { earned: false, reason: "Watch the full video to unlock this pack for today." };
-  } catch {
-    return { earned: false, reason: "Reward video is preparing — try again in a moment." };
-  } finally {
-    if (timeoutId !== null) window.clearTimeout(timeoutId);
-    rewardedInFlight = false;
-    await rewardedListener?.remove().catch(() => {});
-    await dismissedListener?.remove().catch(() => {});
-    await failedListener?.remove().catch(() => {});
-    // Preload the next rewarded video immediately so follow-up unlocks feel instant.
-    rewardedRetries = 0;
+// The Android plugin resolves showRewardVideoAd on reward, before dismissal.
+// A dismissed or failed video must also finish when the show promise never resolves.
+export async function showRewardedAd(stillHere: () => boolean): Promise<VideoResult> {
+  if (!adsSupported() || document.hidden || rewardedInFlight || interstitialInFlight) return unavailable;
+  if (!await initAds() || !stillHere()) return unavailable;
+  if (!rewardedLoaded || Date.now() - rewardedAt >= FRESH_FOR) {
     void preloadRewarded();
+    return { earned: false, reason: "Video loading. Tap again when ready." };
+  }
+  if (rewardedInFlight || interstitialInFlight) return unavailable;
+  rewardedInFlight = true;
+  const listeners: {remove(): Promise<void>}[] = [];
+  let timer: number | undefined;
+  let earned = false;
+  let shown = false;
+  try {
+    let finish!: (result: VideoResult) => void;
+    const done = new Promise<VideoResult>(resolve => { finish = resolve; });
+    const close = () => finish(earned ? {earned: true} : {earned: false, reason: "Video closed. No reward unlocked."});
+    listeners.push(await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; }));
+    listeners.push(await AdMob.addListener(RewardAdPluginEvents.Dismissed, close));
+    listeners.push(await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => finish(unavailable)));
+    if (!stillHere() || document.hidden || !canRequestAds) return unavailable;
+    rewardedLoaded = false;
+    shown = true;
+    setRewardedState("loading");
+    timer = window.setTimeout(() => finish(earned ? {earned: true} : unavailable), 120_000);
+    void AdMob.showRewardVideoAd().then(reward => {
+      if (reward?.amount > 0) earned = true;
+    }, error => {
+      if (error?.code === "REWARDED_AD_CANCELLED") close();
+      else finish(unavailable);
+    });
+    return await done;
+  } catch {
+    return unavailable;
+  } finally {
+    window.clearTimeout(timer);
+    await Promise.all(listeners.map(l => l.remove().catch(() => {})));
+    rewardedInFlight = false;
+    if (shown) {
+      lastInterstitialAt = Date.now();
+      rewardedRetries = 0;
+      void preloadRewarded();
+    }
   }
 }
 
 /** Opens Google's UMP privacy/consent options form (e.g., from Settings for EEA/UK users). */
-export async function showAdPrivacyOptions(): Promise<void> {
-  if (!adsSupported()) return;
+export async function showAdPrivacyOptions(): Promise<boolean> {
+  if (!adsSupported()) return false;
   try {
     await AdMob.showPrivacyOptionsForm();
+    canRequestAds = false;
+    ready = false;
+    initPromise = null;
+    rewardedLoaded = interstitialLoaded = false;
+    setRewardedState("idle");
+    await initAds();
+    return true;
   } catch {
-    /* not required / unavailable in current region */
+    return false;
   }
 }
 

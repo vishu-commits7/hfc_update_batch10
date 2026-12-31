@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ChevronRight,
@@ -13,14 +13,9 @@ import {
   Wind,
   X,
 } from "lucide-react";
-import {
-  adsSupported,
-  getRewardedState,
-  setBannerVisible,
-  showRewardedAd,
-  subscribeRewardedState,
-  type RewardedAdState,
-} from "../../core/ads";
+import OverlayPortal from "../../shared/ui/OverlayPortal";
+import { useBackClose } from "../../core/backStack";
+import { useBonus } from "../../core/bonusAccess";
 import { tapFeedback } from "../../core/haptics";
 import { Drawer } from "../../shared/ui";
 
@@ -93,52 +88,16 @@ const REWARD_PACKS: RewardPack[] = [
   },
 ];
 
-const UNLOCKS_STORAGE_KEY = "kinetic_rewards_unlocks_v1";
-const LEGACY_COOLDOWN_KEY = "kinetic_cooldown_unlocked_date";
-
-function todayKey(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function loadTodayUnlocks(): string[] {
-  const today = todayKey();
-  const out = new Set<string>();
-  try {
-    const raw = localStorage.getItem(UNLOCKS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { date?: string; ids?: string[] };
-      if (parsed.date === today && Array.isArray(parsed.ids)) {
-        parsed.ids.forEach((id) => out.add(id));
-      }
-    }
-    if (localStorage.getItem(LEGACY_COOLDOWN_KEY) === today) {
-      out.add("cooldown");
-    }
-  } catch {
-    /* ignore */
-  }
-  return [...out];
-}
-
-function saveTodayUnlocks(ids: string[]) {
-  try {
-    localStorage.setItem(UNLOCKS_STORAGE_KEY, JSON.stringify({ date: todayKey(), ids }));
-  } catch {
-    /* ignore */
-  }
-}
-
 function PackIcon({ icon, className }: { icon: RewardPack["icon"]; className?: string }) {
   if (icon === "flame") return <Flame className={className} strokeWidth={1.6} />;
   if (icon === "moon") return <Moon className={className} strokeWidth={1.6} />;
   return <Wind className={className} strokeWidth={1.6} />;
 }
 
-export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean }) {
-  const [unlockedIds, setUnlockedIds] = useState<string[]>(() => loadTodayUnlocks());
-  const [adState, setAdState] = useState<RewardedAdState>(() => getRewardedState());
-  const [busyId, setBusyId] = useState<string | null>(null);
+export default function BonusCooldownCard({ recent = false }: {recent?: boolean}) {
+  const { busy: busyId, redeem, open, free, waiting, adState, until } = useBonus();
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePack, setActivePack] = useState<RewardPack | null>(null);
@@ -148,14 +107,6 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
   const [remaining, setRemaining] = useState(60);
   const [running, setRunning] = useState(true);
   const [done, setDone] = useState(false);
-
-  useEffect(() => subscribeRewardedState(setAdState), []);
-
-  useEffect(() => {
-    const onLogout = () => setUnlockedIds([]);
-    window.addEventListener("apex-account-logout", onLogout);
-    return () => window.removeEventListener("apex-account-logout", onLogout);
-  }, []);
 
   useEffect(() => {
     if (!statusMsg) return;
@@ -173,14 +124,6 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
     const prev = activePack.moves.slice(0, stepIdx).reduce((s, m) => s + m.durationSec, 0);
     return done ? totalSec : prev + (currentMove.durationSec - remaining);
   }, [activePack, currentMove, stepIdx, remaining, done, totalSec]);
-
-  useEffect(() => {
-    if (!activePack || adFree) return;
-    void setBannerVisible(false);
-    return () => {
-      void setBannerVisible(true, 76);
-    };
-  }, [activePack, adFree]);
 
   useEffect(() => {
     if (!activePack || !running || done) return;
@@ -212,35 +155,21 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
   const handlePackAction = async (pack: RewardPack) => {
     tapFeedback();
     setStatusMsg(null);
-    const unlocked = unlockedIds.includes(pack.id) || adFree || !adsSupported();
-    if (unlocked) {
-      startPack(pack);
-      return;
-    }
-
-    setBusyId(pack.id);
-    try {
-      const result = await showRewardedAd(adFree);
-      if (result.earned) {
-        setUnlockedIds((prev) => {
-          const next = prev.includes(pack.id) ? prev : [...prev, pack.id];
-          saveTodayUnlocks(next);
-          return next;
-        });
-        startPack(pack);
-      } else if (result.reason) {
-        setStatusMsg(result.reason);
-      }
-    } finally {
-      setBusyId(null);
-    }
+    const error = await redeem(pack.id, () => here.current);
+    if (!here.current) return;
+    if (error) setStatusMsg(error);
+    else startPack(pack);
   };
 
-  const primary = REWARD_PACKS[0];
-  const unlockedCount = adFree || !adsSupported() ? REWARD_PACKS.length : unlockedIds.length;
-  const primaryUnlocked = unlockedIds.includes(primary.id) || adFree || !adsSupported();
-  const adBadgeText =
-    adState === "loading" ? "Loading" : primaryUnlocked ? "Start" : "Watch ad";
+  const hour = new Date().getHours();
+  useBackClose(!!activePack, () => setActivePack(null));
+  const primary = REWARD_PACKS[recent ? 0 : hour < 11 ? 1 : hour >= 19 ? 2 : 0];
+  const unlockedCount = REWARD_PACKS.filter(p => open(p.id)).length;
+  const primaryUnlocked = open(primary.id);
+  const loading = waiting || adState === "loading";
+  const adBadgeText = primaryUnlocked ? "Start" : loading ? "Loading…" : "Watch ad";
+  const expiry = (pack: RewardPack) => free ? pack.durationLabel + " · Included" :
+    "Until " + new Date(until[pack.id]).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
 
   return (
     <>
@@ -250,7 +179,7 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
           <div className="flex items-center gap-1.5">
             <Gift className="h-3.5 w-3.5 text-volt" strokeWidth={1.7} />
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">
-              Daily Rewards
+              {recent ? "After your workout" : "Bonus sessions"}
             </span>
           </div>
           <button
@@ -259,31 +188,31 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
               tapFeedback();
               setDrawerOpen(true);
             }}
-            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-volt active:opacity-75"
+            aria-label="All bonus sessions" className="inline-flex min-h-11 items-center gap-0.5 text-[11px] font-semibold text-volt active:opacity-75"
           >
             <span className="font-numeric tabular-nums">{unlockedCount}/{REWARD_PACKS.length}</span>
             <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.8} />
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-graphite text-volt">
             <PackIcon icon={primary.icon} className="h-5 w-5" />
           </div>
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[100px] flex-1">
             <div className="flex items-center gap-1.5">
               <p className="text-sm font-bold leading-tight text-ink">{primary.shortTitle}</p>
               {primaryUnlocked && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald" />}
             </div>
             <p className="mt-0.5 text-xs leading-snug text-ink-3">
-              {primaryUnlocked ? "Unlocked for today" : "Mobility & breath flow"}
+              {primaryUnlocked ? expiry(primary) : "1 ad · 24h access"}
             </p>
           </div>
 
           <button
             type="button"
-            disabled={busyId === primary.id}
+            disabled={!!busyId || (!primaryUnlocked && loading)}
             onClick={() => void handlePackAction(primary)}
             className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-volt px-3.5 text-xs font-bold text-void transition active:scale-[0.97] disabled:opacity-60"
           >
@@ -307,16 +236,16 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Daily Rewards"
+        title="Bonus sessions"
         subtitle={
-          adFree || !adsSupported()
+          free
             ? "All bonus sessions unlocked."
-            : "Optional bonus packs. Watch 1 short ad to unlock each for today."
+            : "1 ad per session · Unlimited replays for 24h"
         }
       >
         <div className="space-y-2.5">
           {REWARD_PACKS.map((pack) => {
-            const isUnlocked = unlockedIds.includes(pack.id) || adFree || !adsSupported();
+            const isUnlocked = open(pack.id);
             const isBusy = busyId === pack.id;
             return (
               <div
@@ -336,11 +265,11 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
                   <p className="mt-0.5 text-xs leading-snug text-ink-3">{pack.summary}</p>
                   <div className="mt-2.5 flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-ink-2">
-                      {isUnlocked ? "Ready to replay today" : pack.tag}
+                      {isUnlocked ? expiry(pack) : "1 ad · 24h"}
                     </span>
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={!!busyId || (!isUnlocked && loading)}
                       onClick={() => void handlePackAction(pack)}
                       className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition active:scale-[0.97] disabled:opacity-60 ${
                         isUnlocked
@@ -349,7 +278,7 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
                       }`}
                     >
                       {isUnlocked ? <Play className="h-3 w-3 fill-current" /> : <PlayCircle className="h-3.5 w-3.5" />}
-                      <span>{isBusy ? "Loading…" : isUnlocked ? "Start" : "Watch ad"}</span>
+                      <span>{isBusy ? "Loading…" : isUnlocked ? "Start" : loading ? "Loading…" : "Watch ad"}</span>
                     </button>
                   </div>
                 </div>
@@ -366,8 +295,8 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
 
       {/* Guided Timer Modal */}
       {activePack && currentMove && (
-        <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl border border-line bg-void p-6 text-ink shadow-2xl">
+        <OverlayPortal><div role="dialog" aria-modal="true" aria-label={activePack.title} className="fixed inset-0 z-[180] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-auto rounded-3xl border border-line bg-void p-6 text-ink shadow-2xl">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-volt">
@@ -400,7 +329,7 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
                 <p className="text-sm font-semibold text-ink">Session complete.</p>
-                <p className="mt-1 text-xs text-ink-3">Replay anytime today with zero extra ads.</p>
+                <p className="mt-1 text-xs text-ink-3">Replay any time while this session is unlocked.</p>
                 <div className="mt-6 flex items-center justify-center gap-2.5">
                   <button
                     type="button"
@@ -469,7 +398,7 @@ export default function BonusCooldownCard({ adFree = false }: { adFree?: boolean
               </div>
             )}
           </div>
-        </div>
+        </div></OverlayPortal>
       )}
     </>
   );

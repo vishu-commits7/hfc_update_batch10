@@ -285,7 +285,7 @@ const FEED_CATEGORIES = [
 type FeedCategory = (typeof FEED_CATEGORIES)[number][0];
 
 const ReelCard = memo(function ReelCard({
-  reel, creator, mine, activeTrack, hideTopActions = false, saved = false, isMutedAuthor = false,
+  reel, creator, mine, activeTrack, saved = false, isMutedAuthor = false,
   onToggleSave, onHideReel, onToggleMuteAuthor, onRepostToStory, onCaptionEdited, onCopyLink,
   onOpenMusic, onOpenComments, onOpenCreator, onOpenMyProfile, onChallenge, onOpenUser, onChallengeUser, onDeleted, onTag,
 }: {
@@ -294,7 +294,6 @@ const ReelCard = memo(function ReelCard({
   creator?: Creator;
   mine?: boolean;
   activeTrack?: string | null;
-  hideTopActions?: boolean;
   saved?: boolean;
   isMutedAuthor?: boolean;
   onToggleSave?: (id: string) => void;
@@ -381,33 +380,10 @@ const ReelCard = memo(function ReelCard({
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/75" />
 
-      {!hideTopActions && (
-        <div
-          className="absolute inset-x-3.5 z-10 flex items-center justify-between"
-          style={{ top: "calc(max(env(safe-area-inset-top, 0px), 36px) + 52px)" }}
-        >
-          <span className="flex items-center gap-1.5">
-            {reel.remote && !isMineRemote && me.uid && (
-              <button
-                onClick={() => { void tapFeedback(); setReportOpen({ type: "reel", targetId: reel.id, ownerUid: reel.remote!.ownerUid, ownerName: ownerProfile?.displayName || reel.remote!.ownerName, audience: reel.remote!.audience }); }}
-                aria-label="Report or block"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white/80 backdrop-blur-sm active:scale-90"
-              ><Flag className="h-3.5 w-3.5" /></button>
-            )}
-          </span>
-          {(creator || (reel.remote && !isMineRemote)) && (
-            <button
-              onClick={() => { void tapFeedback(); if (reel.remote) onChallengeUser?.(reel.remote.ownerUid); else onChallenge(); }}
-              className="flex min-h-[32px] items-center gap-1 rounded-full border border-white/30 bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm active:scale-95"
-            >
-              <Swords className="h-3 w-3" />
-              <span>Challenge</span>
-            </button>
-          )}
-        </div>
+      {menuOpen && (
+        <button type="button" aria-label="Close reel options" className="absolute inset-0 z-[21] bg-black/40" onClick={() => setMenuOpen(false)} />
       )}
-
-      <div className="absolute bottom-6 right-3 z-20 flex flex-col items-center gap-4">
+      <div className="absolute bottom-6 right-3 z-[22] flex flex-col items-center gap-4">
         <button onClick={toggle} className="flex flex-col items-center gap-1 text-white active:scale-110" aria-label="Like">
           <span className={`flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-sm ${liked ? "bg-rose-500" : "bg-black/45"}`}>
             <Heart className={`h-5 w-5 ${liked ? "fill-current" : ""}`} />
@@ -447,13 +423,25 @@ const ReelCard = memo(function ReelCard({
           <button
             type="button"
             aria-label="More options"
+            aria-expanded={menuOpen}
             onClick={() => { void tapFeedback(); setMenuOpen((o) => !o); }}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm active:scale-95"
           >
             <MoreVertical className="h-4 w-4" />
           </button>
           {menuOpen && (
-            <div className="absolute bottom-12 right-0 z-40 w-48 overflow-hidden rounded-2xl border border-white/15 bg-zinc-900/95 p-1.5 text-left text-xs font-semibold text-white shadow-2xl backdrop-blur-md">
+            <div className="absolute bottom-12 right-0 z-40 max-h-[50dvh] w-48 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-zinc-900 p-1.5 text-left text-xs font-semibold text-white shadow-2xl backdrop-blur-md">
+              {(creator || (reel.remote && !isMineRemote)) && (
+                <button type="button" className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void tapFeedback();
+                    if (reel.remote) onChallengeUser?.(reel.remote.ownerUid);
+                    else onChallenge();
+                  }}>
+                  <Swords className="h-4 w-4 text-sky-300" /> Challenge
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => { setMenuOpen(false); onCopyLink?.(reel); }}
@@ -845,11 +833,11 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
       {/* Minimal trending Shorts/Reels top bar */}
       <div
         data-overlay="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pb-8"
-        style={{ paddingTop: "max(env(safe-area-inset-top, 0px), 36px)" }}
+        className="pointer-events-none absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-2 min-[360px]:px-3 pb-5"
+        style={{ paddingTop: "max(var(--safe-t, 0px), env(safe-area-inset-top, 0px), 12px)" }}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex shrink-0 items-center gap-3.5">
+        <div className="flex items-center justify-between gap-1 min-[360px]:gap-2">
+          <div className="pointer-events-auto no-scrollbar flex min-w-0 flex-1 items-center justify-between gap-1.5 overflow-x-auto">
             {([["latest", "For You"], ["following", "Following"], ["trending", "Trending"]] as const).map(([k, l]) => {
               const active = feedMode === k;
               return (
@@ -862,20 +850,20 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
                     setFeedMode(k);
                     if (feedScrollRef.current) feedScrollRef.current.scrollTop = 0;
                   }}
-                  className={`relative whitespace-nowrap py-1 text-sm font-extrabold tracking-tight transition ${
+                  className={`relative min-h-11 whitespace-nowrap py-1 text-[clamp(11px,3.45vw,15px)] font-extrabold tracking-tight transition ${
                     active ? "text-white drop-shadow" : "text-white/60 hover:text-white/85"
                   }`}
                 >
                   {l}
                   {active && (
-                    <span className="absolute inset-x-1 -bottom-0.5 h-0.5 rounded-full bg-white" />
+                    <span className="absolute inset-x-1 bottom-0.5 h-0.5 rounded-full bg-white" />
                   )}
                 </button>
               );
             })}
           </div>
 
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 max-[360px]:[&>button]:w-8">
             <button
               type="button"
               onClick={() => { void tapFeedback(); setInstantsOpen(s => !s); }}
@@ -1051,7 +1039,6 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
             reel={{ id: r.id, type: r.type, mediaUrl: "", caption: r.caption, badge: r.badge, musicTrack: r.musicTrack, remote: r }}
             mine={r.ownerUid === me.uid}
             activeTrack={selectedTrack}
-            hideTopActions={instantsOpen}
             onOpenMusic={() => setMusicOpen(true)}
             commentsVersion={commentsVersion}
             onOpenComments={openComments}
@@ -1089,7 +1076,6 @@ function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {
             reel={r}
             creator={getCreatorById(r.creatorId)}
             activeTrack={selectedTrack}
-            hideTopActions={instantsOpen}
             saved={savedIds.has(r.id)}
             onToggleSave={toggleSave}
             onHideReel={hideReel}

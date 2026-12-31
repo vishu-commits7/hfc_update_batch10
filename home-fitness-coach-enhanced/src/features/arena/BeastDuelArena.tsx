@@ -1,6 +1,7 @@
 import LeagueView from "./LeagueView";
 import FriendsView from "./FriendsView";
 import CrewView from "./CrewView";
+import { Prize } from "../../shared/PulseCharacters";
 import { QuickMatchCard, LiveRoomsCard, SpectateScreen } from "./ArenaExtras";
 import { callFn } from "../../core/functions";
 import { familyFor, usePoseCounter, cameraCountingPlan, rememberCamChoice, allowCameraAnyway } from "./poseCounter";
@@ -194,7 +195,7 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
               <ArrowLeft className="h-5 w-5" strokeWidth={1.5} />
             </button>
           )}
-          <h1 className="truncate text-xl font-bold tracking-tight">{tr("arena.title")}</h1>
+          <h1 className="font-display truncate text-2xl font-bold tracking-tight">{tr("arena.title")}</h1>
         </div>
         <div className="font-numeric flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-line bg-carbon px-3 text-xs font-semibold tabular-nums">
           <Trophy className="h-3.5 w-3.5 text-volt" strokeWidth={1.5} /> {Math.max(prog.arenaWins || 0, me.profile?.arenaWins || 0)}
@@ -202,12 +203,12 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
         </div>
       </div>
 
-      <div className="grid grid-cols-5 gap-1 rounded-2xl border border-line bg-carbon p-1">
+      <div className="grid grid-cols-5 gap-0.5 rounded-2xl border border-line bg-carbon p-1">
         {(["play", "league", "friends", "crew", "ladder"] as const).map(t => (
           <button
             key={t}
             onClick={() => { void tapFeedback(); setTab(t); }}
-            className={`min-h-[38px] rounded-xl px-1.5 py-1.5 text-[11px] sm:text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
+            aria-pressed={tab === t} className={`min-h-11 rounded-xl px-0.5 py-1.5 text-[11px] sm:text-xs font-semibold transition active:scale-[0.98] ${tab === t ? "bg-volt text-void shadow-xs" : "text-ink-2 hover:text-ink"}`}
           >
             {tr(`arena.tab.${t === "ladder" ? "global" : t}` as TKey)}
           </button>
@@ -750,6 +751,7 @@ function RoomScreen({
     const draw = mineFinal === theirFinal;
     return (
       <div className="mx-auto w-full max-w-md space-y-4 pb-28 pt-6 text-center text-ink animate-fade-in">
+        <div className="flex justify-center"><Prize size={118} variant={won ? 1 : draw ? 2 : 0} color={won ? "#ffca55" : "#73c5ff"}/></div>
         <p className="text-xs font-semibold uppercase tracking-widest text-ink-3">{room.exercise}</p>
         <h1 className={`text-3xl font-bold ${won ? "text-volt" : ""}`}>{draw ? "Draw" : won ? "You win" : "You lost"}</h1>
         <div className="mt-2 grid grid-cols-2 gap-3">

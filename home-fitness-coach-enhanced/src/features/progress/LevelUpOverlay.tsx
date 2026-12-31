@@ -1,9 +1,13 @@
 import { useBackClose } from "../../core/backStack";
 import { useEffect } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import { Sparkles, ChevronUp, Share2, Loader2, Snowflake, CheckCircle2, Flame } from "lucide-react";
+import { Sparkles, Share2, Loader2, Snowflake, CheckCircle2, Flame } from "lucide-react";
 import OverlayPortal from "../../shared/ui/OverlayPortal";
+import { Medal, SceneArt } from "../../shared/BadgeArt";
+import { useBonus } from "../../core/bonusAccess";
+import { computeRank } from "./ranks";
+import { levelLook } from "./collection";
 import TrophyIcon from "./TrophyIcon";
 import { celebrateFeedback } from "../../core/haptics";
 import { cardLink, levelCard, renderFlexCard, shareFlexCard } from "./flexCard";
@@ -17,6 +21,9 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
   useEffect(() => { void celebrateFeedback(); }, []);
   const [sharing, setSharing] = useState(false);
   const me = useMyIdentity();
+  const {scene} = useBonus();
+  const reduced = useReducedMotion();
+  const rank = computeRank(reward.xp);
   const share = async () => {
     if (sharing) return;
     setSharing(true);
@@ -35,44 +42,28 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
   return (
     <OverlayPortal>
       <motion.div
-        className="fixed inset-0 z-[400] flex flex-col items-center justify-center overflow-y-auto bg-void/95 px-6 py-10 text-center text-ink"
+        role="dialog" aria-label="Workout rewards" aria-modal="true"
+        className="fixed inset-0 z-[400] overflow-y-auto bg-void text-center text-ink"
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        onClick={onClose}
       >
-        {/* expanding rings */}
-        {[0, 1, 2].map(i => (
-          <motion.span
-            key={i}
-            className="pointer-events-none absolute left-1/2 top-[30%] h-40 w-40 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
-            style={{ borderColor: "var(--volt)" }}
-            initial={{ scale: 0.4, opacity: 0.7 }}
-            animate={{ scale: 3.2, opacity: 0 }}
-            transition={{ duration: 2.2, delay: i * 0.5, repeat: Infinity, ease: "easeOut" }}
-          />
-        ))}
-
-        <motion.div
-          className="relative flex h-36 w-36 items-center justify-center rounded-full"
-          style={{ background: "radial-gradient(circle at 30% 25%, var(--volt), color-mix(in srgb, var(--volt) 35%, transparent))", boxShadow: "0 0 60px color-mix(in srgb, var(--volt) 45%, transparent)" }}
-          initial={{ scale: 0, rotate: -25 }} animate={{ scale: 1, rotate: 0 }}
-          transition={{ type: "spring", stiffness: 220, damping: 14 }}
-        >
-          <span className="text-6xl font-black text-void">{reward.level}</span>
-          {reward.levelUp && (
-            <motion.span className="absolute -right-2 -top-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-white"
-              initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.5 }}>
-              <ChevronUp className="h-6 w-6" />
-            </motion.span>
-          )}
-        </motion.div>
-
-        <motion.h1 className="mt-8 text-3xl font-black tracking-tight" initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.25 }}>
-          {headline}
-        </motion.h1>
-        <motion.p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-ink-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>
-          <Sparkles className="h-4 w-4 text-volt" /> +{reward.xpGained} XP · {reward.rank}
-          {reward.streakDays && reward.streakDays > 1 ? ` · ${reward.streakDays}-day streak` : ""}
-        </motion.p>
+        <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center px-4 py-6">
+          <div className="keep-dark relative isolate flex w-full flex-col items-center overflow-hidden rounded-[28px] px-5 py-5 text-white">
+            <SceneArt scene={scene}/><div className="absolute inset-0 bg-linear-to-t from-[#09112a] via-[#0c153d47] to-transparent"/>
+            <span className="relative rounded-full bg-[#061532c7] px-3 py-1 text-xs font-bold uppercase tracking-[.2em] text-white/90">{reward.rank} · Level {reward.level}</span>
+            <div className="badge-reveal"><Medal size={156} look={{...levelLook(rank),variant:reward.level-1}}/></div>
+            <h1 className="relative mt-1 text-3xl font-black tracking-tight">{headline}</h1>
+            <p className="relative mt-2 flex items-center gap-1.5 text-sm font-semibold">
+              <Sparkles size={16} color="#ffe28f"/> +{reward.xpGained} XP
+              {reward.streakDays && reward.streakDays > 1 ? ` · ${reward.streakDays}-day streak` : ""}
+            </p>
+            <div className="relative mt-4 w-full rounded-2xl bg-[#060f28b3] p-3 text-left">
+              <p className="flex flex-wrap justify-between gap-1 text-[11px] font-semibold"><span>{reward.xp.toLocaleString()} XP</span>
+                <span>{rank.xpToNextLevel.toLocaleString()} XP to level {rank.level+1}</span></p>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
+                <div className="xp-fill h-full rounded-full bg-[#7bffe0]" style={{width:rank.levelProgress*100+"%"}}/>
+              </div>
+            </div>
+          </div>
 
         {reward.inviteReward && (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-volt/40 bg-volt/10 px-3 py-2 text-xs font-semibold">
@@ -96,7 +87,7 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
             {reward.newTrophies.map((t, i) => (
               <motion.div key={t.id}
                 className="flex items-center gap-3 rounded-2xl border border-line bg-carbon p-3 text-left"
-                initial={{ x: -30, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.6 + i * 0.2 }}>
+                initial={reduced ? false : { x: -30, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.6 + i * 0.2 }}>
                 <TrophyIcon def={t} size={52} />
                 <div className="min-w-0">
                   <p className="text-sm font-bold">{t.title}</p>
@@ -107,7 +98,7 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
           </div>
         )}
 
-        <motion.div className="mt-10 flex w-full max-w-sm gap-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }}>
+        <motion.div className="mt-10 flex w-full max-w-sm gap-2" initial={false}>
           <button
             onClick={e => { e.stopPropagation(); void share(); }}
             className="flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-xl border border-line bg-carbon text-sm font-bold active:scale-[0.98]"
@@ -121,6 +112,7 @@ export default function LevelUpOverlay({ reward, onClose }: { reward: RewardResu
             Keep going
           </button>
         </motion.div>
+        </div>
       </motion.div>
     </OverlayPortal>
   );

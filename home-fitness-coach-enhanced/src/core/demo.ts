@@ -84,8 +84,8 @@ export const demoIdentity = { uid: DEMO_UID, signedIn: true, name: DEMO_NAME, ha
 export function demoProgress() {
   const y = new Date(Date.now() - DAY);
   return {
-    xp: 3420, level: 7, totalWorkouts: 47, streakDays: 12, arenaWins: 9, arenaMatches: 14,
-    trophies: new Map<string, number>([["first_workout", 1], ["workouts_10", 1], ["streak_3", 1], ["streak_7", 1], ["arena_first_win", 1], ["rank_bronze", 1], ["rank_silver", 1], ["rank_gold", 1], ["league_silver", 1]]),
+    xp: 4200, level: 7, totalWorkouts: 47, streakDays: 12, arenaWins: 9, arenaMatches: 14,
+    trophies: new Map<string, number>([["first_workout", 1], ["workouts_10", 1], ["streak_3", 1], ["streak_7", 1], ["arena_first_win", 1], ["arena_played_10", 1], ["rank_bronze", 1], ["rank_silver", 1], ["rank_gold", 1], ["league_silver", 1]]),
     matches: [
       { code: "DEMO01", at: Date.now() - 3 * 3600_000, exercise: "Classic Push-ups", myReps: 20, oppReps: 17, oppUid: "d2", oppName: "Meera", result: "win" as const, xpGained: 60, ratingDelta: 14 },
       { code: "DEMO02", at: Date.now() - 27 * 3600_000, exercise: "Bodyweight Squats", myReps: 22, oppReps: 25, oppUid: "d3", oppName: "Kabir", result: "loss" as const, xpGained: 20, ratingDelta: -9 },
@@ -121,7 +121,7 @@ export function demoLeague() {
 }
 export function demoLadder(by: "xp" | "rating") {
   const rows = NAMES.slice(0, 24).map((n, i) => ({ uid: `d${i}`, name: n, handle: n.toLowerCase(), avatarUrl: null, xp: 9800 - i * 310, level: 11 - Math.floor(i / 3), arenaWins: 40 - i, streakDays: 30 - i, rating: 1420 - i * 14 }));
-  rows.push({ uid: DEMO_UID, name: DEMO_NAME, handle: "aarav_fit", avatarUrl: null, xp: 3420, level: 7, arenaWins: 9, streakDays: 12, rating: 1124 });
+  rows.push({ uid: DEMO_UID, name: DEMO_NAME, handle: "aarav_fit", avatarUrl: null, xp: 4200, level: 7, arenaWins: 9, streakDays: 12, rating: 1124 });
   return rows.sort((a, b) => (by === "rating" ? b.rating - a.rating : b.xp - a.xp));
 }
 export function demoDailyBoard(max: number) {
@@ -185,7 +185,7 @@ const HANDLERS: Record<string, (d: Record<string, unknown>) => unknown> = {
 /** What a finished workout shows in demo mode: a level-up with a trophy. */
 export function demoReward() {
   return {
-    duplicate: false, xpGained: 212, xp: 3632, level: 8, levelUp: true, rank: "Gold", rankUp: false, streakDays: 13, freezes: 2,
+    duplicate: false, xpGained: 212, xp: 4412, level: 8, levelUp: true, rank: "Gold", rankUp: false, streakDays: 14, freezes: 2,
     weekDone: 4, weeklyGoal: 4, weekGoalHit: true, questsCompleted: [{ title: "Finish a workout", xp: 40 }],
     newTrophies: [{ id: "streak_14", title: "Unstoppable", desc: "14-day workout streak", tier: "gold", icon: "flame" }],
   };

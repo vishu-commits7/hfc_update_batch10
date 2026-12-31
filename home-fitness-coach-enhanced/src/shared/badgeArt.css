@@ -1,0 +1,41 @@
+.scene-art { position:absolute; inset:0; overflow:hidden; background:linear-gradient(155deg,#090f28 0%,var(--night) 55%,var(--glow) 139%); pointer-events:none; }
+.scene-land,.scene-halo {position:absolute; inset:0; width:100%; height:100%}
+.scene-halo { background:radial-gradient(ellipse at 50% 62%,var(--shine),transparent 57%); opacity:.44 }
+.scene-Solar .scene-halo {background:radial-gradient(circle at 50% 53%,#fff7b0 3%,#ffad41 28%,#ff60374d 28.5%,transparent 56%);opacity:.85}
+.scene-art i {position:absolute;width:4px;height:4px;background:var(--shine);border-radius:50%;box-shadow:0 0 7px var(--shine)}
+.scene-art i:nth-child(3n) {width:8px;height:8px;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);background:white}
+.scene-Blossom i {width:7px;height:11px;border-radius:80% 0;transform:rotate(28deg)}
+.scene-quiet::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0b1532 0%,#0b1532bb 38%,transparent 90%),linear-gradient(0deg,#0b1532db,transparent 60%)}
+.scene-quiet .scene-halo {left:25%}
+.badge-medal,.level-ring {display:inline-grid;place-items:center;position:relative;flex:none;isolation:isolate}
+.badge-medal .medal-trim,.badge-medal .medal-stars,.level-ring>svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.badge-medal .medal-stars {pointer-events:none}
+.badge-medal.sleeping {filter:grayscale(1)}
+.badge-medal.still *, .badge-medal.sleeping * {animation:none!important}
+.level-ring {width:100px;height:100px}
+.medal-feather {transform-origin:27px 77px}
+.badge-reveal {display:grid;place-items:center;isolation:isolate;position:relative}
+.badge-reveal::before,.badge-reveal::after {content:"";position:absolute;width:146%;aspect-ratio:1;z-index:-1;border-radius:50%;background:repeating-conic-gradient(from 0deg,#fff5be50 0 5deg,transparent 6deg 25deg);mask-image:radial-gradient(circle,#000 0%,transparent 70%)}
+.badge-reveal::after {width:110%;background:none;mask-image:none;border:1px dashed #fff6;opacity:.65}
+@media (prefers-reduced-motion:no-preference) {
+  .badge-reveal::before {animation:badge-turn 28s linear infinite}
+  .badge-reveal::after {animation:badge-turn 22s linear infinite reverse}
+  .badge-reveal>.badge-medal {animation:prize-landing .72s cubic-bezier(.22,1.36,.54,1) both}
+  .scene-art i {animation:stardust linear infinite}
+  .scene-Blossom i {animation-name:falling-petal}
+  .scene-Aurora .sky-silk {animation:silk 6s ease-in-out infinite alternate}
+  .xp-orbit {animation:xp-path 1s ease-out}
+  .badge-medal .medal-feather {animation:medal-lift 2.4s ease-in-out infinite alternate}
+  .badge-medal .medal-stars path:not(:first-child) {animation:star-pop .42s .24s backwards;transform-box:fill-box;transform-origin:center}
+  .badge-medal .medal-stars path:nth-child(3) {animation-delay:.33s}
+  .badge-medal .medal-stars path:nth-child(4) {animation-delay:.42s}
+  .badge-medal .medal-stars path:nth-child(5) {animation-delay:.51s}
+}
+@keyframes stardust {0%{opacity:0;transform:translateY(26px) scale(.2)}45%{opacity:1}100%{opacity:0;transform:translateY(-31px) scale(1.3)}}
+@keyframes falling-petal {0%{opacity:0;transform:translate(-20px,-90px) rotate(0)}40%,65%{opacity:.94}100%{opacity:0;transform:translate(44px,120px) rotate(330deg)}}
+@keyframes silk {from{transform:translate(-10px,-13px)}to{transform:translate(12px,6px)}}
+@keyframes badge-turn {to{transform:rotate(360deg)}}
+@keyframes xp-path {from{stroke-dashoffset:100}}
+@keyframes medal-lift {from{transform:rotate(-6deg)}to{transform:rotate(8deg)}}
+@keyframes star-pop {from{opacity:0;scale:.3}65%{opacity:1;scale:1.32}to{scale:1}}
+@keyframes prize-landing {from{transform:translateY(18px) scale(.56) rotate(-9deg);opacity:.15}to{transform:none;opacity:1}}

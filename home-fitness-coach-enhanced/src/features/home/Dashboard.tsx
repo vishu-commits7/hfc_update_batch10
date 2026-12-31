@@ -88,7 +88,6 @@ interface DashboardProps {
   onNavigate: (view: NavTarget) => void;
   onResetAllData: () => void;
   isPremium?: boolean;
-  adFree?: boolean;
   onTogglePremium?: (value: boolean) => void;
   favorites?: string[];
   onEditProfile?: () => void;
@@ -147,7 +146,6 @@ function DashboardInner({
   onNavigate,
   onResetAllData: _onResetAllData,
   isPremium: _isPremium = true,
-  adFree = false,
   favorites: _favorites = [],
   onEditProfile: _onEditProfile,
   onOpenAnalytics: _onOpenAnalytics,
@@ -232,6 +230,8 @@ function DashboardInner({
     [logs, profile],
   );
 
+  const lastSession = new Date(logs[0]?.completedAt ?? 0).getTime();
+  const justTrained = Date.now() >= lastSession && Date.now() - lastSession < 3600000;
   const biometrics = useMemo(() => computeBiometrics(logs), [logs]);
 
   /**
@@ -409,6 +409,7 @@ function DashboardInner({
               onSignIn={onOpenAuth ?? onOpenSettings}
             />
           </motion.div>
+          {justTrained && <BonusCooldownCard recent/>}
           <motion.div variants={staggerChild}><MusicCard /></motion.div>
         </div>
         <div className="grid min-w-0 gap-4 lg:grid-rows-[auto_1fr]">
@@ -559,7 +560,7 @@ function DashboardInner({
       </AnimatePresence>
 
       <motion.div variants={staggerChild} className="w-full">
-        <BonusCooldownCard adFree={adFree} />
+        {!justTrained && <BonusCooldownCard/>}
       </motion.div>
 
       <motion.div variants={staggerChild} className="w-full rounded-[24px] border border-line bg-carbon p-3.5">

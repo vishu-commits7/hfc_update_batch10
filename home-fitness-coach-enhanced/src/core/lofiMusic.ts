@@ -16,11 +16,65 @@ interface MusicState {
   status: Playback;
   volume: number;
   repeatOne: boolean;
+  shuffle: boolean;
+  selection: readonly number[];
+  autoStart: boolean;
   open: boolean;
 }
 
 // One player survives route changes. Only time subscribers update on timeupdate.
-let state: MusicState = { index: 0, status: "paused", volume: initialVolume(), repeatOne: false, open: false };
+const catalogue = songs.map((_, i) => i);
+const randomTrack = (pool: readonly number[]) => pool[Math.floor(Math.random() * pool.length)];
+let state: MusicState = {
+  index: randomTrack(catalogue), status: "paused", volume: initialVolume(), repeatOne: false,
+  open: false, shuffle: true, selection: [], autoStart: false,
+};
+let remaining: number[] = [];
+let history: number[] = [];
+let forward: number[] = [];
+
+function pool() { return state.selection.length ? state.selection : catalogue; }
+function rebuild(index: number) {
+  remaining = pool().filter(i => i !== index);
+  history = [];
+  forward = [];
+}
+rebuild(state.index);
+
+function nextIndex() {
+  const tracks = pool();
+  if (forward.length) return forward.pop()!;
+  if (!state.shuffle) return tracks[(tracks.indexOf(state.index) + 1) % tracks.length];
+  if (!remaining.length) remaining = [...tracks];
+  const candidates = remaining.length > 1 ? remaining.filter(i => i !== state.index) : remaining;
+  const next = randomTrack(candidates);
+  remaining.splice(remaining.indexOf(next), 1);
+  return next;
+}
+function advance(direction: -1 | 1) {
+  const tracks = pool();
+  if (direction === -1) {
+    const previous = history.pop() ?? tracks[(Math.max(0, tracks.indexOf(state.index)) - 1 + tracks.length) % tracks.length];
+    if (tracks.includes(state.index)) forward.push(state.index);
+    remaining = remaining.filter(i => i !== previous);
+    play(previous);
+  } else {
+    const next = nextIndex();
+    if (tracks.includes(state.index)) history = [...history.slice(-99), state.index];
+    play(next);
+  }
+}
+function select(selection: number[]) {
+  update({selection, repeatOne: false});
+  const next = pool();
+  if (!next.includes(state.index) && state.status !== "playing" && state.status !== "loading") {
+    const index = state.shuffle ? randomTrack(next) : next[0];
+    if (audio) audio.src = songs[index].src;
+    update({ index, status: "paused" });
+    tick(0);
+  }
+  rebuild(state.index);
+}
 let audio: HTMLAudioElement | undefined;
 let lastVolume = state.volume || 0.45;
 let ducked = false;
@@ -65,13 +119,15 @@ function createPlayer() {
   el.onended = () => {
     if (!el.ended || state.status === "paused") return;
     if (document.hidden) return pause();
-    play(state.repeatOne ? state.index : (state.index + 1) % songs.length);
+    if (state.repeatOne) play();
+    else advance(1);
   };
   document.addEventListener("visibilitychange", pauseIfHidden);
   window.addEventListener("pagehide", pause);
   return el;
 }
 function play(index = state.index) {
+  if (!songs[index]) return;
   const id = ++request;
   const reload = !audio || index !== state.index || state.status === "error";
   const el = (audio ??= createPlayer());
@@ -96,12 +152,34 @@ function pause() {
 }
 
 export const lofiMusic = {
-  play, pause,
+  play(index = state.index) {
+    if (!songs[index]) return;
+    rebuild(index);
+    play(index);
+  },
+  pause,
+  toggleTrack(index: number) {
+    if (!songs[index]) return;
+    const picked = state.selection;
+    select(picked.includes(index) ? picked.filter(i => i !== index) : [...picked, index]);
+  },
+  clearMix() { select([]); },
+  shuffle() {
+    update({shuffle: !state.shuffle, repeatOne: false});
+    rebuild(state.index);
+  },
+  toggleAutoStart() { update({autoStart: !state.autoStart}); },
+  startWorkout() {
+    if (state.autoStart && state.status !== "playing" && state.status !== "loading") {
+      if (pool().includes(state.index)) play();
+      else advance(1);
+    }
+  },
   toggle() {
     if (state.status === "playing" || state.status === "loading") pause();
     else play();
   },
-  skip(direction: -1 | 1) { play((state.index + direction + songs.length) % songs.length); },
+  skip: advance,
   seek(seconds: number) {
     if (!audio) {
       audio = createPlayer();
@@ -132,7 +210,8 @@ export const lofiMusic = {
     }
     audio = undefined;
     ducked = false;
-    update({ index: 0, open: false, repeatOne: false });
+    update({ index: randomTrack(catalogue), open: false, repeatOne: false, selection: [], shuffle: true, autoStart: false });
+    rebuild(state.index);
     tick(0);
   },
 };

@@ -1,4 +1,4 @@
-import { AudioLines, ChevronRight, Disc3, Headphones, Loader2, Pause, Play, Repeat1, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { AudioLines, Check, CirclePlus, ChevronRight, Shuffle, Headphones, Loader2, Pause, Play, Repeat1, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { lofiMusic, useLyric, useMusic, usePosition } from "../core/lofiMusic";
 import { songs, type Song } from "../core/soundtrack";
 import { useT } from "../i18n";
@@ -82,14 +82,16 @@ function Scrubber({ song }: { song: Song }) {
 
 function Lyric() {
   const lyric = useLyric();
-  return <span lang="en" className="pulse-lyric" key={lyric}>{lyric}</span>;
+  const { song } = usePlayback();
+  const t = useT();
+  return <span lang="en" className="pulse-lyric" key={lyric}>{lyric || t(`music.${song.phase}`)}</span>;
 }
 
 export function SessionLyric() {
-  const { active } = usePlayback();
+  const { active, song } = usePlayback();
   if (!active) return null;
   return <button type="button" onClick={lofiMusic.open} className="mx-auto flex min-h-11 w-full items-center justify-center gap-2 text-center text-sm font-medium text-ink-2">
-    <AudioLines size={16} className="shrink-0 text-cyan"/><Lyric/>
+    <AudioLines size={16} className="shrink-0 text-cyan"/>{song.lyrics.length ? <Lyric/> : song.title}
   </button>;
 }
 
@@ -97,7 +99,7 @@ const control = "grid h-11 w-11 place-items-center rounded-full transition-color
 
 function Player() {
   const t = useT();
-  const { song, index, active, status, volume, repeatOne } = usePlayback();
+  const { song, index, active, status, volume, repeatOne, selection, shuffle, autoStart } = usePlayback();
   return (
     <div className="space-y-2 text-ink">
       <div className="relative isolate flex h-[clamp(148px,25dvh,215px)] flex-col justify-end overflow-hidden rounded-[22px] p-5 text-[#fff]">
@@ -123,21 +125,44 @@ function Player() {
           value={Math.round(volume * 100)} onPointerDown={e => e.stopPropagation()} onChange={e => lofiMusic.setVolume(e.currentTarget.valueAsNumber / 100)}/>
         <span className="w-9 text-right">{Math.round(volume * 100)}%</span>
       </label>
-      <div className="border-t border-line pt-3">
-        <h3 className="mb-2 flex items-center gap-2 text-sm font-bold"><Disc3 size={16}/>Apex Originals</h3>
+      <label className="flex min-h-11 items-center justify-between gap-2 rounded-2xl bg-graphite px-3 text-xs font-semibold">
+        {t("music.auto")}
+        <input type="checkbox" className="h-5 w-5 accent-cyan" checked={autoStart} onChange={lofiMusic.toggleAutoStart}/>
+      </label>
+      <div className="border-t border-line">
+        <div className="sticky -top-4 z-10 flex flex-wrap items-center justify-between gap-1 bg-carbon py-2">
+          <button type="button" aria-label={t("music.shuffle")} aria-pressed={shuffle} onClick={lofiMusic.shuffle}
+            className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-xs font-bold ${shuffle ? "bg-volt text-void" : "bg-graphite text-ink-2"}`}>
+            <Shuffle size={16}/>{t("music.shuffle")}
+          </button>
+          {selection.length ? <>
+            <button type="button" className="min-h-11 px-2 text-xs font-semibold text-ink-2" onClick={lofiMusic.clearMix}>{t("music.all")}</button>
+            <button type="button" onClick={() => lofiMusic.play(selection[shuffle ? Math.floor(Math.random() * selection.length) : 0])}
+              className="flex min-h-11 items-center gap-1 rounded-xl bg-graphite px-2 text-xs font-bold text-ink">
+              <Play size={14} fill="currentColor"/>{t("music.playMix")} · {selection.length}
+            </button>
+          </> : <span className="pr-2 text-xs font-semibold text-ink-2">{t("music.all")} · {songs.length}</span>}
+        </div>
         {songs.map((item, i) => (
-          <button key={item.title} type="button" onClick={() => i === index ? lofiMusic.toggle() : lofiMusic.play(i)}
+          <div key={item.src} className="flex items-center gap-1 border-b border-line/60 py-0.5">
+          <button type="button" onClick={() => i === index ? lofiMusic.toggle() : lofiMusic.play(i)}
             aria-current={index === i ? "true" : undefined}
             aria-label={(i === index && active ? t("music.pause") : t("music.play")) + " " + item.title}
-            className={"flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-graphite " + (index === i ? "bg-cyan/10" : "")}>
+            className={"flex min-w-0 flex-1 items-center gap-2 rounded-2xl p-2 text-left transition-colors hover:bg-graphite " + (index === i ? "bg-cyan/10" : "")}>
             <Cover phase={item.phase}/>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">{item.title}</span>
+              <span className="block text-sm font-semibold leading-tight">{item.title}</span>
               <span className="block text-xs text-ink-2">{t(`music.${item.phase}`)}</span>
             </span>
             {i === index && active && <AudioLines size={18} className="text-cyan"/>}
             <span className="pr-1 text-xs tabular-nums text-ink-2">{formatTime(item.length)}</span>
           </button>
+          <button type="button" aria-pressed={selection.includes(i)}
+            aria-label={(selection.includes(i) ? t("music.remove") : t("music.add")) + " " + item.title}
+            onClick={() => lofiMusic.toggleTrack(i)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-2">
+            {selection.includes(i) ? <span className="grid h-6 w-6 place-items-center rounded-full bg-volt text-void"><Check size={16}/></span> : <CirclePlus size={20}/>}
+          </button>
+          </div>
         ))}
       </div>
     </div>

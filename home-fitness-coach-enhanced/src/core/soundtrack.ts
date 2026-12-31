@@ -72,6 +72,21 @@ export const songs: readonly Song[] = [
       [89.6, "I’m home before the stars come out"],
     ],
   },
+  // User-provided tracks have no time-coded lyric metadata.
+  { title: "Before the Lift", phase: "warm", src: "/music/Before_the_Lift.mp3", length: 118.41, lyrics: [] },
+  { title: "Behind the Wooden Door", phase: "rest", src: "/music/Behind_the_Wooden_Door.mp3", length: 90.93, lyrics: [] },
+  { title: "Clarity at Daybreak", phase: "warm", src: "/music/Clarity_at_Daybreak.mp3", length: 89.84, lyrics: [] },
+  { title: "Crisp Morning Motion", phase: "move", src: "/music/Crisp_Morning_Motion.mp3", length: 90.88, lyrics: [] },
+  { title: "Final Mile", phase: "move", src: "/music/Final_Mile.mp3", length: 113.03, lyrics: [] },
+  { title: "Just Me And The Light", phase: "rest", src: "/music/Just_Me_And_The_Light.mp3", length: 90.38, lyrics: [] },
+  { title: "Kilometer Zero", phase: "warm", src: "/music/Kilometer_Zero.mp3", length: 113.01, lyrics: [] },
+  { title: "Leaving the Longest Night", phase: "rest", src: "/music/Leaving_the_Longest_Night.mp3", length: 89.68, lyrics: [] },
+  { title: "My Own Private Race", phase: "move", src: "/music/My_Own_Private_Race.mp3", length: 121.6, lyrics: [] },
+  { title: "No Pause Finish Clean", phase: "move", src: "/music/No_Pause_Finish_Clean.mp3", length: 89.5, lyrics: [] },
+  { title: "Pavement Racing", phase: "move", src: "/music/Pavement_Racing.mp3", length: 122.62, lyrics: [] },
+  { title: "Resting in the Grey", phase: "rest", src: "/music/Resting_in_the_Grey.mp3", length: 115.1, lyrics: [] },
+  { title: "The Final Strike", phase: "move", src: "/music/The_Final_Strike.mp3", length: 101.02, lyrics: [] },
+  { title: "The First Rep", phase: "warm", src: "/music/The_First_Rep.mp3", length: 89.6, lyrics: [] },
 ];
 
 export function lyricAt(song: Song, seconds: number) {

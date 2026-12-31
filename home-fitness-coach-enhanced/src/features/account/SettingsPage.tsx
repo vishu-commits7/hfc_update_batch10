@@ -1,3 +1,4 @@
+import { needsAdPrivacyOptions, showAdPrivacyOptions } from "../../core/ads";
 import { shareContent } from "../../core/nativeBridge";
 import React, { useEffect, useState, useRef } from "react";
 import {
@@ -360,6 +361,12 @@ export default function SettingsPage({ onBack, onOpenProfile, onOpenCommunity, o
         )}
 
         <Section title={t("set.legal")}>
+          {needsAdPrivacyOptions() && <Row icon={<ShieldCheck className="h-4 w-4 text-volt" />}
+            label={lang === "hi" ? "विज्ञापन की गोपनीयता" : "Ad privacy choices"}
+            onClick={() => void showAdPrivacyOptions().then(ok => {
+              if (!ok) setToast(lang === "hi" ? "फिर कोशिश करें।" : "Choices are unavailable. Try again later.");
+            })}/>}
+
           <Row
             icon={<ShieldCheck className="h-4 w-4 text-volt" />}
             label={t("set.privacyPolicy")}

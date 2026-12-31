@@ -3,6 +3,7 @@ package com.homefitnesscoach.app;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Window;
 
@@ -20,12 +21,19 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Request a title-free window before Capacitor installs its WebView.
+        supportRequestWindowFeature(Window.FEATURE_NO_TITLE);
         // Official AndroidX edge-to-edge setup (avoids deprecated setStatusBarColor/setNavigationBarColor on API 35+).
         EdgeToEdge.enable(
             this,
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             SystemBarStyle.light(LIGHT_BAR_BG, LIGHT_BAR_BG)
         );
+        // With viewport-fit=auto, Capacitor applies native WebView padding on API 35+.
+        // Earlier Android versions need the window to fit system bars itself.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        }
         // Local plugins must be registered before super.onCreate().
         registerPlugin(ApexNativePlugin.class);
         registerPlugin(ApexHealthPlugin.class);
@@ -35,8 +43,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ApexAnalyticsPlugin.class);
         ApexAppCheckPlugin.install(this);
         super.onCreate(savedInstanceState);
-        // Ensure launch theme background is never left behind the WebView or top safe-area inset.
-        setTheme(R.style.AppTheme_NoActionBar);
+        if (getSupportActionBar() != null) getSupportActionBar().hide();
         applySystemBarStyle(lightStatusIcons);
         // Follow the system font size (Settings > Display > Font size), capped so layouts stay usable.
         float fs = getResources().getConfiguration().fontScale;

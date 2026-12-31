@@ -1,23 +1,10 @@
-import { Dumbbell, Flame, Swords, Medal, Lock } from "lucide-react";
+import { Medal } from "../../shared/BadgeArt";
 import { TIER_COLOR, type TrophyDef } from "./progress";
 
-const ICONS = { dumbbell: Dumbbell, flame: Flame, swords: Swords, medal: Medal } as const;
+const athletes = { dumbbell: 0, flame: 1, swords: 2, medal: 3 };
 
-/** A round tier-coloured trophy badge. Locked trophies are dim with a padlock. */
-export default function TrophyIcon({ def, locked, size = 56 }: { def: Pick<TrophyDef, "icon" | "tier">; locked?: boolean; size?: number }) {
-  const Icon = locked ? Lock : ICONS[def.icon];
-  const c = TIER_COLOR[def.tier];
-  return (
-    <span
-      className="relative flex shrink-0 items-center justify-center rounded-full"
-      style={{
-        width: size, height: size,
-        background: locked ? "var(--graphite)" : `radial-gradient(circle at 30% 25%, ${c}55, ${c}1f 70%)`,
-        border: `2px solid ${locked ? "var(--line)" : c}`,
-        boxShadow: locked ? "none" : `0 0 ${size / 3}px ${c}40`,
-      }}
-    >
-      <Icon style={{ width: size * 0.45, height: size * 0.45, color: locked ? "var(--ink-4)" : c }} />
-    </span>
-  );
+export default function TrophyIcon({ def, locked, size = 56 }: {
+  def: Pick<TrophyDef, "icon" | "tier">; locked?: boolean; size?: number;
+}) {
+  return <Medal size={size} look={{ variant:athletes[def.icon], color:TIER_COLOR[def.tier], stars:["bronze","silver","gold","diamond"].indexOf(def.tier)+1 }} locked={locked}/>;
 }

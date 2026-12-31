@@ -204,9 +204,9 @@ export default function TodayCard({
               <h2 className="font-display text-[clamp(1.4rem,6vw,1.875rem)] font-bold leading-[1.13] tracking-tight text-balance">{action.label}</h2>
               <p className="mt-2 text-sm font-medium text-[#e0eef6]">{action.sub}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center justify-center gap-2">
               <button type="button" onClick={() => { void tapFeedback(); action.run(); }}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#f5fffd] px-5 text-sm font-bold text-[#123047] transition-transform active:scale-[0.97]">
+                className="inline-flex min-h-12 min-w-[65%] items-center justify-center gap-2 rounded-full bg-[#f5fffd] px-5 text-sm font-bold text-[#123047] transition-transform active:scale-[0.97]">
                 {action.icon}{action.run === onOpenArena ? t("today.viewArena") : t("today.viewWorkout")}
               </button>
               {welcomeBack && <button type="button" onClick={() => { void tapFeedback(); setWbClosed(lastDay); }} className="min-h-11 rounded-full bg-black/40 px-3 text-xs font-semibold">{t("today.wb.notNow")}</button>}

@@ -37,6 +37,7 @@ import { estimateCaloriesBurned } from "./fitness";
 import { getScientificRest } from "./scientificRest";
 import { registerWorkoutExercises } from "../exercises/customExercises";
 import RestWindow from "./RestWindow";
+import { lofiMusic } from "../../core/lofiMusic";
 import LofiMusicButton, { MusicCard, SessionLyric } from "../../shared/LofiMusicButton";
 import {
   celebrateFeedback,
@@ -364,6 +365,7 @@ function ActiveWorkoutInner({
   const startWorkoutSession = () => {
     if (workout.exercises.length === 0) return;
     registerWorkoutExercises(workout.exercises);
+    lofiMusic.startWorkout();
     tapFeedback();
     setGameState("active");
     setCurrentExerciseIndex(0);
@@ -1617,12 +1619,13 @@ function ActiveWorkoutInner({
           className="border-t border-line bg-void fixed inset-x-0 bottom-0 z-40 px-5 pt-3.5 sm:px-6"
           style={{ paddingBottom: "calc(var(--safe-b) + 14px)" }}
         >
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto flex w-full max-w-3xl justify-center">
             <MagneticButton
               size="xl"
               tone="cyan"
               block
-              magnet={5}
+              magnet={0}
+              className="mx-auto flex! w-full max-w-md justify-center text-center"
               id="btn-begin-workout"
               disabled={workout.exercises.length === 0}
               onClick={startWorkoutSession}

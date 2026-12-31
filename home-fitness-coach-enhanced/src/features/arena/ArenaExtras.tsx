@@ -1,3 +1,5 @@
+import { StyleStudio } from "../../shared/StyleStudio";
+import { DuelScene } from "../../shared/PulseCharacters";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Eye, Ghost, Loader2, Minus, Plus, Swords, Zap } from "lucide-react";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -88,9 +90,13 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-carbon p-4">
-      <h2 className="flex items-center gap-1.5 text-sm font-bold"><Zap className="h-4 w-4 text-volt" /> Quick match</h2>
-      <p className="mt-0.5 text-xs text-ink-2 leading-relaxed">Auto-match live 1v1 on selected reps.</p>
+    <section className="overflow-hidden rounded-[26px] border border-line bg-carbon shadow-sm">
+      <DuelScene searching={searching}/>
+      <div className="p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display flex items-center gap-1.5 text-lg font-bold"><Zap className="h-5 w-5 text-volt" /> Quick match</h2>
+          {!searching && <StyleStudio compact look={{variant:0,stars:2,color:"#6adcff"}}/>}
+        </div>
       {searching ? (
         <div className="mt-4 rounded-xl bg-graphite p-5 text-center">
           <Loader2 className="mx-auto h-6 w-6 animate-spin text-volt" />
@@ -109,21 +115,21 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
           <div className="mt-3 flex flex-wrap gap-1.5 pb-1">
             {POPULAR.slice(0, 8).map(e => (
               <button key={e.id} onClick={() => { void tapFeedback(); setExId(e.id); setReps(e.defaultReps); }}
-                className={`shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-semibold ${exId === e.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{e.name}</button>
+                aria-pressed={exId === e.id} className={`min-h-10 shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold ${exId === e.id ? "bg-volt text-void" : "border border-line bg-graphite text-ink-2"}`}>{e.name}</button>
             ))}
           </div>
           <div className="mt-2 flex items-center justify-between rounded-xl border border-line bg-graphite px-3 py-2">
-            <span className="text-xs font-semibold text-ink-2">First to</span>
+            <span className="text-xs font-semibold text-ink-2">Target reps</span>
             <div className="flex items-center gap-3">
-              <button onClick={() => setReps(r => Math.max(5, r - 5))} aria-label="Fewer reps" className="flex h-9 w-9 items-center justify-center rounded-full bg-carbon active:scale-90"><Minus className="h-4 w-4" /></button>
+              <button onClick={() => setReps(r => Math.max(5, r - 5))} aria-label="Fewer reps" className="flex h-11 w-11 items-center justify-center rounded-full bg-carbon active:scale-90"><Minus className="h-4 w-4" /></button>
               <span className="w-10 text-center text-lg font-bold tabular-nums">{reps}</span>
-              <button onClick={() => setReps(r => Math.min(100, r + 5))} aria-label="More reps" className="flex h-9 w-9 items-center justify-center rounded-full bg-carbon active:scale-90"><Plus className="h-4 w-4" /></button>
+              <button onClick={() => setReps(r => Math.min(100, r + 5))} aria-label="More reps" className="flex h-11 w-11 items-center justify-center rounded-full bg-carbon active:scale-90"><Plus className="h-4 w-4" /></button>
             </div>
           </div>
-          <button onClick={start} className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-volt text-sm font-bold text-void active:scale-[0.98]"><Swords className="h-4 w-4" /> Find opponent</button>
+          <button onClick={start} className="mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1863c2] to-[#5144c1] text-sm font-bold text-[#fff] shadow-sm active:scale-[0.98]"><Swords className="h-4 w-4" /> Find opponent</button>
           <div className="mt-3 rounded-xl border border-line bg-graphite p-3">
             <p className="flex items-center gap-1.5 text-xs font-bold"><Ghost className="h-3.5 w-3.5 text-volt" /> Race a ghost</p>
-            <p className="mt-0.5 text-[11px] text-ink-2 leading-relaxed">A recorded run, no waiting. Against another player's ghost your rating moves at half weight.</p>
+            <p className="mt-0.5 text-[11px] text-ink-2 leading-relaxed">Race a recording. Other players’ runs count for half rating.</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button onClick={() => void ghostDuel("peer")} disabled={ghostBusy} className="min-h-[44px] rounded-xl border border-line bg-carbon text-xs font-bold text-ink active:scale-95 disabled:opacity-50">Player at my level</button>
               <button onClick={() => void ghostDuel("self")} disabled={ghostBusy} className="min-h-[44px] rounded-xl border border-line bg-carbon text-xs font-bold text-ink active:scale-95 disabled:opacity-50">My best run</button>
@@ -132,6 +138,7 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
         </>
       )}
       {msg && <p className="mt-2 rounded-xl bg-rose-500/10 px-3 py-2 text-center text-xs text-rose-300">{msg}</p>}
+      </div>
     </section>
   );
 }
