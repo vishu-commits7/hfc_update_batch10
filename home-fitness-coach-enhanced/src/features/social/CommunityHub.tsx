@@ -38,7 +38,7 @@ import {
 import { friendlySocialError } from "./social";
 import { useFollowEdges, useMyIdentity } from "./useSocial";
 import FriendsTab from "./FriendsTab";
-import { InstantViewerModal } from "../reels/InstantModals";
+import { InstantViewerModal } from "../reels/InstantEntry";
 import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 const CrewView = lazy(() => import("../arena/CrewView"));
@@ -629,6 +629,9 @@ function Tribe({ onBack, onOpenArena, onOpenMessages, onSignIn }: CommunityHubPr
         </button>
       </div>
 
+      {tab==="friends" && onOpenArena && <button onClick={onOpenArena} className="pulse-duel-action keep-dark mb-3 flex min-h-12 shrink-0 items-center justify-between rounded-2xl px-4 text-sm font-bold">
+        <span>Challenge a friend</span><span>1v1 →</span>
+      </button>}
       {tab === "friends" ? (
         <FriendsTab onSignIn={onSignIn} onOpenArena={onOpenArena} />
       ) : tab === "squads" ? (
@@ -950,7 +953,7 @@ function Tribe({ onBack, onOpenArena, onOpenMessages, onSignIn }: CommunityHubPr
                 <button
                   type="button"
                   onClick={() => { void tapFeedback(); onOpenArena(); }}
-                  className="ml-auto shrink-0 rounded-full border border-line bg-carbon px-2.5 py-1.5 text-[11px] font-bold text-ink-2"
+                  className="pulse-duel-action keep-dark ml-auto shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-bold"
                 >
                   1v1 Arena →
                 </button>

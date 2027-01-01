@@ -1,6 +1,6 @@
 /** Arena extras: rematch and quick-match queue. (Elo rating is applied in finalize in index.ts.) */
 import "./init";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { push } from "./notifyLib";
 
@@ -74,18 +74,21 @@ export const arenaQuickMatch = onCall(async req => {
 
   return db.runTransaction(async tx => {
     const mine = db.doc(`matchQueue/${uid}`);
-    const myUser = await tx.get(db.doc(`users/${uid}`));
-    const mineSnap = await tx.get(mine);
-    const candidates = await tx.get(db.collection("matchQueue").where("key", "==", key).where("status", "==", "waiting").orderBy("at", "asc").limit(6));
+    // Skip abandoned searches even before the scheduled queue cleanup runs.
+    const since = Timestamp.fromMillis(Date.now() - 65_000);
+    const [myUser, mineSnap, candidates] = await Promise.all([
+      tx.get(db.doc("users/" + uid)), tx.get(mine),
+      tx.get(db.collection("matchQueue").where("key", "==", key).where("status", "==", "waiting")
+        .where("at", ">=", since).orderBy("at", "asc").limit(6)),
+    ]);
     const me = { uid, name: String(myUser.data()?.displayName || "Athlete"), avatar: (myUser.data()?.avatarUrl as string) ?? null };
-    const other = candidates.docs.find(d => d.id !== uid);
-    // block checks (either direction)
-    let blocked = false;
-    if (other) {
-      const [a, b] = await Promise.all([tx.get(db.doc(`users/${uid}/blocks/${other.id}`)), tx.get(db.doc(`users/${other.id}/blocks/${uid}`))]);
-      blocked = a.exists || b.exists;
-    }
-    if (other && !blocked) {
+    for (const other of candidates.docs) {
+      if (other.id === uid) continue;
+      const [a, b] = await Promise.all([
+        tx.get(db.doc(`users/${uid}/blocks/${other.id}`)),
+        tx.get(db.doc(`users/${other.id}/blocks/${uid}`)),
+      ]);
+      if (a.exists || b.exists) continue;
       const o = other.data();
       const code = await freeCode(tx);
       tx.set(db.doc(`rooms/${code}`), {

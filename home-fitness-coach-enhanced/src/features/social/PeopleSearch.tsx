@@ -9,7 +9,7 @@ import { useMyIdentity, useFollowEdges } from "./useSocial";
 import { ErrorState, EmptyState, EmptyAction, SkeletonRows } from "../../shared/ui/StateViews";
 import { getAllFeedReels, getCreatorById } from "../reels/socialFeed";
 import { tapFeedback } from "../../core/haptics";
-import { InstantViewerModal } from "../reels/InstantModals";
+import { InstantViewerModal } from "../reels/InstantEntry";
 import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {

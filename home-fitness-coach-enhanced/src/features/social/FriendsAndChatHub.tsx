@@ -17,7 +17,7 @@ import { goToScreen } from "../../core/navEvents";
 import { useProfiles } from "./useProfiles";
 import { tapFeedback } from "../../core/haptics";
 import { ROOM_MESSAGE_RE } from "../arena/challenge";
-import { InstantViewerModal } from "../reels/InstantModals";
+import { InstantViewerModal } from "../reels/InstantEntry";
 import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {

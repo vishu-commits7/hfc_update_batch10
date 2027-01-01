@@ -9,6 +9,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { tapFeedback } from "../core/haptics";
+import { useBonus } from "../core/bonusAccess";
+import "../shared/gameShell.css";
 import { SPRING_SNAP } from "../design/motion";
 
 export type HubNavTarget =
@@ -86,11 +88,12 @@ export default function HubCommandCenter({
       window.visualViewport?.removeEventListener("resize", update);
     };
   }, []);
+  const {scene}=useBonus();
   const isReels = currentView === "reels";
   if (keyboardOpen) return null;
   return (
     <nav
-      aria-label="Bottom Navigation Bar"
+      aria-label="Bottom Navigation Bar" data-effect={scene}
       style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px), 10px)" }}
       className={`fixed inset-x-0 bottom-0 z-50 flex items-center justify-center border-t ${
         isReels
@@ -122,7 +125,7 @@ export default function HubCommandCenter({
                 className="relative flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-center gap-0.5 px-2 py-1 focus:outline-none cursor-pointer select-none active:scale-[0.98]"
               >
                 <div
-                  className={`flex h-9 w-11 items-center justify-center rounded-xl ${
+                  className={`pulse-crest keep-dark flex h-9 w-11 items-center justify-center rounded-xl ${
                     isActive
                       ? "bg-volt text-void"
                       : isReels
@@ -164,7 +167,7 @@ export default function HubCommandCenter({
                 <motion.span
                   layoutId="hub-active-pill"
                   transition={SPRING_SNAP}
-                  className={`absolute inset-x-2 inset-y-1.5 rounded-xl ${
+                  className={`pulse-active absolute inset-x-2 inset-y-1.5 rounded-xl ${
                     isReels ? "bg-white/[0.14]" : "bg-graphite"
                   }`}
                 />

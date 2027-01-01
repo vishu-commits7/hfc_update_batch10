@@ -1,0 +1,12 @@
+.gps-map{position:relative;overflow:hidden;border-radius:20px;background-color:#0e253c;background-image:linear-gradient(#8bcadc13 1px,transparent 1px),linear-gradient(90deg,#8bcadc13 1px,transparent 1px),radial-gradient(ellipse at 20% 50%,#103f48,transparent 80%);background-size:26px 26px,26px 26px,cover;color:white}
+.gps-controls{display:flex;position:absolute;left:6px;top:6px;border-radius:12px;background:#091733cf}
+.gps-controls button{width:39px;height:39px;display:grid;place-items:center;color:white}
+.gps-controls button:disabled{opacity:.45}
+.gps-map .gps-credit{position:absolute;bottom:0;right:0;font:11px/1.6 system-ui;background:#fff;color:#153059;padding:1px 7px;border-radius:5px 0 0 0}
+.gps-mode{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:17px;padding:12px;text-align:left;width:100%}
+.gps-mode[aria-pressed=true]{background:#16b49d16;border-color:#12a58c}
+.gps-mode i{width:40px;flex-shrink:0;height:24px;border-radius:16px;background:#818b9c;padding:3px}
+.gps-mode i:after{content:"";display:block;width:18px;height:18px;background:white;border-radius:50%}
+.gps-mode[aria-pressed=true] i{background:#078067}
+.gps-mode[aria-pressed=true] i:after{transform:translateX(16px)}
+@media(prefers-reduced-motion:no-preference){.gps-mode i:after{transition:transform .18s}}

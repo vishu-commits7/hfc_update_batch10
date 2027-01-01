@@ -12,33 +12,56 @@ export type DuelVideoState = "off" | "starting" | "waiting" | "connecting" | "li
 
 const ICE = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 
-export function useDuelVideo(code: string, role: "host" | "guest" | null, otherPresent: boolean, enabled: boolean) {
-  const [local, setLocal] = useState<MediaStream | null>(null);
+export function useDuelVideo(code: string, role: "host" | "guest" | null, otherPresent: boolean, enabled: boolean, attempt = 0) {
+  const session = enabled && role ? JSON.stringify([code, role, attempt]) : "";
+  const [capture, setCapture] = useState<{session:string;stream:MediaStream} | null>(null);
+  const local = session && capture?.session === session ? capture.stream : null;
   const [remote, setRemote] = useState<MediaStream | null>(null);
   const [state, setState] = useState<DuelVideoState>("off");
   const [error, setError] = useState<string | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
 
   useEffect(() => {
-    if (!enabled || !role) { setState("off"); return; }
+    if (!session) { setState("off"); return; }
+    let cancelled = false;
+    let acquired: MediaStream | undefined;
+    setState("starting"); setError(null);
+    void (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera isn't available on this device.");
+        acquired = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 }, frameRate: { ideal: 24, max: 30 } },
+          audio: false,
+        });
+        if (cancelled) { acquired.getTracks().forEach(t => t.stop()); return; }
+        setCapture({ session, stream: acquired });
+      } catch (e: any) {
+        if (cancelled) return;
+        setState("error");
+        setError(e?.name === "NotAllowedError" ? "Allow camera access to use video." : e?.message || "Camera failed to start.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      acquired?.getTracks().forEach(t => t.stop());
+      setCapture(null);
+    };
+  }, [session]);
+
+  // Joining/leaving the room changes signalling only. Keep the judge on the same camera.
+  useEffect(() => {
+    if (!local || !role) return;
     let cancelled = false;
     const unsubs: Array<() => void> = [];
-    let stream: MediaStream | null = null;
     const other = role === "host" ? "guest" : "host";
-
     (async () => {
       try {
-        setState("starting"); setError(null);
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera isn't available on this device.");
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } }, audio: false });
-        if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
-        setLocal(stream);
         if (role === "host" && !otherPresent) { setState("waiting"); return; }
         setState("connecting");
 
         const pc = new RTCPeerConnection(ICE);
         pcRef.current = pc;
-        stream.getTracks().forEach(t => pc.addTrack(t, stream!));
+        local.getTracks().forEach(t => pc.addTrack(t, local));
         const inbound = new MediaStream();
         pc.ontrack = e => { e.streams[0]?.getTracks().forEach(t => inbound.addTrack(t)); setRemote(new MediaStream(inbound.getTracks())); };
         pc.onconnectionstatechange = () => {
@@ -64,6 +87,7 @@ export function useDuelVideo(code: string, role: "host" | "guest" | null, otherP
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await setDoc(doc(db, "rooms", code, "rtc", "offer"), { type: offer.type, sdp: offer.sdp, at: Date.now() });
+          if (cancelled) return;
           unsubs.push(onSnapshot(doc(db, "rooms", code, "rtc", "answer"), async snap => {
             const d = snap.data() as RTCSessionDescriptionInit | undefined;
             if (!d || remoteSet || pc.signalingState !== "have-local-offer") return;
@@ -92,10 +116,9 @@ export function useDuelVideo(code: string, role: "host" | "guest" | null, otherP
       cancelled = true;
       unsubs.forEach(u => u());
       pcRef.current?.close(); pcRef.current = null;
-      stream?.getTracks().forEach(t => t.stop());
-      setLocal(null); setRemote(null);
+      setRemote(null);
     };
-  }, [code, role, enabled, role === "host" ? otherPresent : false]); // host re-runs once the guest joins
+  }, [code, role, local, otherPresent]); // host re-runs once the guest joins
 
   return { local, remote, state, error };
 }

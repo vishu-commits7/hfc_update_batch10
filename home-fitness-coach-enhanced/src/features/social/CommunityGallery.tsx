@@ -18,7 +18,7 @@ import Avatar from "../../shared/ui/Avatar";
 import { useMyIdentity } from "./useSocial";
 import { useBlocked } from "../safety/blocks";
 import ReportSheet, { type ReportTarget } from "../safety/ReportSheet";
-import { InstantViewerModal } from "../reels/InstantModals";
+import { InstantViewerModal } from "../reels/InstantEntry";
 import { useRetainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface CommunityGalleryProps {

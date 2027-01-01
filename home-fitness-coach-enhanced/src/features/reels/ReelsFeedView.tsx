@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { APP_MUSIC_TRACKS, startBeatLoop, unlockBeatAudio } from "./musicTracks";
 import { useUserInstants, type UserInstant, type UserStoryGroup } from "./instantsStore";
-import { InstantComposerModal, InstantViewerModal } from "./InstantModals";
+import { InstantComposerModal, InstantViewerModal } from "./InstantEntry";
 import ReelCreatorStudio from "./ReelCreatorStudio";
 import ReelCommentsDrawer from "./ReelCommentsDrawer";
 import CreatorProfileModal from "./CreatorProfileModal";
@@ -22,7 +22,7 @@ import {
 import { subscribeMyReelLike, setReelLike, recordReelView, requestFollow, cancelFollow } from "../social/social";
 import ReportSheet, { type ReportTarget } from "../safety/ReportSheet";
 import { useBlocked } from "../safety/blocks";
-import { subscribeReelFeed, subscribeTrendingReels, loadReelMedia, deleteReel, updateReelCaption, type SharedReel } from "./reelsStore";
+import { subscribeReelFeed, subscribeTrendingReels, loadReelMedia, releaseReelMedia, deleteReel, updateReelCaption, type SharedReel } from "./reelsStore";
 import { Caption, TagFeed } from "./ReelExtras";
 import { EmptyState, EmptyAction, SkeletonRows } from "../../shared/ui/StateViews";
 import { useProfiles } from "../social/useProfiles";
@@ -62,7 +62,7 @@ function ReelVideo({
 }) {
   const [sound] = useFeedSound();
   const [paused, setPaused] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const progressRef = useRef<HTMLDivElement>(null);
   const [flash, setFlash] = useState<"play" | "pause" | null>(null);
   const [heartBurst, setHeartBurst] = useState<{ id: number; x: number; y: number } | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -77,11 +77,14 @@ function ReelVideo({
   const [isLandscape, setIsLandscape] = useState(false);
 
   useEffect(() => {
-    if (!loader || !active || resolved) return;
-    let alive = true;
-    loader().then(u => { if (alive) setResolved(u); }).catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, [active, attempt, loader, resolved]);
+    if (!loader || !active) return;
+    let alive = true, owned: string | undefined;
+    loader().then(u => {
+      if (!alive) return releaseReelMedia(u);
+      owned = u; setResolved(u);
+    }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; releaseReelMedia(owned); };
+  }, [active, attempt, loader]);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -89,16 +92,19 @@ function ReelVideo({
     // Only the reel you are looking at holds a decoder; others are unmounted.
     const io = new IntersectionObserver(
       ([e]) => {
-        if (e.intersectionRatio >= 0.5) {
+        if (e.intersectionRatio >= 0.51) {
           setActive(true);
-        } else if (e.intersectionRatio < 0.15) {
+        } else {
+          videoRef.current?.pause();
+          if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+          setResolved(null);
           setActive(false);
           setReady(false);
           setPaused(false);
-          setProgress(0);
+          setFlash(null);
         }
       },
-      { threshold: [0, 0.15, 0.5, 0.75] },
+      { threshold: [0, 0.51] },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -110,6 +116,24 @@ function ReelVideo({
   useEffect(() => { if (!heartBurst) return; const t = setTimeout(() => setHeartBurst(null), 650); return () => clearTimeout(t); }, [heartBurst]);
   useEffect(() => () => { if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current); }, []);
 
+  const playVisible = (v: HTMLVideoElement) => {
+    if (document.hidden || !active || v !== videoRef.current) return;
+    void v.play().catch(() => {
+      if (v === videoRef.current && !document.hidden && v.paused) setPaused(true);
+    });
+  };
+  useEffect(() => {
+    if (!active) return;
+    const sync = () => {
+      const v = videoRef.current;
+      if (!v) return;
+      if (document.hidden) v.pause();
+      else if (!paused) playVisible(v);
+    };
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [active, paused]);
+
   const togglePlay = () => {
     if (failed) return;
     void tapFeedback();
@@ -117,7 +141,7 @@ function ReelVideo({
     if (paused) {
       if (v) {
         v.muted = !sound;
-        void v.play().catch(() => {});
+        playVisible(v);
       }
       setPaused(false);
       setFlash("play");
@@ -163,14 +187,13 @@ function ReelVideo({
       aria-label={paused ? "Play reel" : "Pause reel"}
     >
       {/* the reel's own still, softened, while the video loads: the screen is never an empty box */}
-      {thumb && !ready && <img src={thumb} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
+      {thumb && !ready && <img loading="lazy" decoding="async" src={thumb} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover blur-md" />}
       {active && !failed && url && (
         <video
           key={attempt}
           ref={videoRef}
           src={url}
           poster={BLANK_POSTER}
-          autoPlay
           loop
           muted={!sound}
           playsInline
@@ -188,19 +211,20 @@ function ReelVideo({
             const v = videoRef.current;
             if (v) {
               v.muted = !sound;
-              if (!paused) void v.play().catch(() => {});
+              if (!paused) playVisible(v);
             }
           }}
           onPlaying={() => setReady(true)}
           onTimeUpdate={() => {
             const v = videoRef.current;
-            if (v && v.duration > 0) setProgress(Math.min(100, (v.currentTime / v.duration) * 100));
+            if (v && v.duration > 0 && progressRef.current)
+              progressRef.current.style.transform = "scaleX(" + Math.min(1, v.currentTime / v.duration) + ")";
           }}
           onError={() => setFailed(true)}
           className={`absolute inset-0 h-full w-full transition-opacity duration-300 ${isLandscape ? "object-contain" : "object-cover"} ${ready ? "opacity-100" : "opacity-0"}`}
         />
       )}
-      {!ready && !failed && (
+      {active && !ready && !failed && (
         <div className="absolute inset-0 flex items-center justify-center">
           <Loader2 className="h-7 w-7 animate-spin text-white/70" />
         </div>
@@ -226,14 +250,14 @@ function ReelVideo({
       )}
       {ready && !failed && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2px] bg-white/15">
-          <div className="h-full bg-white/80 transition-[width] duration-150" style={{ width: `${progress}%` }} />
+          <div ref={progressRef} className="h-full origin-left bg-white/80 transition-transform duration-150" style={{ transform: "scaleX(0)" }} />
         </div>
       )}
       {failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
           <p className="text-sm font-semibold text-ink-2">Video couldn't load</p>
           <button
-            onClick={(e) => { e.stopPropagation(); setFailed(false); setReady(false); setAttempt(a => a + 1); }}
+            onClick={(e) => { e.stopPropagation(); setFailed(false); setReady(false); setResolved(null); setAttempt(a => a + 1); }}
             className="flex items-center gap-1.5 rounded-full bg-graphite px-4 py-2 text-xs font-bold text-ink active:scale-95"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Retry
@@ -319,7 +343,8 @@ const ReelCard = memo(function ReelCard({
   const ownerProfile = ownerUid ? ownerProfiles.get(ownerUid) : null;
   const followState = ownerUid ? edgesCard.outgoing.get(ownerUid) : undefined;
   const isMineRemote = !!ownerUid && ownerUid === me.uid;
-  const loadMedia = useCallback(() => loadReelMedia(reel.remote!), [reel.remote]);
+  const media = reel.remote;
+  const loadMedia = useCallback(() => loadReelMedia(media!), [media?.id, media?.mediaPath, media?.mediaUrl, media?.audience, me.uid]);
   const [sound, setSound] = useFeedSound();
   const [liked, setLiked] = useState(() => isReelLiked(reel.id));
   const [likeCount, setLikeCount] = useState(() => (reel.remote ? reel.remote.likeCount : isReelLiked(reel.id) ? 1 : 0));
@@ -346,12 +371,22 @@ const ReelCard = memo(function ReelCard({
     const el = document.getElementById(`reel-${reel.id}`);
     if (!el || typeof IntersectionObserver === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const io = new IntersectionObserver(([e]) => {
+    let visible = false, recorded = false;
+    const schedule = () => {
       clearTimeout(timer);
-      if (e.isIntersecting) timer = setTimeout(() => { void recordReelView(reel.id).catch(() => {}); io.disconnect(); }, 1500);
+      if (!recorded && visible && !document.hidden) timer = setTimeout(() => {
+        recorded = true;
+        void recordReelView(reel.id).catch(() => {});
+        io.disconnect();
+      }, 1500);
+    };
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting && e.intersectionRatio >= 0.6;
+      schedule();
     }, { threshold: 0.6 });
     io.observe(el);
-    return () => { clearTimeout(timer); io.disconnect(); };
+    document.addEventListener("visibilitychange", schedule);
+    return () => { clearTimeout(timer); io.disconnect(); document.removeEventListener("visibilitychange", schedule); };
   }, [reel.id, me.uid, isMineRemote]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = async () => {
@@ -432,14 +467,14 @@ const ReelCard = memo(function ReelCard({
           {menuOpen && (
             <div className="absolute bottom-12 right-0 z-40 max-h-[50dvh] w-48 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-zinc-900 p-1.5 text-left text-xs font-semibold text-white shadow-2xl backdrop-blur-md">
               {(creator || (reel.remote && !isMineRemote)) && (
-                <button type="button" className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 hover:bg-white/10"
+                <button type="button" className="pulse-duel-action keep-dark flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2"
                   onClick={() => {
                     setMenuOpen(false);
                     void tapFeedback();
                     if (reel.remote) onChallengeUser?.(reel.remote.ownerUid);
                     else onChallenge();
                   }}>
-                  <Swords className="h-4 w-4 text-sky-300" /> Challenge
+                  <Swords className="h-4 w-4" /> 1v1 Challenge
                 </button>
               )}
               <button
@@ -580,10 +615,25 @@ const ReelCard = memo(function ReelCard({
 
 function RemoteImage({ load }: { load: () => Promise<string> }) {
   const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => { let a = true; load().then(u => { if (a) setUrl(u); }).catch(() => {}); return () => { a = false; }; }, [load]);
-  return url
-    ? <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />
-    : <div className="absolute inset-0 flex items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-ink-3" /></div>;
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!host.current) return;
+    let generation = 0, owned: string | undefined;
+    const io = new IntersectionObserver(([entry]) => {
+      const ticket = ++generation;
+      releaseReelMedia(owned); owned = undefined; setUrl(null);
+      if (!entry.isIntersecting) return;
+      load().then(u => {
+        if (ticket !== generation) return releaseReelMedia(u);
+        owned = u; setUrl(u);
+      }).catch(() => {});
+    }, {rootMargin:"150px"});
+    io.observe(host.current);
+    return () => { generation++; io.disconnect(); releaseReelMedia(owned); };
+  }, [load]);
+  return <div ref={host} className="absolute inset-0">{url
+    ? <img src={url} decoding="async" alt="" className="absolute inset-0 h-full w-full object-cover" />
+    : <div className="absolute inset-0 flex items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-ink-3" /></div>}</div>;
 }
 
 function ReelsFeedViewInner({ onOpenArena, onSignIn }: ReelsFeedViewProps) {

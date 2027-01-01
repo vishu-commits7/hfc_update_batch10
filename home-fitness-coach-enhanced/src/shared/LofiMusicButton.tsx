@@ -104,6 +104,13 @@ function Player() {
     <div className="space-y-2 text-ink">
       <div className="relative isolate flex h-[clamp(148px,25dvh,215px)] flex-col justify-end overflow-hidden rounded-[22px] p-5 text-[#fff]">
         <Horizon phase={song.phase} wide/>
+        <div aria-hidden className={"absolute right-4 top-3 size-[clamp(52px,9dvh,76px)] "+(status==="playing"?"stage-playing":"")}>
+          <div className="stage-record relative grid size-full place-items-center rounded-full border border-white/25 shadow-lg"
+            style={{background:"conic-gradient(#0000,#bfd8ff55 40deg,#0000 74deg,#0000 170deg,#bfd8ff66 217deg,#0000 245deg),repeating-radial-gradient(#141627 0 2px,#292941 2px 3px)"}}>
+            <span className="grid size-[40%] place-items-center rounded-full bg-[#ffb672]"><span className="size-1 rounded-full bg-black"/></span>
+            <span className="absolute left-1/2 top-[10%] h-[16%] w-0.5 bg-white/70"/>
+          </div>
+        </div>
         <div className="absolute inset-0 bg-linear-to-t from-[#0b1129] via-[#0b1129]/45 via-35% to-transparent to-78%"/>
         <h3 className="relative font-display text-2xl font-bold tracking-tight">{song.title}</h3>
         <p className="relative mt-1 min-h-6 text-sm leading-snug text-[#f2f6ff]"><Lyric/></p>

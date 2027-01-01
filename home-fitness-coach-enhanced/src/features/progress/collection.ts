@@ -1,3 +1,4 @@
+import { STYLES, styleId, type StyleName } from "../../core/styleRewards";
 import type { BadgeLook } from "../../shared/BadgeArt";
 import type { WorkoutLog } from "../../types";
 import type { AchievementProgress } from "./achievements";
@@ -6,7 +7,7 @@ import { computeDisciplines, TIER_NAMES, type RankState } from "./ranks";
 
 export interface Collectible extends BadgeLook {
   id: string; title: string; description: string; tier: string; earned: boolean;
-  progress?: number; detail?: string; group: "Training" | "Discipline" | "Competition";
+  progress?: number; detail?: string; group: "Training" | "Discipline" | "Competition" | "Style";
 }
 
 export function lookFor(tier: string, variant: number): BadgeLook {
@@ -18,7 +19,7 @@ export function levelLook(state: RankState): BadgeLook {
   return {variant:state.level-1, color:state.rank.color, stars:Math.min(4, 1+Math.floor((state.level-1)/3))};
 }
 
-export function collection(rows: AchievementProgress[], logs:WorkoutLog[], server:ProgressData): Collectible[] {
+export function collection(rows: AchievementProgress[], logs:WorkoutLog[], server:ProgressData, collected:StyleName[]=[]): Collectible[] {
   const badges: Collectible[] = rows.map(({def, value, target, unit, unlocked}, i) => {
     const tier = def.tier ?? "bronze";
     const earned = unlocked || server.trophies.has(def.id);
@@ -49,5 +50,9 @@ export function collection(rows: AchievementProgress[], logs:WorkoutLog[], serve
       detail:earned ? "Achieved" : count === undefined ? undefined : count >= target ? "Awaiting sync" : count+" / "+target+(t.id.includes("played") ? " matches" : " wins"),
     });
   });
+  for (const scene of collected) {
+    badges.push({...STYLES[scene], id:styleId(scene), group:"Style",tier:"style",earned:true,
+      description:scene+" collectible. The effect has its own timer. This badge stays on this device."});
+  }
   return badges;
 }

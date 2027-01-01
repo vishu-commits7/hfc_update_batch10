@@ -1,13 +1,16 @@
+import { useBonus } from "../../core/bonusAccess";
+import { DuelScene, KitButton, rivalOf } from "../../shared/GameArt";
+import { StageArt } from "../../shared/StageArt";
 import LeagueView from "./LeagueView";
 import FriendsView from "./FriendsView";
 import CrewView from "./CrewView";
 import VictoryStudio, { RecentWins } from "./VictoryStudio";
 import { BadgeMoments } from "../progress/BadgeMoments";
 import { earnedBadges } from "../progress/earnedBadges";
-import { Prize } from "../../shared/PulseCharacters";
+import { Fighter, Prize } from "../../shared/PulseCharacters";
 import { QuickMatchCard, LiveRoomsCard, SpectateScreen } from "./ArenaExtras";
 import { callFn } from "../../core/functions";
-import { usePoseCounter, cameraCountingPlan, rememberCamChoice, allowCameraAnyway } from "./poseCounter";
+import { preparePose, usePoseCounter } from "./poseCounter";
 import { activeStep, movementFor, cueText, rejectText, setupText, type Evidence } from "./repEngine";
 import { useBackClose } from "../../core/backStack";
 import { ErrorState, EmptyState, EmptyAction, SkeletonRows } from "../../shared/ui/StateViews";
@@ -221,7 +224,7 @@ function BeastDuelArenaInner({ onBack, onLogWorkout, initialRoomCode, onSignIn }
 
       {!me.signedIn ? (
         <div className="rounded-[24px] border border-line bg-carbon p-6 text-center">
-          <Users className="mx-auto h-8 w-8 text-ink-3" strokeWidth={1.5} />
+          <div className="overflow-hidden rounded-2xl"><DuelScene searching={false}/></div><KitButton/>
           <p className="mt-3 text-sm font-semibold">Sign in to play real opponents</p>
           <p className="mx-auto mt-1 max-w-[16rem] text-xs text-ink-3">Matches are live 1v1 rooms with other athletes, so you need an account.</p>
           <button onClick={onSignIn} className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-volt px-5 text-sm font-semibold text-void transition active:scale-[0.98]">
@@ -511,9 +514,11 @@ function RoomScreen({
   const [shareWin, setShareWin] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportMsg, setReportMsg] = useState<string | null>(null);
-  const [camPlan] = useState(cameraCountingPlan);
-  const [camCount, setCamCount] = useState(camPlan.start);
-  const [camBlocked, setCamBlocked] = useState<"device" | "slow" | null>(camPlan.blocked);
+  // This is a per-room choice. A tap fallback must never disable later matches.
+  const {venue}=useBonus();
+  const [camCount, setCamCount] = useState(true);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
+  const [modelAttempt, setModelAttempt] = useState(0);
 
   const [phase, setPhase] = useState<"idle" | "countdown" | "battle" | "done">("idle");
   const [count, setCount] = useState(3);
@@ -567,7 +572,7 @@ function RoomScreen({
 
   // live video between the two players
   const [videoOn, setVideoOn] = useState(true);
-  const duel = useDuelVideo(code, role, !!room?.guestUid, !DEMO && videoOn && !!role && room !== undefined && room !== null && room.status !== "finished" && room.status !== "cancelled");
+  const duel = useDuelVideo(code, role, !!room?.guestUid, !DEMO && videoOn && !!role && room !== undefined && room !== null && room.status !== "finished" && room.status !== "cancelled", cameraAttempt);
 
   // room went live -> local countdown then battle
   useEffect(() => {
@@ -696,19 +701,28 @@ function RoomScreen({
   const mixed = (room?.plan?.length ?? 0) > 1;
   const addRepRef = useRef(addRep);
   addRepRef.current = addRep;
-  const cam = usePoseCounter(duel.local, camCount && (phase === "countdown" || phase === "battle"),
-    motion, matchClock, ev => addRepRef.current(ev), current.index, phase === "battle");
+  const cam = usePoseCounter(duel.local, videoOn && camCount && (phase === "idle" || phase === "countdown" || phase === "battle"),
+    motion, matchClock, ev => addRepRef.current(ev), current.index + modelAttempt*100, phase === "battle");
   const camStatus = cam.status;
-  const camLive = camCount && !!motion && !!duel.local && camStatus !== "error" && camStatus !== "slow";
+  const failed = camStatus === "error" || camStatus === "slow";
+  const starting = videoOn && !DEMO && !duel.local && (duel.state === "off" || duel.state === "starting");
+  useEffect(() => {
+    if (starting && camCount && motion && role) preparePose();
+  }, [starting, camCount, motion, role]);
+  const camLive = !!motion && camCount && videoOn && !failed && (!!duel.local || starting);
   const tap = () => { if (!camLive) addRep(); };
   const toggleCounting = () => {
     void tapFeedback();
-    if (camBlocked) { allowCameraAnyway(); setCamBlocked(null); setCamCount(true); return; }
-    const next = !camCount;
-    rememberCamChoice(next); setCamCount(next);
+    if (camLive) { setCamCount(false); return; }
+    if (!duel.local || duel.local.getVideoTracks()[0]?.readyState === "ended") {
+      setVideoOn(true);
+      setCameraAttempt(n=>n+1);
+    }
+    if (failed) setModelAttempt(n=>n+1);
+    setCamCount(true);
   };
-  // too slow on this phone: switch to taps for good (remembered), with a short message on the button
-  useEffect(() => { if (camStatus === "slow") { setCamCount(false); setCamBlocked("slow"); } }, [camStatus]);
+  const guidance = cam.crowded ? "One athlete at a time" :
+    starting || camStatus==="loading" ? "Starting camera…" : motion && cam.cue ? cueText(motion,cam.cue) : "Get ready";
 
   const exit = () => { exitedRef.current = true; void leaveRoom(code, player.uid); onExit(); };
   useBackClose(phase !== "battle" && phase !== "countdown", exit); // Back leaves the lobby/result, never a live match by accident
@@ -861,18 +875,17 @@ function RoomScreen({
           <span className="shrink-0">{room.mode === "time" ? "Most reps wins" : `First to ${room.target}`}</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <ScoreCard label="You" name={player.name} avatar={player.avatarUrl} reps={phase === "done" ? mineFinal || myReps : myReps} highlight />
-          <ScoreCard label="Opponent" name={opp?.name || "Athlete"} avatar={opp?.avatar || null} reps={opp?.reps || 0} />
-        </div>
+        <MatchMeter mine={phase === "done" ? mineFinal || myReps : myReps} theirs={opp?.reps || 0}
+          opponent={opp?.name || "Opponent"} goal={room.mode==="reps" ? room.target : null}/>
 
-        <DuelVideo local={duel.local} remote={duel.remote} state={duel.state} error={duel.error} oppName={opp?.name || "Opponent"} compact />
+        <DuelVideo skeleton={camLive ? cam.skeleton : undefined} local={duel.local} remote={duel.remote} state={duel.state} error={duel.error} oppName={opp?.name || "Opponent"} compact />
 
         {phase === "countdown" ? (
-          <div className="flex min-h-44 flex-col items-center justify-center gap-3 rounded-3xl border border-line bg-carbon px-3 text-center">
-            <span className="text-7xl font-black tabular-nums text-volt">{count > 0 ? count : "GO"}</span>
+          <div className="keep-dark relative isolate flex min-h-44 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl px-3 text-center text-white">
+            <div className="absolute inset-0 -z-10"><StageArt venue={venue}/><div className="absolute inset-0 bg-black/55"/></div>
+            <span key={count} className="stage-count text-7xl font-black tabular-nums">{count > 0 ? count : "GO"}</span>
             <p className="text-sm font-bold">{curName}</p>
-            <p className="text-xs text-ink-2">{motion && camLive ? (cam.cue ? cueText(motion, cam.cue) : setupText(motion)) : "Tap once per rep"}</p>
+            <p className="text-xs text-white">{camLive ? guidance : "Tap once per rep"}</p>
           </div>
         ) : phase === "battle" ? (
           <>
@@ -895,16 +908,20 @@ function RoomScreen({
                 <p className="text-5xl font-bold tabular-nums">{myReps}<span className="text-xl text-ink-3"> / {room.target}</span></p>
               )}
             </div>
-            {duel.local && motion && (
+            {motion && !DEMO && (
               <button onClick={toggleCounting} aria-pressed={camLive} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-carbon px-3 text-xs font-bold">
                 <Camera size={16} />
-                {camBlocked ? "Taps on · Retry camera" : camStatus === "error" ? "Camera unavailable · Switch to taps" :
-                  camLive ? "Auto count · Switch to taps" : "Turn on auto count"}
+                {camLive ? "Auto count · Switch to taps" : camStatus === "slow" ? "Camera slow · Retry" :
+                  failed || (!duel.local && videoOn) ? "Camera unavailable · Retry" : videoOn ? "Use camera counting" : "Turn on camera & video"}
               </button>
             )}
             {motion && camLive && (
               <div className={`rounded-2xl border p-3 text-center ${camStatus === "lost" || cam.cue === "frame" || cam.cue === "position" ? "border-amber-400/50 bg-amber-500/10" : "border-line bg-carbon"}`} role="status" aria-live="polite">
-                <p className="text-base font-bold">{camStatus === "loading" ? "Starting the camera judge…" : cam.cue ? cueText(motion, cam.cue) : "Get ready"}</p>
+                <p className="mb-1 flex items-center justify-center gap-1.5 text-xs font-semibold text-ink-2">
+                  <span className={camStatus==="tracking" ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-amber-400"}/>
+                  {camStatus==="tracking" ? cam.detected ? "Detected · "+cam.detected : "Athlete in view" : "Camera tracking"}
+                </p>
+                <p className="text-base font-bold">{guidance}</p>
                 <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-graphite" aria-hidden>
                   <div className={`h-full rounded-full transition-[width] duration-100 ${cam.depth >= 1 ? "bg-volt" : "bg-[#7aa2ff]"}`} style={{ width: `${Math.round(cam.depth * 100)}%` }} />
                 </div>
@@ -969,10 +986,12 @@ function RoomScreen({
         <p className="mt-1 text-xs text-ink-3">
           {mixed ? "Counting switches with each move. " : ratedFamily ? "Use auto count to earn rating. " : "No rating change. "}
           {motion ? setupText(motion) : "Tap once per rep for " + curName + "."}
+          {videoOn && !DEMO && <span className="mt-1 block">Your opponent can see your video. Tracking runs on your device.</span>}
+          {camLive && <span className="mt-2 block font-bold text-ink" role="status">{guidance}</span>}
         </p>
       </div>
 
-      <DuelVideo local={duel.local} remote={duel.remote} state={duel.state} error={duel.error} oppName={opp?.name || "Opponent"} />
+      <DuelVideo skeleton={camLive ? cam.skeleton : undefined} local={duel.local} remote={duel.remote} state={duel.state} error={duel.error} oppName={opp?.name || "Opponent"} />
       <button onClick={() => setVideoOn(v => !v)} className="w-full rounded-xl border border-line bg-carbon py-2.5 text-xs font-bold text-ink-2">
         {videoOn ? "Turn camera off" : "Turn camera on"}
       </button>
@@ -1005,6 +1024,24 @@ function PlayerSlot({ name, avatar, label, you, empty }: { name: string | null; 
       <p className="text-[11px] text-ink-3">{label}</p>
     </div>
   );
+}
+
+// Reps races show progress to the finish. Timed matches compare the two live scores.
+function MatchMeter({mine,theirs,opponent,goal}:{mine:number;theirs:number;opponent:string;goal:number|null}) {
+  const {fighter}=useBonus();
+  const scale = Math.max(1, goal ?? Math.max(mine,theirs));
+  return <div className="pulse-meter keep-dark" aria-label="Match scores">
+    {[mine,theirs].map((reps,i)=><div className="pulse-lane" key={i}>
+      <div className="pulse-score">
+        <span className="truncate">{i ? opponent : "You"}</span>
+        <strong key={reps}>{reps}<span className="sr-only"> reps</span></strong>
+      </div>
+      <div className="pulse-track" aria-hidden>
+        <div style={{width:Math.min(100,100*reps/scale)+"%"}}/>
+      </div>
+      <div key={"fighter-"+reps} className="pulse-runner"><Fighter variant={i?rivalOf(fighter):fighter} rival={!!i}/></div>
+    </div>)}
+  </div>;
 }
 
 function ScoreCard({ label, name, avatar, reps, highlight }: { label: string; name: string; avatar: string | null; reps: number; highlight?: boolean }) {

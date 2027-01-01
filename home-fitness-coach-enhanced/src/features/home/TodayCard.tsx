@@ -1,3 +1,4 @@
+import { Trails } from "../trails/OnFoot";
 import { paywallUnlocked } from "../billing/billing";
 import { useT, type TKey } from "../../i18n";
 import { useEffect, useMemo, useState } from "react";
@@ -26,7 +27,10 @@ import { callFn } from "../../core/functions";
 import { useNextPlan, buildWorkoutFromPlan, buildEasyWorkout } from "./plan";
 import { useHealth } from "../progress/health";
 import { useCurrentProgram, prefetchProgramClips } from "../workout/programs";
-import { Horizon } from "../../shared/Horizon";
+import { Fighter } from "../../shared/PulseCharacters";
+import { useBonus } from "../../core/bonusAccess";
+import { StageArt } from "../../shared/StageArt";
+import { KitButton } from "../../shared/GameArt";
 import { Drawer } from "../../shared/ui";
 
 const GOAL_KEY = "ap_daily_goal_min";
@@ -89,6 +93,7 @@ export default function TodayCard({
   const t = useT();
   const areaLabel = (a: string | null) => (a && ["Full Body", "Upper Body", "Lower Body", "Core / Abs", "Cardio Blitz"].includes(a) ? t(`area.${a}` as TKey) : a ?? "");
   const prog = useProgress(me.uid);
+  const {venue,fighter}=useBonus();
   const quests = useQuests(me.uid);
   const program = useCurrentProgram(me.uid ?? null);
   const activeId = program.status === "ready" && program.current && !program.current.completedAt ? program.current.programId : null;
@@ -196,9 +201,10 @@ export default function TodayCard({
     <>
       <section className="overflow-hidden rounded-[26px] border border-line bg-carbon shadow-sm" aria-label={t("today.title")}>
         <div className="relative isolate overflow-hidden bg-[#16334f] text-[#fff]" data-overlay="true">
-          <Horizon phase={trainedToday ? "rest" : "move"} wide />
+          <StageArt venue={venue}/>
           <div className="absolute inset-0 bg-linear-to-r from-[#071e37]/95 via-[#10253d]/60 via-45% to-transparent to-80%"/>
           <div className="relative flex min-h-[190px] flex-col items-start justify-between gap-5 p-5 sm:min-h-[212px] sm:p-6">
+            <KitButton home/>
             <div className="w-[70%]">
               {welcomeBack && <p className="mb-1 text-sm font-medium">{t("today.wb.title")}</p>}
               <h2 className="font-display text-[clamp(1.4rem,6vw,1.875rem)] font-bold leading-[1.13] tracking-tight text-balance">{action.label}</h2>
@@ -232,6 +238,23 @@ export default function TodayCard({
             <LogIn size={16}/>{t("today.sync")}
           </button>}
         </div>
+      </section>
+
+      <Trails/>
+
+      <section className="pulse-route keep-dark" aria-label="Daily missions">
+        <button className="relative flex min-w-0 flex-1 flex-col items-start px-4 py-3 text-left" onClick={()=>setDetailsOpen(true)}>
+          <span className="pulse-eyebrow">{me.uid ? "Level "+prog.level+" · "+prog.xp.toLocaleString()+" XP" : "Daily mission"}</span>
+          <span className="mt-1 text-sm font-bold">{quests?.daily.length ? completedDailyQuests+" of "+quests.daily.length+" quests" : goalPct+"% of your goal"}</span>
+          <span className="mt-2 flex w-full gap-1" aria-hidden>
+            {Array.from({length:quests?.daily.length||5},(_,i)=><span key={i} className="h-1.5 flex-1 skew-x-[-15deg] rounded-sm"
+              style={{background: (quests?.daily.length ? i<completedDailyQuests : i<Math.floor(goalPct/20))?"var(--prize)":"#ffffff35"}}/>)}
+          </span>
+        </button>
+        <button className="relative flex shrink-0 items-center gap-1 pr-3 text-xs font-bold" onClick={onOpenArena}>
+          <span className="size-[60px]"><Fighter variant={fighter}/></span>
+          <span>Arena<br/>1v1 →</span>
+        </button>
       </section>
 
       {/* Progressive Disclosure Sheet: Quests, Schedule, Steppers, Health Sync, Reminders */}

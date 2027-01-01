@@ -65,7 +65,7 @@ import {
 } from "../../design/motion";
 import { clock, ratio } from "../../design/format";
 import { useWakeLock } from "../../hooks/useWakeLock";
-import gymWorkoutVictory from "../../assets/ui/gym-workout-victory.jpg";
+import { WorkoutFinale } from "../../shared/GameArt";
 import gymHeroImg from "../../assets/ui/gym-hero-dashboard.jpg";
 
 interface ActiveWorkoutProps {
@@ -1372,68 +1372,8 @@ function ActiveWorkoutInner({
               style={{ paddingTop: "calc(var(--safe-t) + 32px)" }}
               id="completed-survey-view"
             >
+              <WorkoutFinale title={workout.workoutTitle}/>
               <MusicCard />
-              <motion.div
-                variants={staggerChild}
-                className="relative overflow-hidden rounded-[28px] border border-line bg-carbon p-6 text-center"
-              >
-                <div className="absolute inset-0 pointer-events-none">
-                  <img
-                    src={gymWorkoutVictory}
-                    alt="Workout Victory"
-                    className="h-full w-full object-cover object-[50%_25%] opacity-75"
-                    draggable={false}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[var(--carbon)] via-[var(--carbon)]/50 to-transparent" />
-                </div>
-
-                <div className="relative z-10">
-                  <span className="relative mx-auto block h-24 w-24">
-                    {/* Two rings breaking outward from the badge. */}
-                    {!reduced &&
-                      [0, 0.45].map((delay) => (
-                        <motion.span
-                          key={delay}
-                          aria-hidden
-                          className="absolute inset-0 rounded-full"
-                          style={{ border: "2px solid var(--emerald)" }}
-                          initial={{ opacity: 0.5, scale: 0.75 }}
-                          animate={{ opacity: 0, scale: 1.75 }}
-                          transition={{ duration: 1.5, delay: 0.25 + delay, ease: "easeOut" }}
-                        />
-                      ))}
-                    <motion.span
-                      initial={{ scale: 0.4, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ ...SPRING_BOUNCE, delay: 0.1 }}
-                      className="absolute inset-2 grid place-items-center rounded-full"
-                      style={{
-                        background: "var(--emerald-wash)",
-                        color: "var(--emerald)",
-                        boxShadow: "0 0 60px -10px var(--emerald)",
-                      }}
-                    >
-                      <Check className="h-9 w-9" strokeWidth={3} />
-                    </motion.span>
-                  </span>
-
-                  <p
-                    className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.2em]"
-                    style={{ color: "var(--emerald)" }}
-                  >
-                    Victory Achieved · Routine finished
-                  </p>
-                  <h1 className="font-display mt-2 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-                    Session Complete!
-                  </h1>
-                  <p className="mx-auto mt-2.5 max-w-[42ch] text-xs leading-relaxed text-ink-2 sm:text-sm">
-                    Incredible effort on{" "}
-                    <strong className="text-ink">{workout.workoutTitle}</strong>.
-                    Log your stats to lock in your daily streak and progress.
-                  </p>
-                </div>
-              </motion.div>
-
               <motion.div
                 variants={staggerChild}
                 className="grid grid-cols-3 gap-2.5"

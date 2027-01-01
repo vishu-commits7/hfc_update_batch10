@@ -4,6 +4,7 @@ const config: CapacitorConfig = {
   appId: 'com.homefitnesscoach.app',
   appName: 'APEX PULSE',
   webDir: 'dist',
+  appendUserAgent: ' ApexPulse/com.homefitnesscoach.app',
   server: {
     androidScheme: 'https',
   },

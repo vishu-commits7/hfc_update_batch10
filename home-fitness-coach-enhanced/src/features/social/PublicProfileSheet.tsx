@@ -17,7 +17,7 @@ import { useMyIdentity, useFollowEdges, setMyAvatarFromFile } from "./useSocial"
 import { tapFeedback, successFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
 import { useBlocked, unblockUser } from "../safety/blocks";
-import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
+import { InstantComposerModal, InstantViewerModal } from "../reels/InstantEntry";
 import { retainProfileStories, useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface Props {

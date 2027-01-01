@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import os from "node:os";
+import { runInNewContext } from "node:vm";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,9 @@ const load = (rel, name) => { fs.writeFileSync(path.join(out, name), ts.transpil
 const app = load("src/features/arena/repEngine.ts", "engine.js");
 const catalog = load("src/features/arena/arenaCatalog.ts", "catalog.js");
 const srv = load("functions/src/repVerify.ts", "verify.js");
+const motion = load("src/features/arena/motionFeatures.ts", "motion.js");
+const forest = load("src/features/arena/exerciseModel.ts", "forest.js");
+const { BodyLock } = motion;
 fs.rmSync(out, { recursive: true, force: true });
 
 let bad = 0;
@@ -155,6 +159,156 @@ const mirror = run("squat",v=>squat(v).map(p=>({...p,x:1-p.x})),{top:175,bottom:
 ok(mirror.counted===5, "mirrored squats");
 const glitch = run("pushup",(_,phase)=>pushup(phase>0.49 && phase<0.53 ? 15 : 170),{top:170,bottom:80});
 ok(!glitch.counted,"one-frame joint errors cannot score");
+
+
+// A hand moving to the shoulder must not score like the chest dropping toward a fixed hand.
+for(const family of ["dip","pushup"]){
+  const armOnly = run(family,v=>{
+    const upright=family==="dip";
+    const pose=pushup(v,{upright}),fixed=pushup(170,{upright});
+    const travel=pose[11].y-fixed[11].y;
+    for (const i of [11,12,13,14,15,16]) pose[i].y-=travel;
+    for (const i of [23,24,25,26,27,28])pose[i]=fixed[i];
+    return pose;
+  },{top:170,bottom:80});
+  ok(!armOnly.counted,family+" requires shoulder descent over planted hands");
+}
+ok(!run("squat",splitStance,{top:175,bottom:88}).counted,"split stance cannot score squats");
+const wide=v=>{
+  const pose=squat(v);
+  for(const i of [11,23,25,27]) {pose[i].x-=.14;pose[i+1].x+=.14;}
+  return pose;
+};
+ok(run("squat",wide,{top:175,bottom:88}).counted===5,"wide squat is still a squat");
+ok(!run("lunge",wide,{top:175,bottom:88}).counted,"wide squat is not a lunge");
+
+// One deep sample at a quick reversal needs corroborating motion and form.
+// The model cannot invent depth or turn a single bad frame into a rep.
+function turnaround(angles,recognized){
+  const e=new app.RepEngine("pushup");
+  let ev;
+  for(const [i,angle] of angles.entries()){
+    const result=e.feed(pushup(angle),3000+i*130,1,recognized);
+    if(result.rep?.ok)ev=result.rep.ev;
+  }
+  return ev;
+}
+const quick=[170,170,130,104,95,119,159,170,170];
+const measured=turnaround(quick,true);
+ok(measured && srv.verifyBatch("pushup",[measured],0,4500).accepted===1,"supported rapid reversal, verified depth");
+ok(!turnaround(quick,false),"no one-frame exception without recognition");
+ok(!turnaround([170,170,130,104,101,119,159,170,170],true),"prediction cannot invent depth");
+ok(!turnaround([170,170,130,104,15,119,159,170,170],true),"prediction cannot validate a joint glitch");
+ok(!turnaround([170,170,130,104,95,119,137,139,139],true),"prediction cannot invent lockout");
+const poorRate=new app.RepEngine("pushup");
+for(const [i,angle] of [170,170,125,90,85,110,170,170].entries())poorRate.feed(pushup(angle),3000+i*185);
+ok(poorRate.counted===1,"actual full-depth pushup counts at low frame rate");
+
+// 90 full reps and 90 partial attempts with known timing and small landmark jitter.
+for(const family of ["pushup","squat"])for(const fps of [7,10,15])for(const period of [1100,1600,2200])for(const partial of [true,false]){
+ const top=family==="pushup"?170:175;
+ const low=partial?122:family==="squat"?87:80;
+ const make=family==="pushup"?pushup:squat;
+ const win=new motion.MotionWindow(), judge=new app.RepEngine(family);
+ let streak=0;
+ for(let k=0;k*1000/fps<=2000+period*5;k++){
+   const t=k*1000/fps;
+   const u=Math.max(0,Math.min(5,(t-1000)/period));
+   const val=top-(top-low)*(1-Math.cos(2*Math.PI*u))/2;
+   const pts=make(val).map(({x,y,visibility},j)=>({x:x+.002*Math.sin(k+j*5),y:y+.002*Math.cos(k*13+j),visibility}));
+   const row=win.feed(pts,1,t);
+   const guess=row && motion.hasMotion(row) && motion.classify(forest.exerciseModel,row);
+   streak=guess && guess.label===family && guess.votes>=.55?streak+1:0;
+   judge.feed(pts,t+3000,1,streak>=3);
+ }
+ ok(judge.counted===(partial?0:5),family+" at "+fps+" fps and "+period+" ms, partial="+partial+", got "+judge.counted);
+}
+
+// Track one athlete across frame reordering. Drop ambiguous frames instead of switching bodies.
+{
+  const target = squat(175), lock = new BodyLock();
+  const stranger = target.map(p => ({ ...p, x:p.x + .28 }));
+  ok(lock.pick([target],1,0).points === target, "acquire centered athlete");
+  ok(lock.pick([stranger,target],1,80).points === target, "preserve lock on reorder");
+  const conflict = lock.pick([target,target],1,160);
+  ok(!conflict.points && conflict.crowded && conflict.reset, "pause on overlapping athletes");
+  ok(!lock.pick([target.map(p => ({ ...p,visibility:.15 }))],1,240).points, "reject poor confidence");
+  ok(lock.pick([target],1,900).reset, "reacquire after a long gap");
+}
+for (const family of ["highKnee","climber"]) {
+  const floor = family === "climber";
+  const points = {
+    ...both(11,12,floor?[.18,.35]:[.4,.18]), ...both(15,16,[.18,.67]),
+    ...both(23,24,floor?[.5,.35]:[.4,.48]), ...both(25,26,floor?[.7,.35]:[.4,.7]),
+    ...both(27,28,floor?[.9,.35]:[.4,.94])
+  };
+  const e = new app.RepEngine(family);
+  let t = 0;
+  const hold = (pose) => { for(let k=0;k<4;k++) e.feed(body(pose), t+=70); };
+  hold(points);
+  ok(e.counted === 0, family+" still frame");
+  for (const i of [0,0,1]) {
+    hold({...points,[25+i]:floor?[.44,.58]:[.63,.46],[27+i]:floor?[.65,.64]:[.63,.7]});
+    hold(points);
+  }
+  ok(e.counted === 2, family+" alternating only, got "+e.counted);
+}
+
+// Run the production hook with a WebView that presents frames but freezes currentTime.
+// Inject only camera, MediaPipe, React and browser APIs. Keep the classifier and judge real.
+{
+  const hook = ts.transpileModule(fs.readFileSync(path.join(root,"src/features/arena/poseCounter.ts"),"utf8"), {
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
+  }).outputText;
+  for (const scoring of [false,true]) {
+    let cleanup, tick, frame, ended, state, removed = false, now = 3000, calls = 0, count = 0, pose;
+    const page = new EventTarget();
+    const video = {
+      style:{}, readyState:4, currentTime:0, videoWidth:480, videoHeight:480,
+      play:async()=>{}, pause(){}, setAttribute(){}, remove(){removed=true;},
+      requestVideoFrameCallback(cb){frame=cb;return 1;}, cancelVideoFrameCallback(){frame=null;}
+    };
+    const track = {readyState:"live",addEventListener(_,cb){ended=cb;},removeEventListener(){ended=null;}};
+    const libs = {
+      react:{useEffect:fn=>{cleanup=fn();},useState:v=>[v,next=>{state=next;}],useRef:current=>({current})},
+      "./motionFeatures":motion,"./exerciseModel":forest,"./repEngine":app,
+      "https://localhost/mediapipe/vision_bundle.js":{
+        FilesetResolver:{forVisionTasks:async()=>({})},
+        PoseLandmarker:{createFromOptions:async()=>({detectForVideo(){calls++;return {landmarks:[pose]};}})}
+      }
+    };
+    const exports = {};
+    runInNewContext(hook,{
+      exports,require:id=>libs[id],URL,navigator:{hardwareConcurrency:2},performance:{now:()=>now},
+      window:{location:{href:"https://localhost/"},setInterval:()=>1},clearInterval(){},
+      requestAnimationFrame(fn){tick=fn;return 2;}, cancelAnimationFrame(){tick=null;},
+      document:Object.assign(page,{createElement:()=>video,body:{appendChild(){}}})
+    });
+    exports.usePoseCounter({getVideoTracks:()=>[track]},true,"pushup",()=>now,()=>count++,0,scoring);
+    await new Promise(resolve=>setImmediate(resolve));
+    for(let i=0;i<50;i++) {
+      const phase=Math.max(0,Math.min(2,(i-4)/20));
+      pose=pushup(125+45*Math.cos(2*Math.PI*phase));
+      now+=100; frame(); tick();
+    }
+    ok(state.status==="tracking" && calls===50,"camera works with a fixed video clock");
+    ok(count===(scoring?2:0),"preflight vs live, scoring="+scoring+" counted="+count);
+    now+=100; tick();
+    ok(calls===50,"do not count a stale frame");
+    video.currentTime=.1;now+=100;tick();
+    ok(calls===51,"video clock fallback if frame callbacks stop");
+    page.hidden=true; page.dispatchEvent(new Event("visibilitychange"));
+    now+=200;frame();tick();
+    ok(calls===51,"hidden camera must not score");
+    page.hidden=false; page.dispatchEvent(new Event("visibilitychange"));
+    now+=200;frame();tick();
+    ok(calls===52,"camera resumes on return");
+    ended();
+    ok(state.status==="error","recoverable camera disconnect");
+    cleanup();
+    ok(!frame && !tick && !ended && removed && !video.srcObject,"camera loop cleanup");
+  }
+}
 
 /* ---- phone and server agree ---- */
 for (const fam of Object.keys(app.LIMITS)) ok(JSON.stringify(app.LIMITS[fam]) === JSON.stringify(srv.LIMITS[fam]), `limits match for ${fam}`);

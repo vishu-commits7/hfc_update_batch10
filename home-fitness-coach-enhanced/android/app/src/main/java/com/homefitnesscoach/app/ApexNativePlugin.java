@@ -45,6 +45,22 @@ import java.io.FileOutputStream;
 @CapacitorPlugin(name = "ApexNative")
 public class ApexNativePlugin extends Plugin {
 
+    // Only the native ad callback writes these receipts. Return the last confirmed
+    // time per prize so a recreated WebView can restore its original expiry.
+    @PluginMethod
+    public void rewardReceipts(PluginCall call) {
+        String scope = call.getString("scope", "");
+        if (!scope.matches("[0-9a-f-]{36}")) { call.reject("Invalid reward scope"); return; }
+        android.content.SharedPreferences receipts =
+            getContext().getSharedPreferences("apex_ad_receipts", Context.MODE_PRIVATE);
+        JSObject out = new JSObject();
+        for (String id : new String[]{"Aurora", "Solar", "Blossom", "cooldown", "morning", "breath"}) {
+            long time = receipts.getLong(scope + ":" + id, 0);
+            if (time > 0) out.put(id, time);
+        }
+        call.resolve(out);
+    }
+
     @PluginMethod
     public void share(PluginCall call) {
         try {

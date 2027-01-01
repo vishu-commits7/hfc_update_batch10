@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import OverlayPortal from "../../shared/ui/OverlayPortal";
 import { useBackClose } from "../../core/backStack";
+import { RewardCountdown } from "../../shared/RewardCountdown";
 import { useBonus } from "../../core/bonusAccess";
 import { tapFeedback } from "../../core/haptics";
 import { Drawer } from "../../shared/ui";
@@ -95,11 +96,14 @@ function PackIcon({ icon, className }: { icon: RewardPack["icon"]; className?: s
 }
 
 export default function BonusCooldownCard({ recent = false }: {recent?: boolean}) {
-  const { busy: busyId, redeem, open, free, waiting, adState, until } = useBonus();
+  const { busy: busyId, deadline, saveFailed, redeem, open, free, waiting, adState, until } = useBonus();
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const visit=useRef(0);
+  const pendingPack=deadline>0 && REWARD_PACKS.some(p=>p.id===busyId);
+  const closeDrawer=()=>{visit.current++;setDrawerOpen(false);};
   const [activePack, setActivePack] = useState<RewardPack | null>(null);
 
   // Guided timer state
@@ -155,10 +159,12 @@ export default function BonusCooldownCard({ recent = false }: {recent?: boolean}
   const handlePackAction = async (pack: RewardPack) => {
     tapFeedback();
     setStatusMsg(null);
-    const error = await redeem(pack.id, () => here.current);
-    if (!here.current) return;
+    const token=visit.current;
+    const error = await redeem(pack.id, () => here.current && token===visit.current);
+    if (!here.current || visit.current!==token) return;
     if (error) setStatusMsg(error);
-    else startPack(pack);
+    else if (open(pack.id)) startPack(pack);
+    else setStatusMsg(pack.shortTitle+" unlocked for 24 hours. Tap Start when ready.");
   };
 
   const hour = new Date().getHours();
@@ -225,6 +231,8 @@ export default function BonusCooldownCard({ recent = false }: {recent?: boolean}
           </button>
         </div>
 
+        {pendingPack && !drawerOpen && <RewardCountdown deadline={deadline}/>}
+        {saveFailed && <p role="status" className="text-xs text-ink-2">Device storage is full. Your session is available now.</p>}
         {statusMsg && (
           <p className="mt-2.5 rounded-xl bg-graphite px-3 py-1.5 text-[11px] font-medium text-ink-2">
             {statusMsg}
@@ -235,7 +243,7 @@ export default function BonusCooldownCard({ recent = false }: {recent?: boolean}
       {/* Rewards Drawer: 3 genuine opt-in packs */}
       <Drawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={closeDrawer}
         title="Bonus sessions"
         subtitle={
           free
@@ -244,6 +252,7 @@ export default function BonusCooldownCard({ recent = false }: {recent?: boolean}
         }
       >
         <div className="space-y-2.5">
+          {pendingPack && <RewardCountdown deadline={deadline}/>}
           {REWARD_PACKS.map((pack) => {
             const isUnlocked = open(pack.id);
             const isBusy = busyId === pack.id;
@@ -278,7 +287,7 @@ export default function BonusCooldownCard({ recent = false }: {recent?: boolean}
                       }`}
                     >
                       {isUnlocked ? <Play className="h-3 w-3 fill-current" /> : <PlayCircle className="h-3.5 w-3.5" />}
-                      <span>{isBusy ? "Loading…" : isUnlocked ? "Start" : loading ? "Loading…" : "Watch ad"}</span>
+                      <span>{isBusy ? deadline ? "Checking…" : "Loading…" : isUnlocked ? "Start" : loading ? "Loading…" : "Watch ad"}</span>
                     </button>
                   </div>
                 </div>

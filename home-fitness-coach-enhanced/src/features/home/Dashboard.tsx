@@ -44,7 +44,7 @@ import { Chip, Drawer } from "../../shared/ui";
 import { staggerChild, staggerParent, SPRING_SNAP } from "../../design/motion";
 import { useUserInstants, type UserInstant, type UserStoryGroup } from "../reels/instantsStore";
 import { unlockBeatAudio } from "../reels/musicTracks";
-import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
+import { InstantComposerModal, InstantViewerModal } from "../reels/InstantEntry";
 import PublicProfileSheet from "../social/PublicProfileSheet";
 import PeopleSearch from "../social/PeopleSearch";
 import { useMyIdentity } from "../social/useSocial";
@@ -914,7 +914,7 @@ function DashboardInner({
         </div>
       </Drawer>
 
-      <InstantComposerModal
+      {instantComposerOpen && <InstantComposerModal
         open={instantComposerOpen}
         initial={editingInstant}
         defaultKind={rail}
@@ -936,9 +936,9 @@ function DashboardInner({
           setInstantComposerOpen(false);
           setEditingInstant(null);
         }}
-      />
+      />}
 
-      <InstantViewerModal
+      {!!activeDeck.length && <InstantViewerModal
         instant={activeDeck[0] ?? null}
         frames={activeDeck}
         initialIndex={viewingInitialIdx}
@@ -963,7 +963,7 @@ function DashboardInner({
           setInstantComposerOpen(true);
         }}
         onDelete={removeInstant}
-      />
+      />}
 
       {storyProfileUid && (
         <PublicProfileSheet uid={storyProfileUid} onClose={() => setStoryProfileUid(null)} />

@@ -37,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         // Local plugins must be registered before super.onCreate().
         registerPlugin(ApexNativePlugin.class);
         registerPlugin(ApexHealthPlugin.class);
+        registerPlugin(ApexStridePlugin.class);
         registerPlugin(ApexBillingPlugin.class);
         registerPlugin(ApexAppCheckPlugin.class);
         registerPlugin(ApexCrashPlugin.class);

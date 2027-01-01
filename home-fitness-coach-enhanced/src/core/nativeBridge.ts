@@ -10,6 +10,7 @@ import { joinLink, setLinkBase } from "./shareLink";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 interface ApexNativePlugin {
+  rewardReceipts(opts: {scope: string}): Promise<Record<string, number>>;
   share(opts: {
     title?: string;
     text?: string;

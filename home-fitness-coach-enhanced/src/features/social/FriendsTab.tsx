@@ -20,7 +20,7 @@ import { useRetainProfileStories, useUserInstants, type UserInstant } from "../r
 import FriendsAndChatHub from "./FriendsAndChatHub";
 import PeopleSearch from "./PeopleSearch";
 import PublicProfileSheet from "./PublicProfileSheet";
-import { InstantViewerModal } from "../reels/InstantModals";
+import { InstantViewerModal } from "../reels/InstantEntry";
 
 interface FriendsTabProps {
   onSignIn?: () => void;

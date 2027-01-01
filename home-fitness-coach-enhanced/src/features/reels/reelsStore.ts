@@ -12,7 +12,7 @@ import {
   Bytes, collection, deleteDoc, doc, getDoc, getDocs, limit as fsLimit, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
-import { db } from "../../core/firebase";
+import { auth, db } from "../../core/firebase";
 import { getProfile } from "../social/social";
 import { callFn } from "../../core/functions";
 import { ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
@@ -235,30 +235,40 @@ export function subscribeReelFeed(
   return () => unsubs.forEach(u => u());
 }
 
-const mediaCache = new Map<string, Promise<string>>();
-
-/** Download all chunks and return a playable blob: URL (cached in memory). */
-export function loadReelMedia(reel: SharedReel): Promise<string> {
-  if (reel.mediaUrl) return Promise.resolve(reel.mediaUrl);
-  const hit = mediaCache.get(reel.id);
-  if (hit) return hit;
-  const p = (async () => {
-    if (reel.audience === "followers" && reel.mediaPath) {
-      const r = await callFn<{ url: string; expiresAt: number }>("getReelUrl", { reelId: reel.id });
-      // signed URLs expire; drop the cache entry shortly before that
-      setTimeout(() => mediaCache.delete(reel.id), Math.max(10_000, r.expiresAt - Date.now() - 5 * 60_000));
-      return r.url;
-    }
-    const col = colFor(reel.audience);
-    const snaps = await getDocs(query(collection(db, col, reel.id, "chunks"), orderBy("i", "asc")));
-    if (snaps.empty) throw new Error("Media missing");
-    const parts = snaps.docs.map(d => (d.data().data as Bytes).toUint8Array());
-    const blob = new Blob(parts as BlobPart[], { type: reel.mime });
-    return URL.createObjectURL(blob);
-  })();
-  mediaCache.set(reel.id, p);
-  p.catch(() => mediaCache.delete(reel.id));
-  return p;
+function mediaKey(reel: SharedReel) {
+  return [auth.currentUser?.uid ?? "guest", reel.audience, reel.id].join("/");
+}
+// Share downloads in flight. Each mounted viewer owns and releases its own blob URL.
+const mediaCache = new Map<string, Promise<string | Blob>>();
+export function releaseReelMedia(url?: string) {
+  if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+}
+export async function loadReelMedia(reel: SharedReel): Promise<string> {
+  if (reel.mediaUrl) return reel.mediaUrl;
+  const key = mediaKey(reel);
+  let pending = mediaCache.get(key);
+  if (!pending) {
+    pending = (async () => {
+      if (reel.audience === "followers" && reel.mediaPath) {
+        const r = await callFn<{ url: string }>("getReelUrl", { reelId: reel.id });
+        return r.url;
+      }
+      const col = colFor(reel.audience);
+      const snaps = await getDocs(query(collection(db, col, reel.id, "chunks"), orderBy("i", "asc"), fsLimit(Math.ceil(MAX_CHUNK_FALLBACK / CHUNK))));
+      if (reel.chunkCount && snaps.size !== reel.chunkCount) throw new Error("Incomplete reel");
+      if (snaps.empty) throw new Error("Media missing");
+      const parts = snaps.docs.map(d => (d.data().data as Bytes).toUint8Array());
+      return new Blob(parts as BlobPart[], { type: reel.mime });
+    })();
+    mediaCache.set(key, pending);
+  }
+  try {
+    const data = await pending;
+    if (key !== mediaKey(reel)) throw new Error("Account changed");
+    return typeof data === "string" ? data : URL.createObjectURL(data);
+  } finally {
+    if (mediaCache.get(key) === pending) mediaCache.delete(key);
+  }
 }
 
 export async function deleteReel(reel: SharedReel) {
@@ -269,7 +279,7 @@ export async function deleteReel(reel: SharedReel) {
   batch.delete(doc(db, col, reel.id));
   await batch.commit();
   if (reel.mediaPath) { try { await deleteObject(sRef(storage, reel.mediaPath)); } catch { /* server cleans up too */ } }
-  mediaCache.delete(reel.id);
+  mediaCache.delete(mediaKey(reel));
 }
 
 export async function updateReelCaption(reel: SharedReel, caption: string) {

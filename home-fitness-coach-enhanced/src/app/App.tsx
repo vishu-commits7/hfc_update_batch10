@@ -1,3 +1,4 @@
+import { TrailProvider } from "../features/trails/TrailProvider";
 import {
   Suspense,
   lazy,
@@ -747,6 +748,7 @@ function AccountApp() {
   };
 
   const handleResetAllData = () => {
+    window.dispatchEvent(new Event("apex-trails-reset"));
     clearLocalTrainingData();
     setProfile({ ...EMPTY_PROFILE });
     setSavedWorkouts([]);
@@ -1137,6 +1139,7 @@ function AccountApp() {
 
   return (
     <BonusProvider key={owner} owner={owner} adFree={adFree} pending={checkingAds}>
+    <TrailProvider key={owner} owner={owner}>
     <div
       className="min-h-[100dvh] antialiased selection:bg-volt selection:text-void relative"
       style={{ background: "var(--void)", color: "var(--ink)" }}
@@ -1793,6 +1796,7 @@ function AccountApp() {
         </Suspense>
       )}
     </div>
+    </TrailProvider>
     </BonusProvider>
   );
 }

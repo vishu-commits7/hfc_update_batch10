@@ -1,3 +1,5 @@
+import { songs } from "../../core/soundtrack";
+import { storySongs } from "../trails/trails";
 import { lofiMusic } from "../../core/lofiMusic";
 
 export interface AppMusicTrack {
@@ -15,6 +17,12 @@ export const APP_MUSIC_TRACKS: readonly AppMusicTrack[] = [
   { id: "lofi", title: "5AM Grind - Lo-Fi", bpm: 88, tag: "Chill" },
   { id: "orig", title: "Original Audio", bpm: 0, tag: "Live Mic" },
 ] as const;
+
+// These masters are already in the workout player. Milestones unlock attaching them to posts.
+export const STORY_MASTERS = storySongs.map(p=>({
+  id:"trail-"+p.id, title:p.title, tag:"Apex original", bpm:0, prize:p,
+  src:songs.find(s=>s.title===p.title)!.src,
+}));
 
 const BEAT_PROFILES: Record<string, { bass: number[]; lead: number; wave: OscillatorType }> = {
   phonk: { bass: [55, 55, 65.4, 49], lead: 220, wave: "sawtooth" },
@@ -56,6 +64,24 @@ export function startBeatLoop(
   bpm: number,
   onStateChange?: (running: boolean) => void,
 ): () => void {
+  const master=STORY_MASTERS.find(m=>m.id===trackId);
+  if(master && typeof window!=="undefined"){
+    lofiMusic.pause();
+    const audio=new Audio(master.src);
+    let closed=false;
+    audio.loop=true;
+    audio.onplaying=()=>{if(!closed)onStateChange?.(true);};
+    audio.onerror=()=>{if(!closed)onStateChange?.(false);};
+    audio.onpause=()=>{if(!closed)onStateChange?.(false);};
+    const hide=()=>{if(document.hidden) audio.pause();};
+    document.addEventListener("visibilitychange",hide);
+    void audio.play().catch(()=>{if(!closed)onStateChange?.(false);});
+    return ()=>{
+      closed=true;
+      document.removeEventListener("visibilitychange",hide);
+      audio.pause();audio.removeAttribute("src");audio.load();
+    };
+  }
   if (bpm <= 0 || typeof window === "undefined") {
     onStateChange?.(false);
     return () => {};
@@ -137,5 +163,5 @@ export function startBeatLoop(
 
 export function findTrackByTitle(title?: string): AppMusicTrack | undefined {
   if (!title) return undefined;
-  return APP_MUSIC_TRACKS.find((t) => t.title === title);
+  return APP_MUSIC_TRACKS.find((t) => t.title === title) ?? STORY_MASTERS.find(t=>t.title===title);
 }

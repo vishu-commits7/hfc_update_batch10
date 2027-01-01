@@ -1,0 +1,84 @@
+.trail-art,.story-layer { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden }
+.trail-sprint {--stride:.78s;--back:-44deg;--front:42deg;--bend:70deg;--lift:-6px}
+.trail-stroll {--stride:1.28s;--back:-25deg;--front:23deg;--bend:26deg;--lift:-3px}
+.trail-limb,.trail-knee,.trail-arm,.trail-stride {transform-origin:0 0}
+.trail-limb,.trail-arm.trail-far {transform:rotate(var(--front))}
+.trail-limb.trail-far,.trail-arm {transform:rotate(var(--back))}
+.trail-limb.trail-far .trail-knee {transform:rotate(var(--bend))}
+.trail-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.trail-card,.trail-banner {display:block;position:relative;isolation:isolate;overflow:hidden;border-radius:22px;background:#122645;color:white;text-align:left;width:100%}
+.trail-card:active {transform:scale(.98)}
+.trail-card .trail-scene {aspect-ratio:1.55;overflow:hidden;position:relative;display:block}
+.trail-card .trail-scene:after {content:"";position:absolute;inset:0;box-shadow:inset 35px 0 25px -22px #11182770}
+.trail-card.walk {--accent:#9df5df;background:#0f3442}
+.trail-card.run {--accent:#ffb88c;background:#201234}
+.trail-card .trail-title {position:absolute;top:13%;left:9%;display:flex;flex-direction:column;font-weight:800;letter-spacing:-.04em;line-height:1.16;font-size:clamp(20px,5.9vw,30px)}
+.trail-title small {font-size:10px;text-transform:uppercase;color:var(--accent);letter-spacing:.1em;margin-bottom:4px}
+.trail-card .trail-today {display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 10px 11px 13px;line-height:1.15;font-size:11px;color:var(--accent)}
+.trail-today b {display:block;font-size:16px;color:white;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.trail-play {display:grid;place-items:center;flex-shrink:0;border-radius:50%;background:var(--accent);color:#102137;width:29px;height:29px}
+.trail-banner {aspect-ratio:1.76}
+.trail-banner .trail-copy {position:absolute;left:5%;top:14%;width:47%;line-height:1.15;color:white;text-shadow:0 2px 8px #08132caa}
+.trail-banner .trail-copy strong {display:block;font-size:clamp(24px,8vw,38px);font-weight:850;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.trail-cover {position:relative;overflow:hidden;aspect-ratio:2;display:block;width:100%;border-radius:24px 24px 0 0;text-align:left}
+.trail-cover .trail-art {height:116%;top:-11%}
+.trail-cover .trail-label {position:absolute;top:14%;left:6%;width:44%;font-weight:800;font-size:clamp(20px,6.5vw,32px);letter-spacing:-.04em;line-height:1.05;color:#fff}
+.trail-cover .trail-label small {display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#ffe9bb;margin-bottom:6px}
+.trail-pass {display:flex;align-items:center;gap:11px;padding:10px;border-radius:18px;color:var(--ink);text-align:left;border:1px solid var(--line);background:var(--carbon);width:100%}
+.trail-pass-art {position:relative;overflow:hidden;flex-shrink:0;width:70px;height:53px;border-radius:12px;background:#10203a}
+.trail-pass-art .trail-art {object-fit:cover}
+.trail-meter {background:var(--graphite);overflow:hidden;height:6px;border-radius:8px}
+.trail-meter>span {display:block;border-radius:8px;height:100%;background:#169b89}
+.trail-meter.run>span {background:#e67247}
+.trail-goals {display:flex;gap:6px;align-items:stretch}
+.trail-goals button {border-radius:14px;min-height:46px;flex:1;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--graphite)}
+.trail-goals button[aria-pressed=true] {background:var(--ink);color:var(--void)}
+.trail-finish {position:relative;isolation:isolate;overflow:hidden;border-radius:20px;padding:18px;text-align:left;background:#172745;color:#fff}
+.trail-finish b {font-size:21px;letter-spacing:-.025em}
+.story-layer {box-shadow:inset 0 0 30px #ff8f8177;background:linear-gradient(155deg,#3b164e60,transparent 35% 70%,#f6765c55);color:white}
+.story-layer.tide {box-shadow:inset 0 0 30px #80fff377;background:linear-gradient(170deg,#26dccc30,transparent 30% 70%,#1974b955)}
+.story-layer svg {position:absolute;inset:0}
+.story-layer .trail-particle {opacity:.72}
+.trail-rewards-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.trail-rewards-grid button {border-radius:18px;background:var(--graphite);border:1px solid var(--line);text-align:left;overflow:hidden}
+.trail-rewards-grid button[aria-pressed=true] {box-shadow:0 0 0 2px var(--ink)}
+@media (prefers-reduced-motion:no-preference) {
+ .trail-art:not(.trail-still) .trail-stride {animation:stride-bounce calc(var(--stride)/2) ease-in-out infinite}
+ .trail-art:not(.trail-still) :is(.trail-arm,.trail-limb) {animation:stride-swing var(--stride) ease-in-out infinite}
+ .trail-art:not(.trail-still) :is(.trail-limb.trail-far,.trail-arm:not(.trail-far),.trail-limb.trail-far .trail-knee) {animation-delay:calc(var(--stride)*-.5)}
+ .trail-art:not(.trail-still) .trail-knee {animation-name:stride-knee;animation-duration:var(--stride);animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+ .trail-art:not(.trail-still) .trail-dashes {animation:stride-road 1.4s linear infinite}
+ .trail-art:not(.trail-still) .trail-star:nth-child(5n) {animation:stride-twinkle 2s ease-in-out infinite alternate}
+ .trail-art:not(.trail-still) .trail-ripple:nth-child(4n) {animation:stride-ripple 3s ease-in-out infinite alternate}
+ .trail-art:not(.trail-still) .trail-train {animation:stride-train 6s linear infinite}
+ .story-layer .trail-particle {animation:stride-meteor 4s linear infinite}
+ .story-layer.tide .trail-particle {animation-name:stride-foam}
+ .story-layer .trail-wave {animation:stride-wave 6s ease-in-out infinite}
+ .trail-meter>span {transition:width .45s}
+ .trail-finish {animation:stride-win .42s cubic-bezier(.19,1.25,.32,1)}
+}
+@keyframes stride-bounce {50%{transform:translateY(var(--lift))}}
+@keyframes stride-swing {0%,100%{transform:rotate(var(--front))}50%{transform:rotate(var(--back))}}
+@keyframes stride-knee {0%,20%,95%,100%{transform:rotate(0)}40%{transform:rotate(8deg)}70%{transform:rotate(var(--bend))}}
+@keyframes stride-road {to{transform:translateX(-46px)}}
+@keyframes stride-twinkle {to{opacity:.16}}
+@keyframes stride-ripple {to{transform:translateX(7px);opacity:.16}}
+@keyframes stride-train {from{transform:translateX(-170px)}to{transform:translateX(340px)}}
+@keyframes stride-meteor {0%{opacity:0;transform:translate(102px,-102px)}15%{opacity:.78}47%,100%{opacity:0;transform:translate(-120px,120px)}}
+@keyframes stride-foam {from{opacity:0;transform:translateY(110px)}45%{opacity:.73}to{opacity:0;transform:translateY(-94px)}}
+@keyframes stride-wave {0%,100%{transform:translate(-45px,15px)}50%{transform:translate(55px,-13px)}}
+@keyframes stride-win {from{opacity:0;transform:translateY(12px) scale(.94)}}
+
+.trail-print {position:absolute;inset:0;background:linear-gradient(150deg,#181134 15%,#652755 76%,#e3674d)}
+.trail-print.tide {background:linear-gradient(140deg,#082843,#114868 52%,#2c9eaa)}
+.trail-still * {animation:none!important}
+.trail-record {position:absolute;top:13%;right:10%;height:74%;aspect-ratio:1;display:grid;place-items:center;
+  color:#fff;border-radius:50%;background:radial-gradient(circle,#c74158 0 27%,transparent 28%),
+  conic-gradient(#0000 22deg,#a0bceb66 54deg,#fff0 79deg,#fff0 203deg,#b3caff66 225deg,#fff0 252deg),
+  repeating-radial-gradient(#080d26 0 2px,#292d43 2px 3px);box-shadow:0 5px 22px #0408307a}
+@media(prefers-reduced-motion:no-preference){.trail-banner .trail-record{animation:trail-disc 14s linear infinite}}
+@keyframes trail-disc{to{transform:rotate(360deg)}}
+
+.trail-sleep *,.trail-card:disabled *{animation-play-state:paused!important}
+.trail-scene,.trail-banner{contain:paint}
+.trail-art{transform:translateZ(0)}

@@ -16,7 +16,8 @@
  */
 export type Family = "pushup" | "squat" | "lunge" | "situp" | "dip" | "jack";
 // Extra camera patterns are local-only. Only Family can produce rated evidence.
-export type Movement = Family | "hinge" | "pike" | "legRaise";
+type Cycle = Family | "hinge" | "pike" | "legRaise" | "bridge";
+export type Movement = Cycle | "highKnee" | "climber";
 export interface Pt { x: number; y: number; visibility?: number }
 /** [endMs, durationMs, minAngle, maxAngle, form %, visibility %] */
 export type Evidence = [number, number, number, number, number, number];
@@ -52,10 +53,14 @@ const LOCAL_LIMITS = {
   hinge: { down: 115, up: 162 },
   pike: { down: 105, up: 148 },
   legRaise: { down: 103, up: 150 },
+  bridge: { down: 92, up: 109 },
 };
 
 export function movementFor(name: string): Movement | null {
   switch (name.trim().toLowerCase()) {
+    case "high knees": return "highKnee";
+    case "mountain climbers": return "climber";
+    case "glute bridges": return "bridge";
     case "good mornings": return "hinge";
     case "pike push-ups": return "pike";
     case "leg raises": return "legRaise";
@@ -89,7 +94,7 @@ export interface Frame {
   /** 0 = top of the rep, 1 = deep enough */
   depth: number;
   cue: Cue;
-  rep?: { ok: true; ev: Evidence } | { ok: false; reason: Reject };
+  rep?: { ok: true; ev?: Evidence } | { ok: false; reason: Reject };
 }
 
 /* ---- geometry ---- */
@@ -147,9 +152,34 @@ const hipAngle = (b: Body) => { const [s,h,k] = leg(b); return b.angle(s,h,k); }
 const kneeAngle = (b: Body) => { const [,h,k,a] = leg(b); return b.angle(h,k,a); };
 const arm = (b: Body) => pick(b, [11,13,15,23], [12,14,16,24]);
 const elbow = (b: Body) => { const [s,e,w] = arm(b); return b.angle(s,e,w); };
-const split = (b: Body) => Math.abs(b.p(27).x-b.p(28).x) > 0.85 * b.dist(23,25);
+// A wide, symmetric stance is still a squat. A lunge separates the feet
+// and flexes the front hip more than the rear hip.
+const hipAsymmetry = (b: Body) => {
+  const left = b.p(11).v>=MIN_VIS ? 11 : 12;
+  const right = b.p(12).v>=MIN_VIS ? 12 : 11;
+  return Math.abs(b.angle(left,23,25) - b.angle(right,24,26));
+};
+const feetGrounded = (b: Body) => Math.abs(b.p(27).y-b.p(28).y) <= .55 * Math.max(b.dist(23,25),b.dist(24,26));
+const split = (b: Body) => feetGrounded(b) &&
+  Math.abs(b.p(27).x-b.p(28).x) > .85 * b.dist(23,25) && hipAsymmetry(b)>22;
+const squatBase = (b:Body) => {
+  if(b.vis([23,24,25,26,27,28]) < MIN_VIS) return true; // normal side-view occlusion
+  return feetGrounded(b) && !split(b) &&
+    Math.abs(b.angle(23,25,27)-b.angle(24,26,28))<42;
+};
 const standing = (b: Body) => { const [s,h,,a] = leg(b); return b.p(s).y < b.p(h).y && b.p(h).y < b.p(a).y; };
-const SPECS: Record<Movement, Spec> = {
+const SPECS: Record<Cycle, Spec> = {
+  bridge: {
+    joints: leg,
+    metric: b => 250 - hipAngle(b),
+    posture: b => {
+      const [s,h,k,a] = leg(b);
+      return b.tilt(s,a)<23 && b.p(k).y < b.p(h).y && kneeAngle(b)<145 ? null : "position";
+    },
+    form: b => kneeAngle(b)>=55,
+    top: b => torso(b) < 14,
+    peak: b => { const [s,h] = leg(b); return b.p(h).y < b.p(s).y - .18*b.dist(s,h); },
+  },
   hinge: {
     joints: leg, metric: hipAngle,
     posture: b => standing(b) ? null : "position",
@@ -187,6 +217,7 @@ const SPECS: Record<Movement, Spec> = {
   },
   // side view, standing. Knee bends until the thigh is about level; stand fully tall to finish.
   squat: {
+    peak: squatBase,
     joints: b => pick(b, [L.lSh, L.lHip, L.lKn, L.lAn], [L.rSh, L.rHip, L.rKn, L.rAn]),
     metric: b => { const j = pick(b, [L.lHip, L.lKn, L.lAn], [L.rHip, L.rKn, L.rAn]); return b.angle(j[0], j[1], j[2]); },
     posture: b => { const j = pick(b, [L.lSh, L.lHip, L.lAn], [L.rSh, L.rHip, L.rAn]); return b.p(j[0]).y < b.p(j[1]).y && b.p(j[1]).y < b.p(j[2]).y ? null : "position"; },
@@ -203,6 +234,9 @@ const SPECS: Record<Movement, Spec> = {
   },
   // side view, lying with knees bent. The hip closes as the chest comes up, and opens again on the way down.
   situp: {
+    // A bicycle crunch alternates the knees rather than lifting the torso over planted feet.
+    peak: b => torso(b)>38 && (b.vis([23,24,25,26,27,28])<MIN_VIS ||
+      (feetGrounded(b) && Math.abs(b.angle(23,25,27)-b.angle(24,26,28))<45)),
     joints: leg,
     metric: b => { const j = pick(b, [L.lSh, L.lHip, L.lKn], [L.rSh, L.rHip, L.rKn]); return b.angle(j[0], j[1], j[2]); },
     posture: b => { const j = pick(b, [L.lHip, L.lKn, L.lAn], [L.rHip, L.rKn, L.rAn]); return b.angle(j[0], j[1], j[2]) <= 165 ? null : "position"; }, // knees bent, not a standing toe-touch
@@ -221,60 +255,184 @@ const SPECS: Record<Movement, Spec> = {
   },
 };
 
+// Alternating moves have no prolonged two-feet-down position. Each side must
+// start extended, lift and extend again. One completed knee drive is one rep.
+class KneeDrives {
+  private legs = [0,1].map(()=>({ready:false, start:-1, peak:0, close:0, deep:false}));
+  private last = -Infinity;
+  private lastSide = -1;
+  private lastRep = -Infinity;
+
+  feed(b: Body | null, time:number, upright:boolean): Frame {
+    if (time===this.last) return {tracking:false,depth:0,cue:"frame"};
+    if (time-this.last>350 || time<this.last || !Number.isFinite(time)) {
+      this.legs.forEach(l=>{l.ready=false;l.start=-1;l.peak=0;l.close=0;l.deep=false;});
+      this.lastSide=-1;
+    }
+    if (!b) return {tracking:false,depth:0,cue:"frame"};
+    const joints=[11,12,23,24,25,26,27,28];
+    const vis=b.vis(joints);
+    if (vis<MIN_VIS) return {tracking:false,depth:0,cue:"frame"};
+    this.last=time;
+    // In a side view one wrist is often occluded by the other arm.
+    const supported=[0,1].some(i=>b.p(15+i).v>=MIN_VIS && b.p(15+i).y-b.p(11+i).y>.55*b.dist(11+i,23+i));
+    const position=[0,1].every(i=>{
+      const s=b.p(11+i), h=b.p(23+i), a=b.p(27+i);
+      if (upright) return s.y<h.y && b.tilt(11+i,23+i)>50 && a.y>h.y;
+      return b.tilt(11+i,23+i)<42 && supported;
+    });
+    if (!position) {
+      this.legs.forEach(l=>{l.ready=false;l.start=-1;l.peak=0;l.close=0;l.deep=false;});
+      return {tracking:true,depth:0,cue:"position"};
+    }
+    const angles=[0,1].map(i=>b.angle(11+i,23+i,25+i));
+    const out: Frame={tracking:true,depth:0,cue:"ready"};
+    for (const [i,leg] of this.legs.entries()) {
+      const angle=angles[i], other=angles[1-i];
+      if(!Number.isFinite(angle) || !Number.isFinite(other)) { leg.ready=false; leg.start=-1; leg.peak=leg.close=0;leg.deep=false;continue; }
+      const depth=Math.max(0,Math.min(1,(145-angle)/47));
+      out.depth=Math.max(out.depth,depth);
+      if(angle>=145) {
+        const duration=time-leg.start;
+        if(leg.ready && leg.start>=0 && (leg.peak>=2 || (leg.deep && leg.close>=2)) &&
+           duration>=180 && duration<=2500 &&
+           i!==this.lastSide && time-this.lastRep>=150) {
+          out.rep={ok:true};
+          this.lastSide=i; this.lastRep=time;
+        }
+        leg.ready=true; leg.start=-1; leg.peak=leg.close=0; leg.deep=false;
+      } else if(leg.ready) {
+        // Fast knee drives sometimes have just one sample at maximum flexion.
+        // Confirm it with a second elevated frame, knee bend and opposite leg support.
+        const flex=b.angle(23+i,25+i,27+i);
+        const size=b.dist(11+i,23+i);
+        const kneeHeight=(b.p(25+i).y-b.p(23+i).y)/size;
+        const lift=(b.p(28-i).y-b.p(27+i).y)/size;
+        const close=upright && other>=140 && kneeHeight<.43 && lift>.36 && flex<150;
+        if(angle>=130 && !close) { if(leg.peak<2)leg.peak=0; continue; }
+        if(leg.start<0) leg.start=time;
+        if(close)leg.close++;
+        if(close && kneeHeight<.12 && lift>.48 && flex<130)leg.deep=true;
+        if(angle<=98 && other>=125 && flex<135) leg.peak++;
+        else if(leg.peak<2) leg.peak=0;
+        out.cue=leg.peak>=2 ? "lockout" : "lower";
+      }
+    }
+    return out;
+  }
+}
+
 export class RepEngine {
-  private spec: Spec;
-  private lim: { down: number; up: number };
+  private spec!: Spec;
+  private lim!: { down: number; up: number };
   private smooth: number | null = null;
   private armed = false;          // has been at the top since the last rep
   private moving = false;
   private startT = 0; private min = 180;
   private frames = 0; private good = 0; private visSum = 0;
   private bottom = false; private peakSeen = false;
-  private lastSeen = 0; private lastEnd = -1e9;
+  private support: { shoulder:number; wrist:number; scale:number }[] = [];
+  private rawTop = 0;
+  private lastSeen = -Infinity; private lastEnd = -1e9;
   counted = 0; rejected = 0;
 
   private right: boolean | null = null;
-  private stableTop = 0;
+  private nearTop = false;
   private peakFrames = 0;
+  private edge: {at:number; angle:number; supported:boolean} | null = null;
+  private drives?: KneeDrives;
   constructor(public family: Movement) {
+    if (family==="climber" || family==="highKnee") {
+      this.drives=new KneeDrives();
+      return;
+    }
     this.spec = SPECS[family];
     this.lim = ({ ...LIMITS, ...LOCAL_LIMITS })[family];
   }
 
-  private disarm() {
-    this.reset();
-    this.right = null; this.stableTop = 0; this.armed = false; this.smooth = null;
+  /** A different or ambiguous subject can never complete the previous person's rep. */
+  interrupt() {
+    this.disarm();
+    if (this.drives) this.drives = new KneeDrives();
   }
 
-  private reset() { this.peakFrames = 0; this.right = null; this.moving = false; this.bottom = false; this.peakSeen = false; this.frames = 0; this.good = 0; this.visSum = 0; this.min = 180; }
+  private disarm() {
+    this.reset();
+    this.support=[]; this.rawTop=0;
+    this.right = null; this.nearTop = false; this.armed = false; this.smooth = null;
+  }
+
+  private reset() { this.edge = null; this.peakFrames = 0; this.right = null; this.moving = false; this.bottom = false; this.peakSeen = false; this.frames = 0; this.good = 0; this.visSum = 0; this.min = 180; }
+
+  private rememberSupport(b: Body) {
+    if(this.family!=="pushup" && this.family!=="dip" && this.family!=="pike") return;
+    this.support=[0,1].map(i=>({
+      shoulder:b.p(11+i).y, wrist:b.p(15+i).y,
+      scale:b.vis([11+i,15+i,23+i])>=MIN_VIS ? b.dist(11+i,23+i) : 0,
+    }));
+  }
+
+  private planted(b: Body) {
+    if(this.family!=="pushup" && this.family!=="dip" && this.family!=="pike") return true;
+    const side=b.side()==="l"?0:1;
+    const start=this.support[side];
+    if(!start || start.scale<.06) return false;
+    const drop=b.p(11+side).y-start.shoulder;
+    const handTravel=Math.abs(b.p(15+side).y-start.wrist);
+    if(this.family==="dip" && b.p(15+side).y-b.p(11+side).y<.4*start.scale) return false;
+    return drop>.09*start.scale && handTravel<Math.max(.18*start.scale,.55*drop);
+  }
 
   /** Feed one camera frame. `t` = milliseconds since the match went live. `aspect` = video width / height. */
-  feed(lm: Pt[] | undefined | null, t: number, aspect = 1): Frame {
+  feed(lm: Pt[] | undefined | null, t: number, aspect = 1, recognized = false): Frame {
+    if(this.drives) {
+      const valid=lm && lm.length>=29 && aspect>0 && Number.isFinite(aspect) && Number.isFinite(t);
+      const f=this.drives.feed(valid ? new Body(lm,aspect) : null,t,this.family==="highKnee");
+      if(f.rep?.ok) this.counted++;
+      return f;
+    }
     const { down, up } = this.lim;
     const lost: Frame = { tracking: false, depth: 0, cue: "frame" };
-    if (!Number.isFinite(t) || t < this.lastSeen || t - this.lastSeen > LOST_ABORT_MS) this.disarm();
-    if (!lm || lm.length < 29 || !Number.isFinite(t) || !Number.isFinite(aspect) || aspect <= 0) return lost;
+    if (!Number.isFinite(t) || t < this.lastSeen) { this.disarm(); this.lastSeen=-Infinity; return lost; }
+    if (t === this.lastSeen) return lost;
+    if (t - this.lastSeen > LOST_ABORT_MS) this.disarm();
+    if (!lm || lm.length < 29 || !Number.isFinite(aspect) || aspect <= 0) return lost;
     const b = new Body(lm, aspect);
     const side = b.choose(this.spec, this.right);
     const vis = b.vis(this.spec.joints(b));
     const raw = this.spec.metric(b);
     if (vis < MIN_VIS || !Number.isFinite(raw)) return lost;
+    const delta=t-this.lastSeen;
     this.lastSeen = t;
+    if (delta>240) { this.peakFrames=0; this.nearTop=false; this.rawTop=0; }
     const wrong = this.spec.posture(b);
     if (wrong) { this.disarm(); return { tracking: true, depth: 0, cue: wrong }; }
 
-    this.smooth = this.smooth === null ? raw : this.smooth * 0.5 + raw * 0.5;
+    // Equal response time at 7, 10 and 15 fps. Two measured lockout frames
+    // may confirm a quick return even when smoothing is still catching up.
+    const alpha=Math.min(.87,1-Math.pow(.5,Math.max(0,delta)/60));
+    this.smooth = this.smooth === null ? raw : this.smooth + alpha*(raw-this.smooth);
+    const nearTop=raw>=up-4 && (!this.spec.top || this.spec.top(b));
+    const atTop=nearTop && raw>=up;
+    // A true lockout plus an adjacent near-straight sample tolerates angle jitter.
+    const stableTop=(this.nearTop && atTop) || (nearTop && this.rawTop>0);
+    this.nearTop=nearTop;
+    this.rawTop=atTop ? this.rawTop+1 : 0;
     const m = this.smooth;
     const depth = Math.max(0, Math.min(1, (up - m) / (up - down)));
     const startBand = up - 10;
 
     if (!this.moving) {
+      if (atTop) this.rememberSupport(b);
       if (!this.armed) {
-        this.stableTop = m >= up && raw >= up && (!this.spec.top || this.spec.top(b)) ? this.stableTop + 1 : 0;
-        this.armed = this.stableTop >= 2;
+        this.armed = stableTop;
       }
-      if (this.armed && m < startBand) { this.right = side; this.moving = true; this.startT = t; this.min = m; this.frames = 0; this.good = 0; this.visSum = 0; this.bottom = false; this.peakSeen = false; }
-      return { tracking: true, depth, cue: this.armed ? "ready" : "lockout" };
+      if (!this.armed || m>=startBand || raw>=startBand)
+        return { tracking: true, depth, cue: this.armed ? "ready" : "lockout" };
+      this.right=side;
+      this.moving=true;
+      this.startT=t;
+      // Include the first movement frame. A slow camera may already see full depth.
     }
 
     // a rep is in progress
@@ -282,17 +440,28 @@ export class RepEngine {
     const formOk = this.spec.form(b);
     if (formOk) this.good++;
     if (m < this.min) this.min = m;
-    this.peakFrames = raw <= down ? this.peakFrames + 1 : 0;
-    if (this.peakFrames >= 2) {
-      this.min = Math.min(this.min, raw);
-      this.bottom = true;
-      if (!this.spec.peak || this.spec.peak(b)) this.peakSeen = true;
+    const supported=raw<=down+7 && this.planted(b) && (!this.spec.peak || this.spec.peak(b));
+    this.peakFrames = raw<=down ? this.peakFrames+1 : 0;
+    if (this.peakFrames>=2) {
+      this.min=Math.min(this.min,raw);
+      this.bottom=true;
+      if(supported)this.peakSeen=true;
     }
+    // At low sampling rates a quick reversal can have only one frame at depth.
+    // Require sustained model agreement AND a nearby, supported frame. A classifier
+    // can never substitute for actual depth, lockout, form, visibility or time.
+    const prev=this.edge;
+    if(recognized && formOk && prev && supported && prev.supported && t-prev.at<=200 &&
+       Math.abs(prev.angle-raw)<=16 && Math.min(prev.angle,raw)<=down){
+      this.min=Math.min(this.min,prev.angle,raw);
+      this.bottom=this.peakSeen=true;
+    }
+    this.edge=supported ? {at:t,angle:raw,supported:formOk} : null;
     const dur = t - this.startT;
     if (dur > MAX_REP_MS) { this.disarm(); this.rejected++; return { tracking: true, depth, cue: "ready", rep: { ok: false, reason: "slow" } }; }
 
-    if (m >= up) {
-      if (this.spec.top && !this.spec.top(b)) return { tracking: true, depth, cue: "lockout" }; // not finished yet: keep waiting
+    if (atTop && (m >= up || this.rawTop>=2)) {
+      this.rememberSupport(b);
       const went = up - this.min, need = up - down;
       const formShare = this.frames ? this.good / this.frames : 0;
       const visAvg = this.frames ? this.visSum / this.frames : vis;
@@ -306,7 +475,7 @@ export class RepEngine {
       if (formShare < MIN_FORM_SHARE || !peakSeen) { this.rejected++; return { tracking: true, depth, cue: "line", rep: { ok: false, reason: "form" } }; }
       if (dur < MIN_REP_MS || t - this.lastEnd < MIN_REP_MS) { this.rejected++; return { tracking: true, depth, cue: "ready", rep: { ok: false, reason: "fast" } }; }
       this.lastEnd = t; this.counted++;
-      const ev: Evidence = [Math.round(t), Math.round(dur), Math.round(min * 10) / 10, Math.round(Math.max(m, up) * 10) / 10, Math.round(formShare * 100), Math.round(visAvg * 100)];
+      const ev: Evidence = [Math.round(t), Math.round(dur), Math.round(min * 10) / 10, Math.round(raw * 10) / 10, Math.round(formShare * 100), Math.round(visAvg * 100)];
       return { tracking: true, depth, cue: "ready", rep: { ok: true, ev } };
     }
     const cue: Cue = !formOk ? "line" : this.bottom ? "lockout" : "lower";
@@ -318,6 +487,8 @@ export class RepEngine {
 export function cueText(family: Movement, cue: Cue): string {
   if (cue === "frame") return family === "jack" ? "Step back. Face the camera, whole body in view." : "Step back. Turn side-on, whole body in view.";
   if (cue === "ready") return "Ready";
+  if (family === "bridge") return { position: "Lie back with knees bent", lower: "Lift your hips", lockout: "Lower hips to reset", line: "Keep knees bent" }[cue];
+  if (family === "climber" || family === "highKnee") return { position: family === "climber" ? "Start in a high plank" : "Stand tall", lower: "Drive one knee up", lockout: "Extend and alternate", line: "Alternate knees" }[cue];
   if (family === "hinge") return { position: "Stand side-on", lower: "Hinge at the hips", lockout: "Stand tall", line: "Keep knees softly bent" }[cue];
   if (family === "legRaise") return { position: "Lie on your back", lower: "Lift both legs", lockout: "Lower legs with control", line: "Keep legs extended" }[cue];
   if (family === "pike") return { position: "Raise hips into a pike", lower: "Bend elbows", lockout: "Press back up", line: "Keep hips high" }[cue];
@@ -341,6 +512,9 @@ export function setupText(family: Movement): string {
     lunge: "Side view · Keep both legs in frame.",
     situp: "Side view · Show shoulders, bent knees and feet.",
     jack: "Front view · Leave room for arms overhead.",
+    highKnee: "Angled side view · Show both knees and feet.",
+    climber: "Angled side view · Show hands and both legs.",
+    bridge: "Side view · Show shoulders, hips and feet.",
     hinge: "Side view · Show shoulders, hips and knees.",
     pike: "Side view · Keep hands, hips and feet visible.",
     legRaise: "Side view · Leave room above your feet.",

@@ -287,44 +287,83 @@ export async function showPostWorkoutInterstitial(
 
 type VideoResult = { earned: boolean; reason?: string };
 const unavailable = { earned: false, reason: "No video available. Try again later." };
+export const REWARD_CONFIRM_MS = 60_000;
+const unconfirmed = { earned: false, reason: "No reward confirmation after 60 seconds. Check your connection and try again." };
+interface RewardHooks {
+  scope: string;
+  prize: string;
+  onEarned: (earnedAt: number) => void;
+  onWaiting: (deadline: number) => void;
+}
+type RewardSignal = { apexAttempt?: string; amount?: number; earnedAt?: number; closedAt?: number };
 
-// The Android plugin resolves showRewardVideoAd on reward, before dismissal.
-// A dismissed or failed video must also finish when the show promise never resolves.
-export async function showRewardedAd(stillHere: () => boolean): Promise<VideoResult> {
+// Android can send the earn callback before or after dismissal. Save at the first
+// valid confirmation and keep the full-screen lock until the video is closed.
+export async function showRewardedAd(stillHere: () => boolean, hooks?: RewardHooks): Promise<VideoResult> {
   if (!adsSupported() || document.hidden || rewardedInFlight || interstitialInFlight) return unavailable;
-  if (!await initAds() || !stillHere()) return unavailable;
+  if (!await initAds() || !stillHere() || rewardedInFlight || interstitialInFlight) return unavailable;
   if (!rewardedLoaded || Date.now() - rewardedAt >= FRESH_FOR) {
     void preloadRewarded();
     return { earned: false, reason: "Video loading. Tap again when ready." };
   }
-  if (rewardedInFlight || interstitialInFlight) return unavailable;
   rewardedInFlight = true;
   const listeners: {remove(): Promise<void>}[] = [];
   let timer: number | undefined;
-  let earned = false;
-  let shown = false;
+  let earned = false, settled = false, shown = false;
+  let deadline = 0;
   try {
+    const attempt = crypto.randomUUID();
     let finish!: (result: VideoResult) => void;
     const done = new Promise<VideoResult>(resolve => { finish = resolve; });
-    const close = () => finish(earned ? {earned: true} : {earned: false, reason: "Video closed. No reward unlocked."});
-    listeners.push(await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; }));
-    listeners.push(await AdMob.addListener(RewardAdPluginEvents.Dismissed, close));
-    listeners.push(await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => finish(unavailable)));
+    const settle = (fallback: VideoResult) => {
+      if (settled) return;
+      settled = true;
+      finish(earned ? {earned:true} : fallback);
+    };
+    const confirm = (reward: RewardSignal, direct = false) => {
+      if (!shown || settled || earned || !reward) return;
+      // Only the per-show promise may carry an untagged result from an older plugin.
+      if (reward.apexAttempt !== attempt && !(direct && reward.apexAttempt === undefined)) return;
+      if (typeof reward.amount !== "number" || !Number.isFinite(reward.amount) || reward.amount <= 0) return;
+      const now = Date.now();
+      const time = reward.earnedAt && reward.earnedAt > 0 && reward.earnedAt <= now ? reward.earnedAt : now;
+      if (deadline && time >= deadline) { settle(unconfirmed); return; }
+      earned = true;
+      hooks?.onEarned(time);
+      if (deadline) settle(unavailable);
+    };
+    const close = (closedAt = Date.now()) => {
+      if (deadline || settled || !shown) return;
+      if (earned) { settle(unavailable); return; }
+      const now = Date.now();
+      deadline = (closedAt > 0 && closedAt <= now ? closedAt : now) + REWARD_CONFIRM_MS;
+      window.clearTimeout(timer);
+      hooks?.onWaiting(deadline);
+      timer = window.setTimeout(() => settle(unconfirmed), Math.max(0, deadline - now));
+    };
+    listeners.push(await AdMob.addListener(RewardAdPluginEvents.Rewarded, reward => confirm(reward)));
+    listeners.push(await AdMob.addListener(RewardAdPluginEvents.Dismissed, (event?: RewardSignal) => {
+      if (!event?.apexAttempt || event.apexAttempt === attempt) close(event?.closedAt);
+    }));
+    listeners.push(await AdMob.addListener(RewardAdPluginEvents.FailedToShow, error => {
+      const tag = (error as RewardSignal)?.apexAttempt;
+      if (shown && (!tag || tag === attempt)) settle(unavailable);
+    }));
     if (!stillHere() || document.hidden || !canRequestAds) return unavailable;
     rewardedLoaded = false;
     shown = true;
     setRewardedState("loading");
-    timer = window.setTimeout(() => finish(earned ? {earned: true} : unavailable), 120_000);
-    void AdMob.showRewardVideoAd().then(reward => {
-      if (reward?.amount > 0) earned = true;
-    }, error => {
+    timer = window.setTimeout(() => settle(unavailable), 180_000);
+    const options = {adId:REWARDED_ID, apexAttempt:attempt, apexScope:hooks?.scope, apexPrize:hooks?.prize};
+    void AdMob.showRewardVideoAd(options).then(reward => confirm(reward, true), error => {
       if (error?.code === "REWARDED_AD_CANCELLED") close();
-      else finish(unavailable);
+      else settle(error?.code === "APEX_REWARD_TIMEOUT" ? unconfirmed : unavailable);
     });
     return await done;
   } catch {
-    return unavailable;
+    return earned ? {earned:true} : unavailable;
   } finally {
+    settled = true;
     window.clearTimeout(timer);
     await Promise.all(listeners.map(l => l.remove().catch(() => {})));
     rewardedInFlight = false;

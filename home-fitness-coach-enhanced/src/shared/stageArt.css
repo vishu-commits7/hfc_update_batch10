@@ -1,0 +1,50 @@
+.stage-art,.stage-party {position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.stage-art.stage-sleep *,.stage-art.stage-still *,.kit-option .pulse-fighter * {animation:none!important}
+.kit-option {min-width:0;min-height:44px;border-radius:15px;padding:3px 3px 6px;background:var(--graphite);font-size:11px;font-weight:700;line-height:1.4}
+.kit-option[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink);background:var(--carbon)}
+.kit-option .pulse-fighter {display:block}
+.duel-scene.stage-ring{height:clamp(142px,44vw,208px);justify-content:center}
+.stage-platform{position:absolute;bottom:-15%;width:114%;height:39%;background:repeating-radial-gradient(ellipse,#0c1532 0 27%,#294571 28% 30%,#121d3f 31% 48%,#66eae7 49% 50%);border:2px solid #acfcff;border-radius:50%;box-shadow:0 -4px 18px #79edff60}
+.stage-side{position:relative;width:40%;height:90%;margin-top:4%;--entry:-50%}
+.stage-side.opposite{--entry:50%}
+.stage-side .pulse-fighter{width:100%;height:100%;display:block}
+.stage-ring .duel-vs{width:17%;text-align:center}
+.stage-finale{position:relative;overflow:hidden;border-radius:28px;text-align:center;background:#101f39;color:white;padding-top:158px}
+.stage-finale:before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 23%,#14102a77 47%,#13132d 73%);z-index:1;pointer-events:none}
+.stage-finale>*:not(svg){z-index:2}
+.stage-champ{position:absolute;left:50%;margin-left:-75px;top:7px;width:150px;height:150px;filter:drop-shadow(0 7px 8px #09122a70)}
+.stage-party i{position:absolute;width:6px;height:11px;top:-16px}
+.breath-art{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;color:var(--emerald)}
+.breath-art svg{width:min(100%,310px);height:100%;position:absolute;opacity:.55}
+.breath-art circle{transform-origin:150px 150px;transition:transform 1s linear}
+@media(prefers-reduced-motion:no-preference){
+  .stage-side{animation:stage-arrival .65s cubic-bezier(.2,1.18,.36,1) both}
+  .stage-ring .duel-vs{animation:stage-impact .46s .32s cubic-bezier(.2,1.45,.35,1) both}
+  .stage-ring.searching .stage-platform{animation:stage-charge 1.8s ease-in-out alternate infinite}
+  .lantern{transform-origin:0 -24px;animation:stage-sway 4s ease-in-out infinite alternate}
+  .falling-petal{animation:stage-petal 7s linear infinite}
+  .sky-cloud{animation:stage-cloud 12s ease-in-out alternate infinite}
+  .sky-shuttle{animation:stage-ship 10s linear infinite}
+  .sky-stars{animation:stage-stars 3s ease-in-out infinite alternate}
+  .lake-veil{animation:stage-aurora 7s ease-in-out infinite alternate}
+  .lake-glints{animation:stage-water 3s ease-in-out infinite alternate}
+  .stage-champ{animation:stage-leap 1.25s cubic-bezier(.27,.64,.36,1) both}
+  .stage-party i{animation:stage-confetti 2.4s ease-out both}
+  .stage-count{animation:stage-impact .45s cubic-bezier(.12,1.24,.45,1)}
+  .stage-record{animation:stage-spin 9s linear infinite;animation-play-state:paused}
+  .stage-playing .stage-record{animation-play-state:running}
+}
+@media(prefers-reduced-motion:reduce){.breath-art circle{transition:none;transform:none!important}}
+@keyframes stage-arrival{from{opacity:0;transform:translateX(var(--entry)) scale(.79)}}
+@keyframes stage-impact{from{opacity:0;transform:scale(1.65) rotate(-10deg)}}
+@keyframes stage-charge{to{transform:scale(1.1);box-shadow:0 -8px 22px #92ffcdba}}
+@keyframes stage-sway{from{transform:rotate(-5deg)}to{transform:rotate(6deg)}}
+@keyframes stage-petal{0%{transform:translate(40px,-95px) rotate(0deg);opacity:0}20%,70%{opacity:.85}100%{transform:translate(-40px,106px) rotate(320deg);opacity:0}}
+@keyframes stage-cloud{to{transform:translateX(-42px)}}
+@keyframes stage-ship{from{transform:translate(-320px,30px)}to{transform:translate(440px,-53px)}}
+@keyframes stage-stars{to{opacity:.35}}
+@keyframes stage-aurora{to{transform:translateX(58px) scaleY(1.36);opacity:.65}}
+@keyframes stage-water{to{transform:translateX(-12px);opacity:.3}}
+@keyframes stage-leap{0%{transform:translateY(90px) scale(.3) rotate(-20deg);opacity:0}40%{transform:translateY(-10px) rotate(9deg)}64%{transform:translateY(7px) scale(1.08,.9)}81%{transform:translateY(-4px) rotate(-6deg)}}
+@keyframes stage-confetti{0%{transform:translate(-16px,0) rotate(0deg)}55%{opacity:1}100%{transform:translate(23px,246px) rotate(540deg);opacity:0}}
+@keyframes stage-spin{to{transform:rotate(360deg)}}

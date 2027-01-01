@@ -1,3 +1,5 @@
+import { ProfileCover, TrailRewards } from "../trails/TrailRewards";
+import { useTrail } from "../trails/TrailProvider";
 import { LevelRing, SceneArt } from "../../shared/BadgeArt";
 import { collection, levelLook } from "../progress/collection";
 import { useBonus } from "../../core/bonusAccess";
@@ -27,7 +29,7 @@ import BiometricRecoveryHub from "../progress/BiometricRecoveryHub";
 import Avatar from "../../shared/ui/Avatar";
 import PublicProfileSheet from "../social/PublicProfileSheet";
 import ReelCreatorStudio, { type UserReel } from "../reels/ReelCreatorStudio";
-import { InstantComposerModal, InstantViewerModal } from "../reels/InstantModals";
+import { InstantComposerModal, InstantViewerModal } from "../reels/InstantEntry";
 import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 interface AthleteProfileHubProps {
@@ -83,7 +85,8 @@ function AthleteProfileHubInner({
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
-  const {pin, scene} = useBonus();
+  const {pin, scene, collected} = useBonus();
+  const {journal:{cover}}=useTrail();
   const milestones = useMemo(() => {
     let history: ProgressLog[] = [];
     try {
@@ -96,7 +99,7 @@ function AthleteProfileHubInner({
       streakDays: Math.max(profile.streakDays, serverProg.streakDays),
     }, logs, history, favoritesCount);
   }, [profile, logs, favoritesCount, serverProg.totalWorkouts, serverProg.streakDays]);
-  const badges = useMemo(() => collection(milestones, logs, serverProg), [milestones, logs, serverProg]);
+  const badges = useMemo(() => collection(milestones, logs, serverProg, collected), [milestones, logs, serverProg, collected]);
 
   // Load user reels from localStorage (authentic only)
   useEffect(() => {
@@ -173,6 +176,7 @@ function AthleteProfileHubInner({
     <div className="w-full space-y-3 pb-32 text-ink animate-fade-in">
       {/* -------------------- 1. ATHLETE PROFILE HEADER -------------------- */}
       <div className="rounded-[26px] border border-line bg-carbon p-4 shadow-sm">
+        {cover!=="classic"&&<div className="-mx-4 -mt-4 mb-3"><ProfileCover/></div>}
         <div className="flex items-center justify-between gap-3">
           {/* Avatar -> View or Add 24h Story (camera photo upload moved cleanly away to avoid tap collision) */}
           <button
@@ -187,7 +191,7 @@ function AthleteProfileHubInner({
               }
             }}
             aria-label={myChronoStories.length > 0 ? "View your Story" : "Add Story"}
-            className="relative shrink-0 rounded-full active:scale-95 transition"
+            className={"relative shrink-0 rounded-full active:scale-95 transition "+(cover!=="classic"?"-mt-9 ring-4 ring-carbon":"")}
           >
             <Avatar
               src={avatarUrl}
@@ -246,6 +250,7 @@ function AthleteProfileHubInner({
           </div>
         </div>
 
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-1"><span className="text-xs font-semibold text-ink-2">{cover==="classic"?"Profile layouts":cover==="run"?"Night relay":"Harbor light"}</span><TrailRewards compact/></div>
         <button type="button" onClick={() => {
           tapFeedback();
           setActiveTab("achievements");
@@ -261,7 +266,7 @@ function AthleteProfileHubInner({
             </div>
             <LevelRing progress={rankState.levelProgress} look={pinned ?? levelLook(rankState)}/>
           </div>
-          <div className="relative mt-3 h-2 overflow-hidden rounded-full bg-white/15">
+          <div className="pulse-xp relative mt-3 h-3 overflow-hidden rounded-full bg-white/15">
             <div className="xp-fill h-full rounded-full bg-gradient-to-r from-[#65c8ff] to-[#7effc0]" style={{width:rankState.levelProgress * 100 + "%"}}/>
           </div>
           <div className="relative mt-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-white/85">
@@ -269,7 +274,7 @@ function AthleteProfileHubInner({
             <span className="shrink-0 text-[#98f4e2]">Trophies →</span>
           </div>
         </button>
-        <div className="mt-2 flex items-center justify-between gap-1 text-xs">
+        <div className="flex items-center justify-between gap-1 text-xs">
           <span className="font-semibold text-ink-2">Arena rating {serverProg.rating || 1000} · {serverProg.arenaWins || 0} wins</span>
           <button type="button" onClick={() => { tapFeedback(); setShowProfileDetails(v => !v); }} aria-expanded={showProfileDetails}
             className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-ink">

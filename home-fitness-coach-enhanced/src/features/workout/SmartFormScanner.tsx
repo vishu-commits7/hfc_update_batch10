@@ -153,7 +153,8 @@ export default function SmartFormScanner({
   const clock = useCallback(() => Date.now() - startTimeRef.current, []);
 
   const handleRep = useCallback(
-    (ev: Evidence) => {
+    (ev?: Evidence) => {
+      if(!ev) return;
       setEvidence((prev) => {
         const next = [...prev, ev];
         const count = next.length;
@@ -222,6 +223,7 @@ export default function SmartFormScanner({
     ? "Pose detector could not initialize in this WebView."
     : pose.status === "slow"
     ? "Pose model paused to preserve frame rate on this device."
+    : pose.crowded ? "One athlete at a time"
     : pose.lastReject && family
     ? rejectText(family, pose.lastReject)
     : (pose.status === "tracking" || pose.status === "lost") && pose.cue && family
@@ -299,14 +301,16 @@ export default function SmartFormScanner({
 
           {/* Locked Viewport Container: Strict 4:5 Aspect Ratio — Live Camera */}
           <div data-overlay="true" className="keep-dark relative aspect-[4/5] w-full overflow-hidden bg-black">
-            {stream ? (
+            {stream ? (<>
               <video
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                className="absolute inset-0 h-full w-full object-cover scale-x-[-1]"
+                className="absolute inset-0 h-full w-full object-contain scale-x-[-1]"
               />
+              <canvas ref={pose.skeleton} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-contain scale-x-[-1]"/>
+              </>
             ) : practiceMode ? (
               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-gradient-to-b from-[#161920] to-[#0c0e12] p-6 text-center text-white">
                 <span className="rounded-full border border-volt/35 bg-volt/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-volt">

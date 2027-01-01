@@ -2,7 +2,7 @@ import { useBackClose } from "../../core/backStack";
 import { Fragment, useEffect, useState } from "react";
 import { Film, Heart, Loader2, Play, X, Eye } from "lucide-react";
 import OverlayPortal from "../../shared/ui/OverlayPortal";
-import { loadReelMedia, subscribeTagReels, subscribeUserReels, type SharedReel } from "./reelsStore";
+import { loadReelMedia, releaseReelMedia, subscribeTagReels, subscribeUserReels, type SharedReel } from "./reelsStore";
 import { tapFeedback } from "../../core/haptics";
 import { ErrorState, EmptyState, EmptyAction, SkeletonGrid } from "../../shared/ui/StateViews";
 
@@ -40,8 +40,12 @@ export function ReelViewer({ reel, onClose, onTag }: { reel: SharedReel; onClose
   useEffect(() => {
     let alive = true;
     setUrl(null); setFailed(false);
-    loadReelMedia(reel).then(u => { if (alive) setUrl(u); }).catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
+    let owned: string | undefined;
+    loadReelMedia(reel).then(u => {
+      if (!alive) return releaseReelMedia(u);
+      owned = u; setUrl(u);
+    }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; releaseReelMedia(owned); };
   }, [reel.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <OverlayPortal>

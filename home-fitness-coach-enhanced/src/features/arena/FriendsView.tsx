@@ -1,7 +1,7 @@
 import { track } from "../../core/track";
 import { EV } from "../../core/analyticsEvents";
 import OneTimeHint from "../../shared/OneTimeHint";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Flame, Loader2, Swords, Trophy, Users } from "lucide-react";
 import Avatar from "../../shared/ui/Avatar";
 import { EmptyState, EmptyAction, ErrorState, SkeletonRows } from "../../shared/ui/StateViews";
@@ -14,7 +14,7 @@ import { friendlySocialError } from "../social/social";
 import { goToScreen } from "../../core/navEvents";
 import { tapFeedback } from "../../core/haptics";
 import InviteFriend from "./InviteFriend";
-import { InstantViewerModal } from "../reels/InstantModals";
+import { InstantViewerModal } from "../reels/InstantEntry";
 import { useUserInstants, type UserInstant } from "../reels/instantsStore";
 
 const MEDAL = ["#F5C451", "#C0C6D0", "#D08B5B"];
@@ -87,17 +87,28 @@ export default function FriendsView({ meUid }: { meUid: string }) {
   const sorted = useMemo(() => (rows ?? []).slice().sort((a, b) => b[by] - a[by]), [rows, by]);
   const busyWith = useMemo(() => new Set((challenges ?? []).filter(c => c.status === "pending" || c.status === "active").map(c => (c.creatorUid === meUid ? c.opponentUid : c.creatorUid))), [challenges, meUid]);
 
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const pending = useRef(false);
+  const ranked = sorted.map((r,i) => ({r,i})).filter(({r}) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const place = sorted.findIndex(r => r.isMe);
+  const inbox = useMemo(() => {
+    const priority = (c: NonNullable<typeof challenges>[number]) =>
+      c.status === "pending" && c.opponentUid === meUid ? 0 : c.status === "active" ? 1 : c.status === "pending" ? 2 : 3;
+    return [...(challenges ?? [])].sort((a,b) => priority(a) - priority(b));
+  }, [challenges, meUid]);
   const answer = async (id: string, accept: boolean) => {
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true); setMsg(null);
-    try { void tapFeedback(); await respondChallenge(id, accept); } catch (e) { setMsg(friendlySocialError(e)); } finally { setBusy(false); }
+    try { void tapFeedback(); await respondChallenge(id, accept); } catch (e) { setMsg(friendlySocialError(e)); } finally { pending.current = false; setBusy(false); }
   };
   const send = async (uid: string) => {
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true); setMsg(null);
-    try { void tapFeedback(); await createChallenge(uid, days); track(EV.challengeSent, { days }); setPicking(null); setMsg("Challenge sent."); } catch (e) { setMsg(friendlySocialError(e)); } finally { setBusy(false); }
+    try { void tapFeedback(); await createChallenge(uid, days); track(EV.challengeSent, { days }); setPicking(null); setMsg("Challenge sent."); } catch (e) { setMsg(friendlySocialError(e)); } finally { pending.current = false; setBusy(false); }
   };
-
-  if (failed) return <ErrorState message="Couldn't load your friends." onRetry={retry} />;
-  if (rows === null) return <SkeletonRows rows={5} />;
 
   return (
     <div className="space-y-4">
@@ -107,12 +118,13 @@ export default function FriendsView({ meUid }: { meUid: string }) {
         <section className="rounded-2xl border border-line bg-carbon p-4">
           <h2 className="flex items-center gap-1.5 text-sm font-bold"><Swords className="h-4 w-4 text-volt" /> Challenges</h2>
           <ul className="mt-2 space-y-2">
-            {(challenges ?? []).slice(0, 8).map(c => <ChallengeCard key={c.id} c={c} meUid={meUid} onAnswer={answer} busy={busy} />)}
+            {inbox.slice(0, expanded ? inbox.length : 8).map(c => <ChallengeCard key={c.id} c={c} meUid={meUid} onAnswer={answer} busy={busy} />)}
           </ul>
+          {inbox.length > 8 && <button className="min-h-11 w-full text-sm text-volt" onClick={()=>setExpanded(!expanded)}>{expanded ? "Show fewer" : "All challenges (" + inbox.length + ")"}</button>}
         </section>
       )}
 
-      {friendUids.length === 0 ? (
+      {failed ? <ErrorState message="Couldn't load your friends." onRetry={retry} /> : rows === null ? <SkeletonRows rows={5} /> : friendUids.length === 0 ? (
         <EmptyState icon={<Users className="h-6 w-6" />} title="No friends yet" body="Follow athletes from Reels > Search. Once a follow is accepted, they show up here and you can challenge them." action={<EmptyAction label="Find athletes" onClick={() => goToScreen("reels")} />} />
       ) : (
         <section className="rounded-2xl border border-line bg-carbon p-3">
@@ -121,8 +133,16 @@ export default function FriendsView({ meUid }: { meUid: string }) {
               <button key={k} onClick={() => { void tapFeedback(); setBy(k); }} className={`rounded-xl py-2 text-xs font-semibold ${by === k ? "bg-graphite text-volt ring-1 ring-volt/40" : "border border-line text-ink-2"}`}>{l}</button>
             ))}
           </div>
+          {place >= 0 && <div className="mb-2 flex items-center gap-3 rounded-xl bg-gradient-to-r from-volt/15 to-transparent p-3">
+            <strong className="text-2xl tabular-nums text-volt">#{place+1}</strong>
+            <div className="min-w-0"><p className="text-xs text-ink-2">Your rank · {sorted.length} athletes</p>
+              <p className="truncate text-sm font-bold">{place ? (sorted[place-1][by]-sorted[place][by]+1).toLocaleString()+" XP to pass "+sorted[place-1].name : "Leading the pack"}</p>
+            </div>
+          </div>}
+          <input type="search" aria-label="Find a friend" value={query} onChange={e=>setQuery(e.target.value)} className="mb-2 min-h-11 w-full rounded-xl border border-line bg-graphite px-3 text-sm" placeholder="Find a friend" />
+          {!ranked.length && <p className="py-4 text-center text-sm text-ink-2">No friends match your search.</p>}
           <ul>
-            {sorted.map((r, i) => {
+            {ranked.map(({r, i}) => {
               const rk = rankFor(r.xp).rank;
               return (
                 <li key={r.uid} className={`rounded-xl px-2 py-2 ${r.isMe ? "bg-volt/10" : ""}`}>

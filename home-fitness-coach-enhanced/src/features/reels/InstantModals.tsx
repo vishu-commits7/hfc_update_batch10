@@ -1,3 +1,6 @@
+import { useTrail } from "../trails/TrailProvider";
+import { joinVibe, splitVibe, prizes, quest, themes, unlocked, type Effect } from "../trails/trails";
+import { StoryLayer } from "../trails/TrailArt";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -21,7 +24,7 @@ import { pushDarkSystemBars } from "../../core/nativeBridge";
 import { compressImageToDataUrl } from "../../core/imageCompress";
 import { celebrateFeedback, tapFeedback } from "../../core/haptics";
 import ReportSheet from "../safety/ReportSheet";
-import { APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
+import { STORY_MASTERS, APP_MUSIC_TRACKS, findTrackByTitle, startBeatLoop, unlockBeatAudio } from "./musicTracks";
 import {
   useUserInstants,
   formatTimeRemaining,
@@ -84,6 +87,9 @@ function Composer({
   useBackClose(open, onClose);
   const [kind, setKind] = useState<EphemeralKind>(defaultKind);
   const [caption, setCaption] = useState("");
+  const {journal}=useTrail();
+  const [effect,setEffect]=useState<Effect>();
+  const [showEffects,setShowEffects]=useState(false);
   const [vibe, setVibe] = useState<string>("");
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [musicTrack, setMusicTrack] = useState<string | undefined>(undefined);
@@ -109,11 +115,14 @@ function Composer({
     }
     setKind(initial ? itemKind(initial) : defaultKind);
     setCaption(initial?.quote ?? "");
-    setVibe(initial?.vibe ?? "");
+    const info=splitVibe(initial?.vibe);
+    setVibe(info.tag);
+    setEffect(info.effect);
+    setShowEffects(false);
     setPhoto(initial?.photo);
     setMusicTrack(initial?.musicTrack);
     setAttachPulse(Boolean(initial?.pulseLabel));
-    setShowTags(Boolean(initial?.vibe));
+    setShowTags(Boolean(info.tag));
     setShowMusic(false);
     setPreparing(false);
     setPhotoError("");
@@ -166,7 +175,7 @@ function Composer({
       return;
     }
     stopAudio();
-    if (bpm <= 0) return;
+    if (bpm <= 0 && !STORY_MASTERS.some(t=>t.id===id)) return;
     // Previewing a track also attaches it so users who tap Play and hit Share keep their song.
     setMusicTrack(title);
     setPreviewId(id);
@@ -183,7 +192,7 @@ function Composer({
     celebrateFeedback();
     onSave({
       kind,
-      vibe: vibe.trim() || undefined,
+      vibe: joinVibe(vibe,effect),
       quote: clean,
       photo,
       musicTrack,
@@ -277,6 +286,7 @@ function Composer({
         {photo && (
           <div className="relative overflow-hidden rounded-2xl border border-line bg-graphite">
             <img src={photo} alt="Selected photo" className="max-h-44 w-full bg-graphite object-contain" />
+            <StoryLayer effect={effect}/>
             <button
               type="button"
               onClick={() => { photoRequest.current++; setPreparing(false); setPhoto(undefined); setPhotoError(""); }}
@@ -305,6 +315,23 @@ function Composer({
           </div>
         )}
 
+        {!photo && effect && <div className="relative grid min-h-28 place-items-center overflow-hidden rounded-2xl bg-[#14223f] px-4 text-center text-sm font-bold text-white">
+          <span className="line-clamp-2">{caption||themes[effect]}</span><StoryLayer effect={effect}/>
+        </div>}
+        <button type="button" aria-expanded={showEffects} onClick={()=>setShowEffects(!showEffects)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-line bg-carbon px-3 text-xs font-bold">
+          <span>Effects</span><span className="text-ink-2">{effect?themes[effect]:"Choose a frame"} {showEffects?"−":"+"}</span>
+        </button>
+        {showEffects&&<div className="grid grid-cols-3 gap-2">
+          {([undefined,"tide","meteor"] as const).map(id=>{
+            const locked=!!id&&!unlocked(journal,id)&&splitVibe(initial?.vibe).effect!==id;
+            return <button type="button" key={id||"plain"} disabled={locked} aria-pressed={effect===id}
+              onClick={()=>setEffect(id)} className="relative min-h-[74px] overflow-hidden rounded-2xl bg-[#101c38] p-1 text-center text-xs font-bold text-white aria-pressed:ring-2 aria-pressed:ring-volt">
+              <StoryLayer effect={id}/><span className="relative">{id?themes[id]:"Plain"}</span>
+              {locked&&<span className="relative mt-1 block text-[10px]">{quest(prizes.find(p=>p.id===id)!)}</span>}
+            </button>;
+          })}
+        </div>}
         {/* Compact single-row action bar: Photo | Music | Tag | Pulse */}
         <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
           <label className="flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-line bg-graphite px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
@@ -374,7 +401,11 @@ function Composer({
 
         {showMusic && (
           <div className="no-scrollbar max-h-48 space-y-1.5 overflow-y-auto rounded-2xl border border-line bg-graphite p-2 pb-4 [mask-image:linear-gradient(to_bottom,black_0%,black_84%,transparent_100%)]">
-            {APP_MUSIC_TRACKS.filter((t) => t.bpm > 0).map((tr) => {
+            {STORY_MASTERS.filter(t=>!unlocked(journal,t.prize.id)&&initial?.musicTrack!==t.title).map(t=>
+              <div key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-xs">
+                <b>{t.title}</b><span className="text-ink-2">{quest(t.prize)}</span>
+              </div>)}
+            {[...STORY_MASTERS.filter(t=>unlocked(journal,t.prize.id)||initial?.musicTrack===t.title),...APP_MUSIC_TRACKS.filter(t=>t.bpm>0)].map((tr) => {
               const selected = musicTrack === tr.title;
               const playing = previewId === tr.id;
               return (
@@ -404,7 +435,7 @@ function Composer({
                     className="min-w-0 flex-1 text-left"
                   >
                     <p className="truncate text-xs font-bold text-ink">{tr.title}</p>
-                    <p className="text-[10px] text-ink-2">{tr.tag} · {tr.bpm} BPM</p>
+                    <p className="text-[10px] text-ink-2">{tr.tag}{tr.bpm>0?" · "+tr.bpm+" BPM":" · Unlocked"}</p>
                   </button>
                   {selected && (
                     <button
@@ -551,7 +582,7 @@ function LiveViewer({
     stopAudio();
     if (hidden || paused || reporting || !active?.musicTrack) return stopAudio;
     const track = findTrackByTitle(active.musicTrack);
-    if (track && track.bpm > 0) {
+    if (track && (track.bpm > 0 || track.id.startsWith("trail-"))) {
       stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
     }
     return stopAudio;
@@ -722,6 +753,7 @@ function LiveViewer({
           </div>
         )}
 
+        <StoryLayer effect={splitVibe(active.vibe).effect}/>
         {/* Invisible Left / Right Touch Zones */}
         <button
           type="button"
@@ -777,7 +809,7 @@ function LiveViewer({
                 unlockBeatAudio();
                 if (playing) {
                   stopAudio();
-                } else if (track && track.bpm > 0) {
+                } else if (track && (track.bpm > 0 || track.id.startsWith("trail-"))) {
                   stopRef.current = startBeatLoop(track.id, track.bpm, setPlaying);
                 }
               }}

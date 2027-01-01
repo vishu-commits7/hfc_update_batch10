@@ -111,6 +111,10 @@ function RestWindowInner({
     return { breathPhase: "exhale" as const, breathCountdown: cycle - p };
   }, [breathTick, restProfile.breathingGuide]);
 
+  const guide=restProfile.breathingGuide;
+  const expansion=breathPhase==="inhale" ? 1-breathCountdown/Math.max(1,guide.inhaleSeconds)
+    : breathPhase==="hold" ? 1 : breathCountdown/Math.max(1,guide.exhaleSeconds);
+
   const handleLogWater = () => {
     const updated = logWaterGlass(1);
     setWaterGlasses(updated);
@@ -171,6 +175,14 @@ function RestWindowInner({
 
       {/* ----------------- CENTRAL RECOVERY COUNTDOWN RING ----------------- */}
       <section className="relative grid place-items-center py-1">
+        <div className="breath-art" aria-hidden>
+          <svg viewBox="0 0 300 300" fill="none" stroke="currentColor">
+            {Array.from({length:12},(_,i)=><g key={i} transform={"rotate("+i*30+" 150 150)"}>
+              <circle cx="150" cy="84" r="64" fill="currentColor" fillOpacity=".06" strokeOpacity=".45"
+                style={{transform:"scale("+(.77+expansion*.23)+")"}}/>
+            </g>)}
+          </svg>
+        </div>
         <ProgressRing
           value={progressFraction}
           size={230}
@@ -187,7 +199,7 @@ function RestWindowInner({
               className="text-[11px] font-extrabold uppercase tracking-[0.22em]"
               style={{ color: "var(--emerald)" }}
             >
-              {isPaused ? "Paused" : "Rest"}
+              {isPaused ? "Paused" : "Rest · "+breathPhase}
             </span>
 
             {/* Large Tabular Countdown Clock */}

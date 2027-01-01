@@ -1,3 +1,4 @@
+import { TrailRewards } from "../trails/TrailRewards";
 import { useState } from "react";
 import { Check, ChevronRight, LockKeyhole, Pin, Star } from "lucide-react";
 import { useBonus } from "../../core/bonusAccess";
@@ -9,7 +10,7 @@ import { Drawer } from "../../shared/ui/Drawer";
 import { levelLook, type Collectible } from "./collection";
 import { RANKS, type RankState } from "./ranks";
 
-const filters = ["All", "Earned", "Next up", "Discipline", "Competition"] as const;
+const filters = ["All", "Earned", "Next up", "Style", "Discipline", "Competition"] as const;
 export default function TrophyRoom({state, badges}: {state: RankState; badges: Collectible[]}) {
   const {scene, pin, setPin} = useBonus();
   const [filter, setFilter] = useState<typeof filters[number]>("All");
@@ -46,6 +47,7 @@ export default function TrophyRoom({state, badges}: {state: RankState; badges: C
         <ChevronRight size={16}/>
       </button>
     </section>
+    <TrailRewards/>
     <section aria-label="Badge collection" className="space-y-3">
       <div className="flex items-center justify-between px-1">
         <h3 className="font-display text-lg font-bold">My badges</h3>
@@ -55,7 +57,7 @@ export default function TrophyRoom({state, badges}: {state: RankState; badges: C
         {filters.map(f=><button key={f} onClick={()=>setFilter(f)} aria-pressed={filter===f}
           className={`min-h-10 shrink-0 rounded-full border px-3 text-xs font-bold ${filter===f?"border-ink bg-ink text-void":"border-line bg-carbon text-ink-2"}`}>{f}</button>)}
       </div>
-      {!visible.length && <div className="rounded-2xl bg-carbon p-4 text-sm">{filter==="Earned"?"Finish your first workout to earn First Rep.":"All goals reached."}</div>}
+      {!visible.length && <div className="rounded-2xl bg-carbon p-4 text-sm">{filter==="Style"?"Open Effects to collect your first style badge.":filter==="Earned"?"Finish your first workout to earn First Rep.":"All goals reached."}</div>}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
         {visible.map(b=><button key={b.id} onClick={()=>preview(b)} aria-label={b.title + (b.earned?", earned":", locked")}
           className="relative flex min-w-0 flex-col items-center overflow-hidden rounded-[21px] border border-line bg-carbon px-2 py-3 text-center transition-colors active:bg-graphite">

@@ -1,5 +1,3 @@
-import { useBonus } from "../core/bonusAccess";
-import { SceneArt } from "./SceneArt";
 import { useId } from "react";
 import { LockKeyhole } from "lucide-react";
 import "./pulseCharacters.css";
@@ -19,7 +17,7 @@ export function Fighter({ variant = 0, rival = false }: {variant?: number; rival
   const style = variant % colors.length;
   const [light, mid, trim] = colors[style];
   const tiger = style === 1;
-  const rabbit = style === 2 || style === 4;
+  const rabbit = style === 2;
   const bear = style === 3;
   const coat = "url(#coat" + id + ")";
   return <svg viewBox="0 0 160 160" aria-hidden className={rival ? "pulse-fighter rival" : "pulse-fighter"}>
@@ -63,7 +61,10 @@ export function Fighter({ variant = 0, rival = false }: {variant?: number; rival
         </g>
         <path className="fighter-band" fill={trim} d="M54 56Q33 43 9 55L20 57 12 65 50 61 17 72 36 77Z"/>
         <g className="fighter-head">
-          {rabbit ? (
+          {style===4 ? (
+            <><path fill={coat} d="M36 55L30 8L57 28Q77 18 98 26L122 7L116 53L129 64L119 66L124 76L108 74Q88 105 52 81L34 78L41 71L26 66Z"/>
+            <path fill={trim} d="M39 22L43 42L54 34ZM113 21L100 32L110 40Z"/><path d="M31 16L23 4M121 14L127 2" strokeWidth="5"/></>
+          ) : rabbit ? (
             <>
               <path fill={coat} d="M51 43C0 1 41-12 67 32L85 31C91-11 125-5 105 39Q135 78 101 89Q43 103 36 70Q34 55 51 43Z"/>
               <path fill="none" stroke={trim} strokeWidth="7" d="M40 15 58 35M101 12 95 31"/>
@@ -124,21 +125,4 @@ export function Prize({variant = 0, color = "#ffcd64", locked = false, size = 66
         : <svg className="prize-star" viewBox="0 0 24 24"><path d="M12 0Q13 10 24 12Q13 14 12 24Q11 14 0 12Q11 10 12 0" fill="#fff4af" stroke="#f7b545"/></svg>}
     </span>
   );
-}
-
-export function DuelScene({ searching }: {searching: boolean}) {
-  const {scene} = useBonus();
-  return <div className={"duel-scene" + (searching ? " searching" : "")} aria-hidden>
-    <svg viewBox="0 0 360 144" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-      <path fill="#0e3869" d="M0 0h201l-46 144H0Z"/>
-      <path fill="#662532" d="M205 0h155v144H159Z"/>
-      <g fill="none" strokeWidth="2" opacity=".45">
-        <path stroke="#45edff" d="M0 27h78l33 26h33M0 12h72l24 19M0 80h125M0 86h95M0 115h160M24 144l70-39M96 144l44-39"/>
-        <path stroke="#ff9976" d="M360 27h-78l-33 26h-33M360 12h-72l-24 19M360 80H235M360 86h-95M360 115H200M336 144l-70-39M264 144l-44-39"/>
-      </g>
-      <path d="M215-4 166 60l33-6-54 96 29-74-31 5Z" fill="#ffe692"/>
-    </svg>
-    {scene !== "Classic" && <SceneArt scene={scene}/>}
-    <Fighter/><span className="duel-vs">VS</span><Fighter variant={1} rival/>
-  </div>;
 }

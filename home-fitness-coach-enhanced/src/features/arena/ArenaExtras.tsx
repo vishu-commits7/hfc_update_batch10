@@ -1,7 +1,8 @@
+import { CameraCheck } from "./CameraCheck";
 import { StyleStudio } from "../../shared/StyleStudio";
-import { DuelScene } from "../../shared/PulseCharacters";
+import { DuelScene, KitButton } from "../../shared/GameArt";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Camera, Hand, ChevronDown, Eye, Ghost, Loader2, Minus, Plus, Swords, Zap } from "lucide-react";
+import { ArrowLeft, Camera, Hand, ChevronDown, Eye, Ghost, Loader2, Minus, Plus, Swords } from "lucide-react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../core/firebase";
 import { callFn } from "../../core/functions";
@@ -26,11 +27,13 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   const [searching, setSearching] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
-  const done = useRef(false);
+  const done = useRef(true);
+  const attempt = useRef(0);
   const ghostTried = useRef(false);
   const [ghostBusy, setGhostBusy] = useState(false);
 
   const cancel = (note?: string) => {
+    ++attempt.current; done.current = true;
     setSearching(false); setElapsed(0);
     if (note) setMsg(note);
     void callFn("arenaQuickCancel").catch(() => {});
@@ -39,10 +42,10 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   // matched while waiting: the server flips my queue doc to { status: "matched", code }
   useEffect(() => {
     if (!searching) return;
-    done.current = false;
-    const un = onSnapshot(doc(db, "matchQueue", meUid), snap => {
+    const ticket = attempt.current;
+    const un = onSnapshot(doc(db, "matchQueue", meUid), {includeMetadataChanges:true}, snap => {
       const x = snap.data();
-      if (x?.status === "matched" && x.code && !done.current) {
+      if (ticket === attempt.current && !snap.metadata.fromCache && x?.status === "matched" && x.code && !done.current) {
         done.current = true;
         setSearching(false);
         void callFn("arenaQuickCancel").catch(() => {});
@@ -60,8 +63,9 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
     ghostTried.current = true;
     const ex = exerciseById(exId);
     if (!ex) return;
+    const ticket = attempt.current;
     startGhostMatch(ex.id, ex.name, reps, "auto").then(r => {
-      if (done.current) return;
+      if (done.current || ticket !== attempt.current) return;
       done.current = true; setSearching(false); onMatched(r.code);
     }).catch(() => { /* keep waiting for a live opponent */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -69,10 +73,12 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
 
   const ghostDuel = async (kind: GhostAsk) => {
     const ex = exerciseById(exId);
-    if (!ex || ghostBusy) return;
+    if (!ex || ghostBusy || !done.current) return;
+    const ticket = ++attempt.current;
     void tapFeedback(); setMsg(null); setGhostBusy(true);
     try {
       const r = await startGhostMatch(ex.id, ex.name, reps, kind);
+      if (ticket !== attempt.current) return;
       done.current = true; onMatched(r.code);
     } catch (e) { setMsg(friendlySocialError(e)); } finally { setGhostBusy(false); }
   };
@@ -83,24 +89,28 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
   }, [elapsed, searching]);
 
   // leaving the screen while searching removes me from the queue
-  useEffect(() => () => { if (!done.current) void callFn("arenaQuickCancel").catch(() => {}); }, []);
+  useEffect(() => () => { ++attempt.current; if (!done.current) void callFn("arenaQuickCancel").catch(() => {}); done.current = true; }, []);
 
   const start = async () => {
     const ex = exerciseById(exId);
-    if (!ex) return;
+    if (!ex || !done.current || ghostBusy) return;
+    const ticket = ++attempt.current;
+    done.current = false;
     void tapFeedback(); setMsg(null); setElapsed(0); ghostTried.current = false; setSearching(true);
     try {
       const r = await callFn<{ status: "matched" | "waiting"; code?: string }>("arenaQuickMatch", { exerciseId: ex.id, name: ex.name, reps });
+      if (ticket !== attempt.current || done.current) return;
       if (r.status === "matched" && r.code) { done.current = true; setSearching(false); onMatched(r.code); }
-    } catch (e) { setSearching(false); setMsg(friendlySocialError(e)); }
+    } catch (e) { if (ticket !== attempt.current || done.current) return; done.current = true; setSearching(false); setMsg(friendlySocialError(e)); }
   };
 
   return (
     <section className="overflow-hidden rounded-[26px] border border-line bg-carbon shadow-sm">
       <DuelScene searching={searching}/>
+      <div className="pulse-versus keep-dark"><span>YOU</span><strong>{reps} REPS</strong><span>{searching ? "SEARCHING" : "CHALLENGER"}</span></div>
       <div className="p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display flex items-center gap-1.5 text-lg font-bold"><Zap className="h-5 w-5 text-volt" /> Quick match</h2>
+          {searching?<h2 className="font-bold">Quick match</h2>:<KitButton/>}
           {!searching && <StyleStudio compact look={{variant:0,stars:2,color:"#6adcff"}}/>}
         </div>
       {searching ? (
@@ -160,7 +170,9 @@ export function QuickMatchCard({ meUid, onMatched }: { meUid: string; onMatched:
               <button onClick={() => setReps(r => Math.min(100, r + 5))} aria-label="More reps" className="flex h-11 w-11 items-center justify-center rounded-full bg-carbon active:scale-90"><Plus className="h-4 w-4" /></button>
             </div>
           </div>
-          <button onClick={start} className="mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1863c2] to-[#5144c1] text-sm font-bold text-[#fff] shadow-sm active:scale-[0.98]"><Swords className="h-4 w-4" /> Find opponent</button>
+          {motion && <CameraCheck family={motion} name={exercise.name}/>}
+          <button onClick={start} className="pulse-duel-action mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1863c2] to-[#5144c1] text-sm font-bold text-[#fff] shadow-sm active:scale-[0.98]"><Swords className="h-4 w-4" /> Find opponent</button>
+          <p className="mt-1.5 text-center text-[11px] text-ink-3">In live duels, your opponent can see your camera.</p>
           <div className="mt-3 rounded-xl border border-line bg-graphite p-3">
             <p className="flex items-center gap-1.5 text-xs font-bold"><Ghost className="h-3.5 w-3.5 text-volt" /> Race a ghost</p>
             <p className="mt-0.5 text-[11px] text-ink-2 leading-relaxed">{rated ? "Race a recording. Player ghosts carry half rating." : "Race a recording at your own pace."}</p>

@@ -41,13 +41,25 @@ function rebuild(index: number) {
 }
 rebuild(state.index);
 
+// Keep one upcoming selection stable so shuffle and the preloaded track agree.
+let upcoming:number|undefined;
+function peekNext() {
+  const tracks=pool();
+  if(forward.length)return forward[forward.length-1];
+  if(!state.shuffle)return tracks[(tracks.indexOf(state.index)+1)%tracks.length];
+  if(!remaining.length)remaining=[...tracks];
+  const candidates=remaining.length>1?remaining.filter(i=>i!==state.index):remaining;
+  if(upcoming===undefined||!candidates.includes(upcoming))upcoming=randomTrack(candidates);
+  return upcoming;
+}
 function nextIndex() {
   const tracks = pool();
   if (forward.length) return forward.pop()!;
   if (!state.shuffle) return tracks[(tracks.indexOf(state.index) + 1) % tracks.length];
   if (!remaining.length) remaining = [...tracks];
   const candidates = remaining.length > 1 ? remaining.filter(i => i !== state.index) : remaining;
-  const next = randomTrack(candidates);
+  const next = upcoming!==undefined&&candidates.includes(upcoming)?upcoming:randomTrack(candidates);
+  upcoming=undefined;
   remaining.splice(remaining.indexOf(next), 1);
   return next;
 }
@@ -70,6 +82,8 @@ function select(selection: number[]) {
   if (!next.includes(state.index) && state.status !== "playing" && state.status !== "loading") {
     const index = state.shuffle ? randomTrack(next) : next[0];
     if (audio) audio.src = songs[index].src;
+    if (currentBlob) URL.revokeObjectURL(currentBlob);
+    currentBlob=undefined; clearWarm();
     update({ index, status: "paused" });
     tick(0);
   }
@@ -104,18 +118,65 @@ function tick(seconds: number) {
 function applyVolume() {
   if (audio) audio.volume = state.volume * (ducked ? 0.2 : 1);
 }
+let warm:{index:number;url?:string;abort:AbortController}|undefined;
+let currentBlob:string|undefined;
+let recovery:number|undefined;
+let retried=false;
+function clearWarm(){
+  warm?.abort.abort();
+  if(warm?.url)URL.revokeObjectURL(warm.url);
+  warm=undefined;
+}
+function warmNext(){
+  // Cache only one local file, after playback has started. Never create a second decoder.
+  if(typeof fetch==="undefined" || typeof AbortController==="undefined" || document.hidden || state.repeatOne)return;
+  const index=peekNext();
+  if(index===state.index||warm?.index===index)return;
+  clearWarm();
+  const target={index,abort:new AbortController()};
+  warm=target;
+  void fetch(songs[index].src,{signal:target.abort.signal}).then(async response=>{
+    if(!response.ok || response.status===206)return;
+    const blob=await response.blob();
+    if(warm===target&&blob.size>0&&blob.size<8_000_000&&blob.type.startsWith("audio/"))warm.url=URL.createObjectURL(blob);
+  }).catch(()=>{ /* playback can still use the packaged source */ });
+}
+function stopRecovery(){
+  if(recovery!==undefined)window.clearTimeout(recovery);
+  recovery=undefined;
+}
+function recover(el:HTMLAudioElement,delay:number){
+  if(typeof window.setTimeout!=="function" || state.status==="paused" || el!==audio || recovery!==undefined)return;
+  const id=request, at=position;
+  recovery=window.setTimeout(()=>{
+    recovery=undefined;
+    if(id!==request || document.hidden || audio!==el || state.status==="paused" || el.ended || position>at+.15)return;
+    if(retried){pause();update({status:"error"});return;}
+    retried=true;
+    const seek=Number.isFinite(at)?at:0;
+    update({status:"loading"});
+    el.src=songs[state.index].src;
+    if(currentBlob){URL.revokeObjectURL(currentBlob);currentBlob=undefined;}
+    el.load();
+    if(seek>0)try{el.currentTime=seek;}catch{ /* fresh stream */ }
+    recover(el,8000);
+    void el.play().catch(()=>{if(id===request){stopRecovery();update({status:"error"});}});
+  },delay);
+}
 function pauseIfHidden() {
   if (document.hidden) pause();
 }
 function createPlayer() {
   const el = new Audio();
-  el.preload = "none";
+  el.preload = "auto";
+  el.onwaiting=()=>recover(el,4500);
+  el.onstalled=()=>recover(el,4500);
   el.ontimeupdate = () => tick(el.currentTime);
-  el.onplaying = () => { if (!el.paused) update({ status: "playing" }); };
+  el.onplaying = () => { if (el!==audio||el.paused)return; stopRecovery();update({status:"playing"});warmNext(); };
   el.onpause = () => {
-    if (el.paused && !el.ended && state.status !== "error") update({ status: "paused" });
+    if (el===audio && el.paused && !el.ended && state.status === "playing") update({ status: "paused" });
   };
-  el.onerror = () => { if (el.error) update({ status: "error" }); };
+  el.onerror = () => { if(el.error){stopRecovery();recover(el,150);} };
   el.onended = () => {
     if (!el.ended || state.status === "paused") return;
     if (document.hidden) return pause();
@@ -128,12 +189,18 @@ function createPlayer() {
 }
 function play(index = state.index) {
   if (!songs[index]) return;
+  stopRecovery(); retried=false;
   const id = ++request;
-  const reload = !audio || index !== state.index || state.status === "error";
+  const reload = !audio || !!audio.error || index !== state.index || state.status === "error";
   const el = (audio ??= createPlayer());
   update({ index, status: "loading" });
   if (reload) {
-    el.src = songs[index].src;
+    const previous=currentBlob;
+    currentBlob=warm?.index===index?warm.url:undefined;
+    if(currentBlob&&warm)warm.url=undefined;
+    clearWarm();
+    el.src=currentBlob??songs[index].src;
+    if(previous)URL.revokeObjectURL(previous);
     tick(0);
   } else if (el.ended) {
     el.currentTime = 0;
@@ -141,12 +208,16 @@ function play(index = state.index) {
   }
   applyVolume();
   // Keep play inside the original user gesture for Android WebView.
-  void el.play().catch(() => {
-    if (id === request) update({ status: "error" });
+  recover(el,8000);
+  void el.play().catch(error => {
+    if(id!==request)return;
+    stopRecovery();
+    if(error?.name==="NotAllowedError")update({status:"paused"});
+    else recover(el,180);
   });
 }
 function pause() {
-  ++request;
+  ++request;stopRecovery();
   audio?.pause();
   if (state.status !== "paused") update({ status: "paused" });
 }
@@ -204,10 +275,13 @@ export const lofiMusic = {
     if (audio) {
       document.removeEventListener("visibilitychange", pauseIfHidden);
       window.removeEventListener("pagehide", pause);
-      audio.ontimeupdate = audio.onplaying = audio.onpause = audio.onerror = audio.onended = null;
+      audio.onwaiting = audio.onstalled = audio.ontimeupdate = audio.onplaying = audio.onpause = audio.onerror = audio.onended = null;
       audio.removeAttribute("src");
       audio.load();
     }
+    clearWarm();upcoming=undefined;
+    if(currentBlob)URL.revokeObjectURL(currentBlob);
+    currentBlob=undefined;
     audio = undefined;
     ducked = false;
     update({ index: randomTrack(catalogue), open: false, repeatOne: false, selection: [], shuffle: true, autoStart: false });
